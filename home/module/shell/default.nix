@@ -15,13 +15,13 @@
     let
       backup = writeScriptBin "back" (readFile ./script/backup.sh);
       # TODO make this script a package available in this flake’s nix shell (dev environment)
-      configure = writeScriptBin "cfg" ''
-        cd ${config.location}
-        systemd-inhibit --what=shutdown:sleep --who=cfg --why=Configuring --mode=block \
-        ${writeScript "configure" (readFile ./script/configure.sh)} "$@"
+      configure = writeShellScriptBin "cfg" ''
+        cd ${lib.escapeShellArg config.location} || exit 1
+        exec systemd-inhibit --what=shutdown:sleep --who=cfg --why=Configuring --mode=block \
+          ${writeScript "configure" (readFile ./script/configure.sh)} "$@"
       '';
-      develop = writeScriptBin "dev" ''
-        nix flake init --template ${config.dev-templates}#"$1"
+      develop = writeShellScriptBin "dev" ''
+        nix flake init --template ${lib.escapeShellArg config.dev-templates}#"$1"
         direnv allow
       '';
       date-edit = writeScriptBin "de" (readFile ./script/date-edit.sh);
@@ -29,14 +29,17 @@
       extract = writeScriptBin "ex" (readFile ./script/extract.sh);
       inhibit = writeScriptBin "inhib" (readFile ../launcher/vicinae/scripts/inhib.sh);
       smart-commit = writeScriptBin "cmt" (readFile ./script/smart-commit.sh);
-      smart-terminal = writeScriptBin "t" ''
-        TERM_EXEC=${config.term.exec}
-        ${readFile ./script/smart-terminal.sh}
+      smart-terminal = writeShellScriptBin "t" ''
+        TERM_EXEC=${lib.escapeShellArg config.term.exec} \
+          exec ${writeScript "smart-terminal" (readFile ./script/smart-terminal.sh)} "$@"
       '';
       typst-compile = writeScriptBin "typ" (readFile ./script/typ.sh);
       usb-mount = writeScriptBin "mount.usb" (readFile ./script/usb.sh);
-      timezone = writeScriptBin "tz" ''
-        tz=$(${pkgs.curl}/bin/curl -fsS https://ipapi.co/timezone)" && [ -n "$tz" ] && timedatectl set-timezone "$tz"
+      timezone = writeShellScriptBin "tz" ''
+        tz=$(${pkgs.curl}/bin/curl -fsS https://ipapi.co/timezone) &&
+          [ -n "$tz" ] &&
+          timedatectl list-timezones | grep -Fxq "$tz" &&
+          timedatectl set-timezone "$tz"
       '';
     in
     [

@@ -6,10 +6,8 @@
 #   this situation; clone the latest config (+ needed Git token)
 #   into the writeable /mnt/config and falls back to copying the
 #   readonly /etc/config-flake into /mnt/config after a 3s timeout
-CPU_LIMIT='cpulimit -l 888'     # Limit CPU usage to 888% accross threads
-MEM_LIMIT=$((10 * 1024 * 1024)) # Limit memory usage to 10 Go
-NIXOS_REBUILD_CMD="sudo $CPU_LIMIT nixos-rebuild"
-HOME_MANAGER_CMD="$CPU_LIMIT home-manager"
+NIXOS_REBUILD_CMD="sudo nixos-rebuild"
+HOME_MANAGER_CMD="home-manager"
 
 # Global CONSTANTS
 SUBFLAKE='public' # Sub flake (usually public config) location
@@ -65,7 +63,7 @@ fetch_recurse() { # Git fetch private or public config
   emph            # Italic text
   printf 'top-level: Fetch latest changes (Fetches submodules too)\n'
   regular # Normal text
-  remote=$(git remote get-url origin | cut -d'@' -f2 | cut -d':' -f1)
+  remote=$(git remote get-url origin | sed -E 's#^[a-zA-Z]+://##; s#^[^@]+@##; s#[:/].*$##')
   emph # Italic text
   printf 'Test if remote %s is reachable (in less than %ss)\n' "$remote" 3
   if ping -c 1 -w 3 "$remote"; then
@@ -105,13 +103,17 @@ ensure_default_branch() {
   if [ "$current_branch" != "$default_branch" ]; then
     printf "WARN: Not on the server’s default branch (%s), but %s!\n" \
       "$default_branch" "$current_branch"
-    printf "Press n to cancel rebuild, any other to continue (25s timeout): "
-    stty_save=$(stty -g)
-    stty -icanon min 0 time 255
-    res=$(dd bs=1 count=1 2>/dev/null)
-    stty "$stty_save"
-    echo
-    case "$res" in [nN]*) exit 0 ;; *) return 0 ;; esac
+    if [ -t 0 ]; then
+      printf "Press n to cancel rebuild, any other to continue (25s timeout): "
+      stty_save=$(stty -g)
+      trap 'stty "$stty_save" 2>/dev/null; exit 130' INT TERM HUP
+      stty -icanon min 0 time 255
+      res=$(dd bs=1 count=1 2>/dev/null)
+      stty "$stty_save"
+      trap - INT TERM HUP
+      echo
+      case "$res" in [nN]*) exit 0 ;; *) return 0 ;; esac
+    fi
   fi
 }
 
@@ -143,7 +145,7 @@ update_toplevel_inputs() {
 has_repo_changed() {
   repo_path="$1" # Location of Git repository
   shift          # Remove $1 (repo path) from $@
-  [ -n "$(git -C "$repo_path" diff "$@")" ]
+  [ -n "$(git -C "$repo_path" status --porcelain -- "$@")" ]
 }
 
 # Return the state of the commit
@@ -210,7 +212,7 @@ protected_amend() { # Amend top-level or submodule flake repositories
     regular
     return 1 # There are no changes to amend, makes no sense, fail
   fi
-  if [ -n "$(git -C "$1" log --branches --not --remotes -1)" ]; then
+  if [ -n "$(git -C "$1" log --not --remotes -1 HEAD)" ]; then
     emph
     printf '%s: Last commit is not pushed, amending\n' "$DIR"
     regular
@@ -288,13 +290,13 @@ rebase_all() { # Git rebase top-level and submodule flake repositories
   printf '%s: Rebase flake repository\n' "$SUBFLAKE"
   regular
   git -C $SUBFLAKE rebase -i
-  git -C $SUBFLAKE push & # Nix needs the sub flake repository pushed to build
+  msg=$(git -C $SUBFLAKE log --not --remotes -1 --pretty=format:%s HEAD)
+  git -C $SUBFLAKE push # Nix needs the sub flake repository pushed to build
   emph
   printf 'top-level: Rebase flake repository\n'
   regular
-  msg=$(git -C $SUBFLAKE log --branches --not --remotes -1 --pretty=format:%s)
-  if [ -n "$msg" ] || # If top and sub repos have unpushed commit(s),
-    [ -n "$(git log --branches --not --remotes)" ]; then
+  if [ -n "$msg" ] &&
+    [ -n "$(git log --not --remotes -1 HEAD)" ]; then
     # Mirror last submodule’s Git commit message on top-level’s last commit
     git commit --amend --message "$msg"
   fi
@@ -376,13 +378,8 @@ printf 'Commit type: "%s"\n' "$commit_type"
 printf 'Push Git repositories: %s\n' $push_repositories
 # regular # Standard text
 # strong  # Bold text
-printf 'Power state change: "%s"\n' $power_state
+printf 'Power state change: "%s"\n' "$power_state"
 regular # Standard text
-
-strong # Bold text
-printf 'Limit memory usage to %skb for the following commands\n' $MEM_LIMIT
-ulimit -v $MEM_LIMIT # Limit memory usage to $MEM_LIMIT kb
-regular              # Back to standard text
 
 fetch_recurse & # Fetch the latest configuration when running this script
 if $update_inputs; then
@@ -417,7 +414,7 @@ if $push_repositories; then # Push repositories if explicit argument
   emph
   printf 'top-level: Push flake repository (pushes submodules too)\n'
   regular
-  git push &
+  git push
 fi
 if [ -n "$power_state" ]; then # Change power state after other operations
   wait                         # Wait for eventual async operation to finish

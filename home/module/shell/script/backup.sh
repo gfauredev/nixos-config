@@ -44,24 +44,31 @@ _rsync() {
     --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_IMG" "$@"
 }
 
+_restic_run() {
+  if [ -n "${_RESTIC_PW:-}" ]; then
+    RESTIC_PASSWORD="$_RESTIC_PW" restic "$@"
+  else
+    restic "$@"
+  fi
+}
+
 _restic() {
   repo="$1"
   shift
   LAST_RESTIC_REPO="$repo"
-  restic --repo "$repo" --verbose --pack-size=128 backup --exclude-caches \
+  _restic_run --repo "$repo" --verbose --pack-size=128 backup --exclude-caches \
     --exclude-file="$EXCLUDE_COMMON" "$@"
 }
 
-# Ask restic password once, reuse it for backup and check
+# Ask restic password once, reuse only for restic calls (never export to rclone/inhibit)
 _restic_password() {
   [ -n "${RESTIC_PASSWORD:-}${RESTIC_PASSWORD_FILE:-}${RESTIC_PASSWORD_COMMAND:-}" ] && return 0
   [ -t 0 ] || return 0 # Let restic handle it
   printf "Restic password for %s: " "$1"
   stty -echo
-  IFS= read -r RESTIC_PASSWORD
+  IFS= read -r _RESTIC_PW
   stty echo
   echo
-  export RESTIC_PASSWORD
 }
 
 _prompt() {
@@ -142,7 +149,7 @@ case "$1" in
   # Values in KiB; restic deduplicates so this is a pessimistic estimate
   avail=$(df -k --output=avail "$(_existing "$local_repo")" | tail -n1 | tr -d ' ')
   # shellcheck disable=SC2086
-  used=$(du -skc $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
+  used=$(du -skc --exclude-from="$EXCLUDE_COMMON" $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
   printf "Available: %s MiB, Needed (max): %s MiB\n" \
     "$((avail / 1024))" "$((used / 1024))"
 
@@ -150,7 +157,7 @@ case "$1" in
   if [ "$avail" -le "$used" ]; then
     low_space=1
     # shellcheck disable=SC2086
-    used=$(du -skc --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
+    used=$(du -skc --exclude-from="$EXCLUDE_COMMON" --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
     printf "Space low on %s, excluding *.large (needed (max): %s MiB)\n" \
       "$local_repo" "$((used / 1024))"
     if [ "$avail" -le "$used" ] &&
@@ -163,7 +170,7 @@ case "$1" in
   _restic_password "$local_repo"
   if [ ! -f "$local_repo/config" ]; then
     if _prompt "No restic repo at $local_repo, initialize one?"; then
-      restic --repo "$local_repo" init
+      _restic_run --repo "$local_repo" init
     else
       printf "Aborting\n"
       exit 1
@@ -201,7 +208,7 @@ esac
 # Check runs while cloud syncs are still going (restic check is read-only)
 if [ -n "$LAST_RESTIC_REPO" ]; then
   if _prompt "Run restic check to verify integrity?"; then
-    restic --repo "$LAST_RESTIC_REPO" check --read-data-subset=2% ||
+    _restic_run --repo "$LAST_RESTIC_REPO" check --read-data-subset=2% ||
       FAILED=$((FAILED + 1))
   fi
 fi

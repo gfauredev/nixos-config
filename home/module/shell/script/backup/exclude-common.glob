@@ -5,7 +5,8 @@ trash/**
 .stfolder/**
 .stversions/**
 
-*ignore*
+*.ignore
+*.ignore.*
 
 .git/**
 .direnv/**
@@ -22,13 +23,13 @@ result-*
 CMakeCache.txt
 CMakeFiles/**
 
-*cache*/**
+.cache/**
+**/__pycache__/**
 *thumbnails*/**
 *.local
 *.local/**
 *.log
 *.tmp
-lib.typ
 
 .DS_Store
 Thumbs.db

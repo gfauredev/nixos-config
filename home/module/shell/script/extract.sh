@@ -8,6 +8,14 @@ elif command -v trash-put >/dev/null 2>&1; then
   TRASH_CMD="trash-put"
 fi
 
+# Detect available 7-Zip binary (nixpkgs _7zz-rar provides 7zz)
+SEVENZ_CMD=""
+if command -v 7zz >/dev/null 2>&1; then
+  SEVENZ_CMD="7zz"
+elif command -v 7z >/dev/null 2>&1; then
+  SEVENZ_CMD="7z"
+fi
+
 # Helper: check for binary existence and report error if missing
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -89,11 +97,11 @@ for n in "$@"; do
     if command -v unrar >/dev/null 2>&1; then
       (cd "$tmp_dir" && unrar x "$abs_archive")
       extract_status=$?
-    elif command -v 7z >/dev/null 2>&1; then
-      (cd "$tmp_dir" && 7z x "$abs_archive")
+    elif [ -n "$SEVENZ_CMD" ]; then
+      (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive")
       extract_status=$?
     else
-      echo "extract: 'unrar' or '7z' is required to extract '$n' (bsdtar has limited RAR5 support)" >&2
+      echo "extract: 'unrar' or '7zz'/'7z' is required to extract '$n' (bsdtar has limited RAR5 support)" >&2
       rm -rf "$tmp_dir"
       continue
     fi
@@ -107,8 +115,8 @@ for n in "$@"; do
     extract_status=$?
     ;;
   *.arj)
-    if command -v 7z >/dev/null 2>&1; then
-      (cd "$tmp_dir" && 7z x "$abs_archive")
+    if [ -n "$SEVENZ_CMD" ]; then
+      (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive")
       extract_status=$?
     else
       require_cmd arj "$n" || {
@@ -120,11 +128,12 @@ for n in "$@"; do
     fi
     ;;
   *.chm | *.dmg | *.exe | *.msi | *.wim)
-    require_cmd 7z "$n" || {
+    if [ -z "$SEVENZ_CMD" ]; then
+      echo "extract: '7zz' or '7z' is required to extract '$n' but is not installed" >&2
       rm -rf "$tmp_dir"
       continue
-    }
-    (cd "$tmp_dir" && 7z x "$abs_archive")
+    fi
+    (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive")
     extract_status=$?
     ;;
   *.squashfs | *.sfs)
