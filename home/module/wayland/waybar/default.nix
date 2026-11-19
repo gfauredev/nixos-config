@@ -57,33 +57,21 @@
         # max-length = 8;
       };
 
-      temperature =
-        let # TODO Nixos module options or better, dynamic
-          griffin.cpu-temps = [
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon7/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon6/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon5/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon4/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon3/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon2/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon1/temp1_input"
-            "/sys/devices/platform/coretemp.0/hwmon/hwmon0/temp1_input"
-          ];
-        in
-        {
-          hwmon-path = griffin.cpu-temps;
-          critical-threshold = 75;
-          format = "{icon} {temperatureC}";
-          format-icons = [
-            ""
-            ""
-            ""
-            ""
-            ""
-          ]; # FA
-          tooltip = false;
-          # max-length = 6;
-        };
+      temperature = {
+        hwmon-path-abs = "/sys/devices/platform/coretemp.0/hwmon";
+        input-filename = "temp1_input";
+        critical-threshold = 75;
+        format = "{icon} {temperatureC}";
+        format-icons = [
+          ""
+          ""
+          ""
+          ""
+          ""
+        ]; # FA
+        tooltip = false;
+        # max-length = 6;
+      };
 
       cpu = {
         states = {
@@ -168,7 +156,7 @@
         };
       };
 
-      window = {
+      "hyprland/window" = {
         format = "{title}";
         icon = true;
         tooltip = false;
@@ -218,35 +206,17 @@
         "FontAwesome", "Symbols Nerd Font";
       font-size: 14px;
     }
-    @keyframes warn {
-      to {
-        color: red;
-      }
-    }
-    @keyframes crit {
-      to {
-        background-color: red;
-      }
-    }
-    #battery.low:not(.charging) {
-      color: red;
-    }
+    #battery.low:not(.charging),
     #battery.warning:not(.charging),
     #cpu.warning,
     #memory.warning {
-      animation-name: warn;
-      animation-duration: 0.5s;
-      animation-iteration-count: infinite;
-      animation-direction: alternate;
+      color: red;
     }
     #battery.critical:not(.charging),
     #temperature.critical,
     #cpu.critical,
     #memory.critical {
-      animation-name: crit;
-      animation-duration: 0.5s;
-      animation-iteration-count: infinite;
-      animation-direction: alternate;
+      background-color: red;
     }
     #workspaces button {
       padding-left: 0;

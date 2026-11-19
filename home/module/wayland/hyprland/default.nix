@@ -37,10 +37,9 @@ let
     freeze = "wl-present toggle-freeze"; # Freeze mirrored image
   };
   screenshot = rec {
-    activeWin = ''$(hyprctl activewindow -j | jq -r '.["title"]' | tr '/|\\ ' '\n' | tail -n1)'';
-    activeWs = ''$(hyprctl activeworkspace -j | jq -r '.["name"]')'';
+    activeWin = ''$(hyprctl activewindow -j | jq -r '.["title"]' | tr -cd '[:alnum:]._-' | tail -c 48)'';
+    activeWs = ''$(hyprctl activeworkspace -j | jq -r '.["name"]' | tr -cd '[:alnum:]._-')'';
     fullscreen = "grim";
-    region = ''grim -g "$(slurp)"'';
     dest-ws = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot/${activeWs}${timestamp}.png";
     dest-zone = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot/${activeWin}${timestamp}.png";
   };
@@ -56,7 +55,7 @@ in
 
   wayland.windowManager.hyprland = {
     enable = true; # See https://wiki.hyprland.org/Configuring
-    systemd.enable = true;
+    systemd.enable = false; # Managed by UWSM (programs.hyprland.withUWSM)
     xwayland.enable = true; # Backwards compatibility
     configType = "lua";
     settings =
@@ -165,13 +164,15 @@ in
                 { description = "Default launcher"; }
               ];
             }
-            # {
-            #   _args = [
-            #     (lib.generators.mkLuaInline "\"SUPER + SPACE\"")
-            #     (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.alt}\")")
-            #     { description = "alternative/fallback launcher"; }
-            #   ];
-            # }
+            {
+              _args = [
+                (lib.generators.mkLuaInline "\"SUPER + SPACE\"")
+                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.app}\")")
+                { description = "Application launcher"; }
+                # (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.alt}\")")
+                # { description = "alternative/fallback launcher"; }
+              ];
+            }
             {
               _args = [
                 (lib.generators.mkLuaInline "\"Menu\"")
@@ -281,28 +282,28 @@ in
               _args = [
                 (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + c\"")
                 (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"l\" })")
-                { description = "Move focused window to the left"; }
+                { description = "Swap focused window with the left"; }
               ];
             }
             {
               _args = [
                 (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + t\"")
                 (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"d\" })")
-                { description = "Move focused window below"; }
+                { description = "Swap focused window with the one below"; }
               ];
             }
             {
               _args = [
                 (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + s\"")
                 (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"u\" })")
-                { description = "Move focused window to the right"; }
+                { description = "Swap focused window with the one above"; }
               ];
             }
             {
               _args = [
                 (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + r\"")
                 (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"r\" })")
-                { description = "Move focused window to the right"; }
+                { description = "Swap focused window with the right"; }
               ];
             }
             {
@@ -357,21 +358,21 @@ in
             {
               _args = [
                 (lib.generators.mkLuaInline "\"Print\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd([[${screenshot.region} ${screenshot.dest-zone}]])")
+                (lib.generators.mkLuaInline ''hl.dsp.exec_cmd([[g=$(slurp) && grim -g "$g" "${screenshot.dest-zone}"]])'')
                 { description = "Take a zoned screenshot"; }
               ];
             }
             {
               _args = [
                 (lib.generators.mkLuaInline "\"CONTROL + Print\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd([[${screenshot.region} - | wl-copy]])")
+                (lib.generators.mkLuaInline ''hl.dsp.exec_cmd([[g=$(slurp) && grim -g "$g" - | wl-copy]])'')
                 { description = "Copy screen zone to clipboard"; }
               ];
             }
             {
               _args = [
                 (lib.generators.mkLuaInline "\"SHIFT + Print\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd([[${screenshot.fullscreen} ${screenshot.dest-ws}]])")
+                (lib.generators.mkLuaInline ''hl.dsp.exec_cmd([[${screenshot.fullscreen} "${screenshot.dest-ws}"]])'')
                 { description = "Full screenshot"; }
               ];
             }
@@ -694,9 +695,10 @@ in
     enable = true;
     settings.general = {
       lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${config.wayland.lock}";
-      unlock_cmd = "pkill -USR1 hyprlock";
+      unlock_cmd = "${pkgs.procps}/bin/pkill -USR1 hyprlock";
       before_sleep_cmd = "${audio.play.pause}; ${config.wayland.lock-session}";
       after_sleep_cmd = "hyprctl dispatch dpms on";
+      inhibit_sleep = 3; # Wait for hyprlock to lock before suspending
       ignore_dbus_inhibit = false;
       ignore_systemd_inhibit = false;
     };
