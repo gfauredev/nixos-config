@@ -26,10 +26,16 @@
     };
   };
 
-  services.spice-webdavd.enable = true; # WebDav daemon to share files with VMs
   programs.virt-manager.enable = true; # Libvirt GUI, prefer serial
 
-  networking.firewall.trustedInterfaces = [ "virbr0" ];
+  # Only expose DHCP and DNS to VMs on virbr0 instead of trusting the whole bridge
+  networking.firewall.interfaces.virbr0 = {
+    allowedUDPPorts = [
+      53
+      67
+    ];
+    allowedTCPPorts = [ 53 ];
+  };
 
   systemd.tmpfiles.rules = [
     "d /var/lib/libvirt 0755 root root -"
@@ -38,7 +44,15 @@
     "h /var/lib/libvirt/images - - - - +C"
   ];
 
-  boot.kernelParams = [ "intel_iommu=on" ];
+  boot = {
+    kernelParams = [
+      "intel_iommu=on"
+      "iommu=pt"
+    ];
+    extraModprobeConfig = ''
+      options kvm ignore_msrs=1
+    '';
+  };
 
   environment.systemPackages = with pkgs; [
     # gvisor # Sandbox runtime for containers

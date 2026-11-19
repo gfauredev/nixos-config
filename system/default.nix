@@ -157,39 +157,38 @@ in
     connect-timeout = 3; # Quickly go offline if substitute not reachable
     stalled-download-timeout = 10; # Quickly go offline if substitute not reachable
     download-attempts = 3; # Quickly go offline if substitute not reachable
+    build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
   };
+  systemd.tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
 
   boot = {
-    # Enable SysRq keys (reboot/off:128, kill:64, sync:16, kbdControl: 4)
+    # Enable SysRq keys (reboot/off:128, remount-ro:32, sync:16)
     kernel.sysctl = {
-      "kernel.sysrq" = 212; # kbd control, read-only remount, nicing, power
+      "kernel.sysrq" = 176; # sync, remount read-only, reboot/poweroff (no kill/unraw)
       "vm.swappiness" = 50; # Reduce memory swap to disk TEST relevance
-      # Kernel hardening TODO Consider enabling
-      # "kernel.kptr_restrict" = 2;
-      # "kernel.dmesg_restrict" = 1;
-      # "kernel.yama.ptrace_scope" = 1;
-      # "kernel.unprivileged_bpf_disabled" = 1;
-      # "net.core.bpf_jit_harden" = 2;
-      # "kernel.kexec_load_disabled" = 1;
-      # Network stack hardening TODO Consider enabling
-      # "net.ipv4.conf.all.rp_filter" = 1;
-      # "net.ipv4.conf.default.rp_filter" = 1;
-      # "net.ipv4.conf.all.accept_redirects" = 0;
-      # "net.ipv6.conf.all.accept_redirects" = 0;
-      # "net.ipv4.conf.all.send_redirects" = 0;
-      # "net.ipv4.conf.all.accept_source_route" = 0;
-      # "net.ipv6.conf.all.accept_source_route" = 0;
-      # "net.ipv4.tcp_syncookies" = 1;
-      # "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
+      # Kernel hardening
+      "kernel.kptr_restrict" = 2;
+      "kernel.dmesg_restrict" = 1;
+      "kernel.yama.ptrace_scope" = 1;
+      "kernel.unprivileged_bpf_disabled" = 1;
+      "net.core.bpf_jit_harden" = 2;
+      "kernel.kexec_load_disabled" = 1;
+      # Network stack hardening (rp_filter=2 loose mode for WireGuard/VPN compatibility)
+      "net.ipv4.conf.all.rp_filter" = 2;
+      "net.ipv4.conf.default.rp_filter" = 2;
+      "net.ipv4.conf.all.accept_redirects" = 0;
+      "net.ipv6.conf.all.accept_redirects" = 0;
+      "net.ipv4.conf.all.send_redirects" = 0;
+      "net.ipv4.conf.all.accept_source_route" = 0;
+      "net.ipv6.conf.all.accept_source_route" = 0;
+      "net.ipv4.tcp_syncookies" = 1;
+      "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
     };
     supportedFilesystems = [
       "bcachefs"
       "btrfs"
       # "zfs"
     ];
-    extraModprobeConfig = ''
-      options kvm ignore_msrs=1
-    '';
     swraid.enable = lib.mkDefault false; # FIX for some issue with mdadm
     zfs.forceImportRoot = false; # FIX data loss risk
   };
@@ -204,14 +203,7 @@ in
         hashedPassword = null; # Disable root login
         password = null; # Disable root login
       };
-      nixos = {
-        hashedPassword = null; # FIXME Completely disable/remove this user if not useful
-        password = null; # Completely disable/remove this user if not useful
-        isSystemUser = true; # Completely disable/remove this user if not useful
-        group = "nixos"; # Completely disable/remove this user if not useful
-      };
     };
-    groups.nixos = { }; # Completely disable/remove this user if not useful
   };
 
   time = {

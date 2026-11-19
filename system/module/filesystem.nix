@@ -88,7 +88,7 @@ in
       fsType = lib.mkDefault "tmpfs";
       options = [
         "defaults"
-        "exec" # For Nix builds or tests
+        "noexec" # Security hardening (Nix builds use /nix/var/nix/builds)
         "nodev" # Security hardening
         "nosuid" # Security hardening
         "mode=1777"
@@ -96,6 +96,9 @@ in
       ];
     };
   };
+
+  # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd
+  systemd.tmpfiles.rules = [ "h /swap - - - - +C" ];
 
   swapDevices = [
     {
