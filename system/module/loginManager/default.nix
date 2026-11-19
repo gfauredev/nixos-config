@@ -1,5 +1,5 @@
 { ... }:
 {
-  # Start window managers at login on firsts TTYs TODO better, in home config
+  # Start window managers at login on first TTYs (dash login shell reads /etc/profile)
   environment.loginShellInit = builtins.readFile ./loginManager.sh;
 }
