@@ -53,18 +53,18 @@
   config.programs = {
     thunderbird.enable = true;
     anki.enable = true; # Best memorization
-    todoman.enable = true; # TODO Config
+    todoman.enable = false;
     himalaya.enable = true;
-    khal.enable = false; # TODO Seems to need an explicit config file
-    khard.enable = false; # TODO Config
-    pimsync.enable = true; # TODO Config
+    khal.enable = false;
+    khard.enable = false;
+    pimsync.enable = false;
     thunderbird.profiles.default.isDefault = true;
     thunderbird.package = pkgs.thunderbird-bin;
     khal.settings.default = {
       default_calendar = "perso-important";
       timedelta = "7d";
     };
-    himalaya.settings = { }; # FIX HM Complaints
+    himalaya.settings = { }; # Required by HM module when no accounts are declared here
   };
   config.accounts.calendar.basePath = ".calendar";
 
