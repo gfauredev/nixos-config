@@ -172,8 +172,10 @@
       name = "Bibata-Modern-Ice";
       size = 22;
     };
-    targets.helix.enable = false; # FIXME ugly looking with treesitter, https://github.com/chriskempson/base16/blob/main/styling.md
-    targets.firefox.enable = false; # FIXME infinite recursion bug TODO style
+    opacity.terminal = 0.8;
+    # Disabled due to upstream base16 treesitter styling and Firefox profile recursion
+    targets.helix.enable = false;
+    targets.firefox.enable = false;
   };
 
   home.packages =
@@ -197,7 +199,7 @@
     ++ [
       pkgs-unstable.proton-pass # Proton password manager
       pkgs-unstable.proton-authenticator # Proton 2FA
-      gitleaks # Better tool to discover secrets in Git repo TODO Auto for config
+      gitleaks # Discover secrets in Git repo (wired in .pre-commit-config.yaml)
       git-filter-repo # Quickly rewrite history
     ] # Storage & Backup & Encryption
     ++ [
@@ -273,7 +275,6 @@
       frame_width = 0; # No borders
       corner_radius = 12; # Rounded corners
     };
-    # podman.settings.containers.containers.userns = "keep-id"; FIX
     gpg-agent.pinentry.package = pkgs.pinentry-qt; # pkgs.pinentry-gnome3;
   };
 
@@ -298,7 +299,7 @@
         "*.ignore.*"
       ];
       settings = {
-        
+
         user.email = config.user.email;
         user.name = config.user.description;
         init.defaultBranch = "main";

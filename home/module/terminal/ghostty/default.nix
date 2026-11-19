@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 {
   programs.ghostty.enable = true; # See https://ghostty.org/docs/config
   programs.ghostty = {
@@ -18,8 +18,6 @@
       # "ctrl+shift+v=paste_from_clipboard"
     ];
     command = "${pkgs.nushell}/bin/nu";
-    background-opacity = ".8"; # TODO with Stylix
-    background = lib.mkForce "#000000"; # TODO with Stylix
     window-inherit-working-directory = false;
     tab-inherit-working-directory = true;
     split-inherit-working-directory = true;
