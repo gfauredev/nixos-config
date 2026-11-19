@@ -10,20 +10,26 @@ let
   pick = "hyprpicker --autocopy"; # Color picker
   timestamp = "$(date +'%Y-%m-%d-%Hh%Mm%S')"; # Current date as string
   audio = {
-    speaker.toggle = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; # Wireplumber
-    speaker.raise = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%+"; # Wireplumber
-    speaker.RAISE = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"; # Wireplumber
-    speaker.lower = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-"; # Wireplumber
-    speaker.LOWER = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"; # Wireplumber
-    mic.toggle = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; # Wireplumber
-    mic.raise = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%+"; # Wireplumber
-    mic.RAISE = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%+"; # Wireplumber
-    mic.lower = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%-"; # Wireplumber
-    mic.LOWER = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-"; # Wireplumber
-    play.toggle = "playerctl play-pause"; # -p ${config.media}";
-    play.pause = "playerctl pause"; # -p ${config.media}";
-    play.next = "playerctl next"; # -p ${config.media}";
-    play.previous = "playerctl previous";
+    speaker = {
+      toggle = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; # Wireplumber
+      raise = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%+"; # Wireplumber
+      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"; # Wireplumber
+      lower = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-"; # Wireplumber
+      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"; # Wireplumber
+    };
+    mic = {
+      toggle = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; # Wireplumber
+      raise = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%+"; # Wireplumber
+      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%+"; # Wireplumber
+      lower = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%-"; # Wireplumber
+      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-"; # Wireplumber
+    };
+    play = {
+      toggle = "playerctl play-pause"; # -p ${config.media}";
+      pause = "playerctl pause"; # -p ${config.media}";
+      next = "playerctl next"; # -p ${config.media}";
+      previous = "playerctl previous";
+    };
   };
   # brightness = {
   #   raise = "+1%";
@@ -64,18 +70,6 @@ in
       in
       {
         # config.debug.disable_logs = false; # Enable logs (performance hit)
-        config.xwayland.force_zero_scaling = true;
-        config.input = {
-          kb_layout = "fr,us";
-          kb_variant = "bepo_afnor,";
-          kb_options = "grp:alt_altgr_toggle"; # ctrls_toggle alt_shift_toggle shifts_toggle alts_toggle
-          repeat_delay = 190;
-          repeat_rate = 50;
-          follow_mouse = 1;
-          sensitivity = 0;
-          # touchpad.natural_scroll = true;
-          tablet.output = "current";
-        };
         bind =
           let
             exec_cmd =
@@ -617,33 +611,47 @@ in
             scale = 1;
           }
         ];
-        config.general = {
-          gaps_in = 0; # Keep only borders, spare screen surface
-          gaps_out = 0; # Keep only borders, spare screen surface
-          border_size = 2; # Keep only borders, spare screen surface
-          layout = "dwindle"; # Default new window placement algorithm
-          "col.inactive_border" = lib.mkForce black; # Low-cost gaps
+        config = {
+          xwayland.force_zero_scaling = true;
+          input = {
+            kb_layout = "fr,us";
+            kb_variant = "bepo_afnor,";
+            kb_options = "grp:alt_altgr_toggle"; # ctrls_toggle alt_shift_toggle shifts_toggle alts_toggle
+            repeat_delay = 190;
+            repeat_rate = 50;
+            follow_mouse = 1;
+            sensitivity = 0;
+            # touchpad.natural_scroll = true;
+            tablet.output = "current";
+          };
+          general = {
+            gaps_in = 0; # Keep only borders, spare screen surface
+            gaps_out = 0; # Keep only borders, spare screen surface
+            border_size = 2; # Keep only borders, spare screen surface
+            layout = "dwindle"; # Default new window placement algorithm
+            "col.inactive_border" = lib.mkForce black; # Low-cost gaps
+          };
+          cursor = {
+            no_hardware_cursors = false;
+            inactive_timeout = 1;
+            enable_hyprcursor = true;
+            hide_on_key_press = true;
+            hide_on_touch = true;
+          };
+          dwindle.preserve_split = true; # you probably want this
+          group = {
+            groupbar.enabled = false; # Don’t eat my screen space
+            "col.border_active" = lib.mkForce base07; # Stylix
+            "col.border_inactive" = lib.mkForce black; # Low-cost gaps
+          };
+          decoration = {
+            rounding = 6;
+            blur.enabled = lib.mkDefault false; # Save power
+            shadow.enabled = false; # Save power
+          };
+          animations.enabled = lib.mkDefault false; # Save power
+          misc.background_color = lib.mkForce "0x000000"; # Stylix
         };
-        config.cursor = {
-          no_hardware_cursors = false;
-          inactive_timeout = 1;
-          enable_hyprcursor = true;
-          hide_on_key_press = true;
-          hide_on_touch = true;
-        };
-        config.dwindle.preserve_split = true; # you probably want this
-        config.group = {
-          groupbar.enabled = false; # Don’t eat my screen space
-          "col.border_active" = lib.mkForce base07; # Stylix
-          "col.border_inactive" = lib.mkForce black; # Low-cost gaps
-        };
-        config.decoration = {
-          rounding = 6;
-          blur.enabled = lib.mkDefault false; # Save power
-          shadow.enabled = false; # Save power
-        };
-        config.animations.enabled = lib.mkDefault false; # Save power
-        config.misc.background_color = lib.mkForce "0x000000"; # Stylix
         window_rule = [
           {
             match = {

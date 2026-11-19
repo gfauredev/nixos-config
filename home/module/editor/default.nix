@@ -2,7 +2,6 @@
   pkgs,
   pkgs-unstable,
   lib,
-  config,
   ...
 }: # CLI and GUI text editors
 {

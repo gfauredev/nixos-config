@@ -8,7 +8,7 @@
   options.browser =
     with lib;
     let
-      str = types.str;
+      inherit (types) str;
     in
     {
       command = mkOption {
@@ -203,25 +203,27 @@
           };
         };
         containersForce = true; # Forces overrides containers config
-        search.force = true; # Forces overrides containers config
-        search.engines = import ./search.nix;
-        search.default = "ecosia"; # Ecosia
-        search.privateDefault = "ddg"; # DuckDuckGo
-        search.order = [
-          "Tabs" # Builtin
-          "Bookmarks" # Builtin
-          "History" # Builtin
-          "Actions" # Builtin
-          "wikipedia" # Wikipedia (en), builtin
-          "wikipedia-fr"
-          "youtube"
-          "nixwiki"
-          "archwiki"
-          "ddg" # DuckDuckGo # Builtin
-          "openstreetmaps"
-          "nixpackages"
-          "nixoptions"
-        ];
+        search = {
+          force = true; # Forces overrides search config
+          engines = import ./search.nix;
+          default = "ecosia"; # Ecosia
+          privateDefault = "ddg"; # DuckDuckGo
+          order = [
+            "Tabs" # Builtin
+            "Bookmarks" # Builtin
+            "History" # Builtin
+            "Actions" # Builtin
+            "wikipedia" # Wikipedia (en), builtin
+            "wikipedia-fr"
+            "youtube"
+            "nixwiki"
+            "archwiki"
+            "ddg" # DuckDuckGo # Builtin
+            "openstreetmaps"
+            "nixpackages"
+            "nixoptions"
+          ];
+        };
         settings = {
           "toolkit.legacyUserProfileCustomizations.stylesheets" = true; # Allow custom styles
           "browser.translations.neverTranslateLanguages" = "en,fr,es";

@@ -49,8 +49,8 @@
             r = "move_char_right"; # l bépo equivalent
             C = "extend_to_line_start"; # B, quicker vgl
             # C = "move_prev_long_word_start"; # B alternative
-            T = builtins.genList (x: "move_visual_line_down") mult; # j×8 quicker
-            S = builtins.genList (x: "move_visual_line_up") mult; # k×8 quicker
+            T = builtins.genList (_: "move_visual_line_down") mult; # j×8 quicker
+            S = builtins.genList (_: "move_visual_line_up") mult; # k×8 quicker
             R = "extend_to_line_end"; # E, quicker vgh
             # R = "move_next_long_word_end"; # E alternative
             h = "find_till_char"; # t replacement
@@ -151,8 +151,8 @@
             t = "extend_line_down"; # j bépo equivalent
             s = "extend_line_up"; # k bépo equivalent
             r = "extend_char_right"; # l bépo equivalent
-            T = builtins.genList (x: "extend_line_down") mult; # j×8 quicker
-            S = builtins.genList (x: "extend_line_up") mult; # k×8 quicker
+            T = builtins.genList (_: "extend_line_down") mult; # j×8 quicker
+            S = builtins.genList (_: "extend_line_up") mult; # k×8 quicker
           };
         };
     };

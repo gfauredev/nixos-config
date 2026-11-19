@@ -29,75 +29,85 @@
     };
   };
 
-  config.home.packages = with pkgs-unstable; [
-    # anki # Best memorization tool
-    # protonmail-desktop # Electron app worse than web app, no extensions
-    xournalpp # Handwriting notetaking
-    # rnote # Modern handwriten note taking app
-    # affine # Knowledge base # No Android app
-    # anytype # Knowledge base
-    # siyuan # Knowledge management # No p2p sync
-    # silverbullet # Knowledge management # No p2p sync
-    # mindforger # Outliner note taking
-    # emanote # Structured view text notes
-    # memos # Atomic memo hub
-    # (actual-client.overrideAttrs (old: {
-    #   postInstall = (old.postInstall or "") + ''
-    #     wrapProgram $out/bin/actual --prefix LD_LIBRARY_PATH : "${
-    #       lib.makeLibraryPath [ pkgs-unstable.stdenv.cc.cc.lib ]
-    #     }"
-    #   '';
-    # })) # Finance management BUG cannot import self-signed certificate
-  ];
+  config = {
+    home.packages = with pkgs-unstable; [
+      # anki # Best memorization tool
+      # protonmail-desktop # Electron app worse than web app, no extensions
+      xournalpp # Handwriting notetaking
+      # rnote # Modern handwriten note taking app
+      # affine # Knowledge base # No Android app
+      # anytype # Knowledge base
+      # siyuan # Knowledge management # No p2p sync
+      # silverbullet # Knowledge management # No p2p sync
+      # mindforger # Outliner note taking
+      # emanote # Structured view text notes
+      # memos # Atomic memo hub
+      # (actual-client.overrideAttrs (old: {
+      #   postInstall = (old.postInstall or "") + ''
+      #     wrapProgram $out/bin/actual --prefix LD_LIBRARY_PATH : "${
+      #       lib.makeLibraryPath [ pkgs-unstable.stdenv.cc.cc.lib ]
+      #     }"
+      #   '';
+      # })) # Finance management BUG cannot import self-signed certificate
+    ];
 
-  config.programs = {
-    thunderbird.enable = true;
-    anki.enable = true; # Best memorization
-    todoman.enable = false;
-    himalaya.enable = true;
-    khal.enable = false;
-    khard.enable = false;
-    pimsync.enable = false;
-    thunderbird.profiles.default.isDefault = true;
-    thunderbird.package = pkgs.thunderbird-bin;
-    khal.settings.default = {
-      default_calendar = "perso-important";
-      timedelta = "7d";
+    programs = {
+      thunderbird = {
+        enable = true;
+        package = pkgs.thunderbird-bin;
+        profiles.default.isDefault = true;
+      };
+      anki.enable = true; # Best memorization
+      todoman.enable = false;
+      himalaya = {
+        enable = true;
+        settings = { }; # Required by HM module when no accounts are declared here
+      };
+      khal = {
+        enable = false;
+        settings.default = {
+          default_calendar = "perso-important";
+          timedelta = "7d";
+        };
+      };
+      khard.enable = false;
+      pimsync.enable = false;
     };
-    himalaya.settings = { }; # Required by HM module when no accounts are declared here
-  };
-  config.accounts.calendar.basePath = ".calendar";
+    accounts.calendar.basePath = ".calendar";
 
-  config.xdg.desktopEntries.proton-framagenda =
-    let
-      launchWebApps = pkgs.writeShellScript "launch-proton-framagenda" ''
-        exec ${pkgs.firefox}/bin/firefox --new-window "https://mail.proton.me" "https://framagenda.org"
+    xdg.desktopEntries.proton-framagenda =
+      let
+        launchWebApps = pkgs.writeShellScript "launch-proton-framagenda" ''
+          exec ${pkgs.firefox}/bin/firefox --new-window "https://mail.proton.me" "https://framagenda.org"
+        '';
+      in
+      {
+        name = "Proton Mail & Framagenda";
+        genericName = "Mail & Calendar";
+        comment = "Open Proton Mail and Framagenda in a dedicated Firefox window";
+        icon = "firefox";
+        terminal = false;
+        categories = [
+          "Network"
+          "Email"
+          "Office"
+          "Calendar"
+        ];
+        exec = "${launchWebApps}";
+      };
+
+    home.activation = {
+      # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
+      home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve
+        mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
       '';
-    in
-    {
-      name = "Proton Mail & Framagenda";
-      genericName = "Mail & Calendar";
-      comment = "Open Proton Mail and Framagenda in a dedicated Firefox window";
-      icon = "firefox";
-      terminal = false;
-      categories = [
-        "Network"
-        "Email"
-        "Office"
-        "Calendar"
-      ];
-      exec = "${launchWebApps}";
     };
+    # TODO Put some Syncthing config here publicly
 
-  config.home.activation = {
-    # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
-    home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve
-      mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
-    '';
+    services = {
+      activitywatch.enable = false; # To configure
+      etesync-dav.enable = false; # E2E PIM sync
+    };
   };
-  # TODO Put some Syncthing config here publicly
-
-  config.services.activitywatch.enable = false; # To configure
-  config.services.etesync-dav.enable = false; # E2E PIM sync
 }

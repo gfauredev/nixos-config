@@ -300,10 +300,12 @@
       ];
       settings = {
 
+        
         user.email = config.user.email;
         user.name = config.user.description;
         init.defaultBranch = "main";
         fetch = {
+          
           prune = true;
           pruneTags = true;
           fsckObjects = true;
@@ -313,11 +315,14 @@
         push.autoSetupRemote = true;
         push.followTags = true;
         transfer.fsckObjects = true;
-        fetch.fsckObjects = true;
         lfs.locksverify = true;
         diff.algorithm = "histogram";
         diff.colorMoved = "plain";
-        diff.mnemonicPrefix = true;
+        diff = {
+          algorithm = "histogram";
+          colorMoved = "plain";
+          mnemonicPrefix = true;
+        };
         submodule = {
           recurse = true;
           fetchjobs = 8;

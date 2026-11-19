@@ -1,11 +1,15 @@
 { lib, pkgs, ... }:
 {
   services = {
-    printing.enable = true; # Enable CUPS to print documents
-    avahi.enable = lib.mkDefault true; # Discover printers & scanners on network
-    printing.cups-pdf.enable = true; # Printing to PDF
-    avahi.nssmdns4 = true;
-    avahi.publish.enable = false;
+    printing = {
+      enable = true; # Enable CUPS to print documents
+      cups-pdf.enable = true; # Printing to PDF
+    };
+    avahi = {
+      enable = lib.mkDefault true; # Discover printers & scanners on network
+      nssmdns4 = true;
+      publish.enable = false;
+    };
     ipp-usb.enable = lib.mkDefault true; # USB printers
   };
 

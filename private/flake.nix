@@ -16,13 +16,13 @@
         griffin = public.nixosConfigurations.griffin.extendModules {
           modules = [
             ./system
-            { user-def = user-def; }
+            { inherit user-def; }
           ];
         };
         live = public.nixosConfigurations.live.extendModules {
           modules = [
             ./system
-            { user-def = user-def; }
+            { inherit user-def; }
             { environment.etc.config-flake.source = self; } # Include this repo
           ];
         };

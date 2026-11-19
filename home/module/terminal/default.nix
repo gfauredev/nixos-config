@@ -1,5 +1,4 @@
 {
-  pkgs,
   lib,
   config,
   ...
@@ -12,7 +11,7 @@
   options.term =
     with lib;
     let
-      str = types.str;
+      inherit (types) str;
     in
     {
       name = mkOption {

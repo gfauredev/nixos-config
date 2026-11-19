@@ -1,4 +1,4 @@
-{ ... }: # TODO configure Impermanence, see https://github.com/nix-community/impermanence?tab=readme-ov-file#system-setup
+_: # TODO configure Impermanence, see https://github.com/nix-community/impermanence?tab=readme-ov-file#system-setup
 {
   persistence."/persist" = {
     hideMounts = true;

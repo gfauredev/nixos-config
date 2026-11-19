@@ -7,7 +7,7 @@
 let
   searchEngines = import ../../web/search.nix;
   additionalSearchEngines = import ../../web/search-more.nix;
-  validEngines = lib.filterAttrs (n: v: v ? urls) searchEngines // additionalSearchEngines;
+  validEngines = lib.filterAttrs (_: v: v ? urls) searchEngines // additionalSearchEngines;
   getDomain =
     url:
     let
@@ -46,116 +46,123 @@ let
   ) validEngines;
 in
 {
-  programs.vicinae.enable = true;
-  programs.vicinae.package = pkgs-unstable.vicinae;
+  programs.vicinae = {
+    enable = true;
+    package = pkgs-unstable.vicinae;
 
-  programs.vicinae.extensions =
-    with pkgs-unstable;
-    let
-      vicinae-store = fetchFromGitHub {
-        owner = "vicinaehq";
-        repo = "extensions";
-        rev = "ca74eede9a778a9373c8f5fd221b0a5026dcd1ef";
-        hash = "sha256-fzPBEJZiRvc/FNMdpbdcfaZzF01U4IQenHW9IQFzhos=";
-      };
-    in
-    [
-      (
+    extensions =
+      with pkgs-unstable;
+      let
+        vicinae-store = fetchFromGitHub {
+          owner = "vicinaehq";
+          repo = "extensions";
+          rev = "ca74eede9a778a9373c8f5fd221b0a5026dcd1ef";
+          hash = "sha256-fzPBEJZiRvc/FNMdpbdcfaZzF01U4IQenHW9IQFzhos=";
+        };
+      in
+      [
+        (
+          (config.lib.vicinae.mkExtension {
+            name = "bluetooth";
+            npmDepsHash = "sha256-F/vURwdEPwzZwlS4j0lGV8aN7VDGmdiV+WCy2vXN2Eo=";
+            src = vicinae-store + "/extensions/bluetooth";
+          }).overrideAttrs
+            (oldAttrs: {
+              preBuild = (oldAttrs.preBuild or "") + ''
+                echo "Patching node_modules for missing debug dependency..."
+                mkdir -p node_modules/debug
+                echo 'module.exports = function() { return function() {}; };' > node_modules/debug/index.js
+                echo '{"name": "debug", "version": "9.9.9", "main": "index.js"}' > node_modules/debug/package.json
+              '';
+            })
+        )
         (config.lib.vicinae.mkExtension {
-          name = "bluetooth";
-          npmDepsHash = "sha256-F/vURwdEPwzZwlS4j0lGV8aN7VDGmdiV+WCy2vXN2Eo=";
-          src = vicinae-store + "/extensions/bluetooth";
-        }).overrideAttrs
-          (oldAttrs: {
-            preBuild = (oldAttrs.preBuild or "") + ''
-              echo "Patching node_modules for missing debug dependency..."
-              mkdir -p node_modules/debug
-              echo 'module.exports = function() { return function() {}; };' > node_modules/debug/index.js
-              echo '{"name": "debug", "version": "9.9.9", "main": "index.js"}' > node_modules/debug/package.json
-            '';
-          })
-      )
-      (config.lib.vicinae.mkExtension {
-        name = "process-manager";
-        npmDepsHash = "sha256-qHDcvlh4pIZaMdvrRy0il5ItVI7dh4HBXRTYXjI51/s=";
-        src = vicinae-store + "/extensions/process-manager";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "wifi-commander";
-        npmDepsHash = "sha256-jwqICwIlJPRV3UdFBtA5ltjR8dImPFtsOqda1MqPMY4=";
-        src = vicinae-store + "/extensions/wifi-commander";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "systemd";
-        npmDepsHash = "sha256-g7A5sImj9GRMpn4q8aovgTw3wyHDiDglZilE0qYXlZM=";
-        src = vicinae-store + "/extensions/systemd";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "it-tools";
-        npmDepsHash = "sha256-Z621hregr+twor+4idzIf/d9F7R5DPu5/vlAXOnt/c0=";
-        src = vicinae-store + "/extensions/it-tools";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "hypr-keybinds";
-        npmDepsHash = "sha256-luKBk70eXXq/U4lk3FmlRNyOFHKo5Zqm3pjOdOk4ESc=";
-        src = vicinae-store + "/extensions/hypr-keybinds";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "nix";
-        npmDepsHash = "sha256-TEyCCDjAtRYX2uH2TpLfe4/hTzyfMiyDhzVdyQXhEus=";
-        src = vicinae-store + "/extensions/nix";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "wikipedia";
-        npmDepsHash = "sha256-3OjunlyOsXZe1MBT90tZlUSOZk+PUwFcXRtCple+fEc=";
-        src = vicinae-store + "/extensions/wikipedia";
-      })
-      (config.lib.vicinae.mkExtension {
-        name = "wiktionary";
-        npmDepsHash = "sha256-C6IA0csz32kG+wxVcmstJ6ucXzSnNm+ceC1MhXI+ugI=";
-        src = vicinae-store + "/extensions/wiktionary";
-      })
-    ];
+          name = "process-manager";
+          npmDepsHash = "sha256-qHDcvlh4pIZaMdvrRy0il5ItVI7dh4HBXRTYXjI51/s=";
+          src = vicinae-store + "/extensions/process-manager";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "wifi-commander";
+          npmDepsHash = "sha256-jwqICwIlJPRV3UdFBtA5ltjR8dImPFtsOqda1MqPMY4=";
+          src = vicinae-store + "/extensions/wifi-commander";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "systemd";
+          npmDepsHash = "sha256-g7A5sImj9GRMpn4q8aovgTw3wyHDiDglZilE0qYXlZM=";
+          src = vicinae-store + "/extensions/systemd";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "it-tools";
+          npmDepsHash = "sha256-Z621hregr+twor+4idzIf/d9F7R5DPu5/vlAXOnt/c0=";
+          src = vicinae-store + "/extensions/it-tools";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "hypr-keybinds";
+          npmDepsHash = "sha256-luKBk70eXXq/U4lk3FmlRNyOFHKo5Zqm3pjOdOk4ESc=";
+          src = vicinae-store + "/extensions/hypr-keybinds";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "nix";
+          npmDepsHash = "sha256-TEyCCDjAtRYX2uH2TpLfe4/hTzyfMiyDhzVdyQXhEus=";
+          src = vicinae-store + "/extensions/nix";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "wikipedia";
+          npmDepsHash = "sha256-3OjunlyOsXZe1MBT90tZlUSOZk+PUwFcXRtCple+fEc=";
+          src = vicinae-store + "/extensions/wikipedia";
+        })
+        (config.lib.vicinae.mkExtension {
+          name = "wiktionary";
+          npmDepsHash = "sha256-C6IA0csz32kG+wxVcmstJ6ucXzSnNm+ceC1MhXI+ugI=";
+          src = vicinae-store + "/extensions/wiktionary";
+        })
+      ];
 
-  programs.vicinae.settings = {
-    close_on_focus_loss = true;
-    search_files_in_root = true;
-    font.normal.size = 11;
-    telemetry.system_info = true; # Ease the team’s work
-    launcher_window = {
-      client_side_decorations.enabled = true;
-      compact_mode.enabled = true;
-      # opacity = 0.8;
+    settings = {
+      close_on_focus_loss = true;
+      search_files_in_root = true;
+      font.normal.size = 11;
+      telemetry.system_info = true; # Ease the team’s work
+      launcher_window = {
+        client_side_decorations.enabled = true;
+        compact_mode.enabled = true;
+        # opacity = 0.8;
+      };
+      fallbacks = [
+        "shortcuts:sct-ecosia"
+        "files:search"
+      ];
+      providers = {
+        calculator.entrypoints.history.alias = "=";
+        core.entrypoints = {
+          about.enabled = false;
+          open-config-file.enabled = false;
+          open-default-config.enabled = false;
+          search-emojis.alias = ":";
+          store.enabled = false;
+        };
+        files.preferences = {
+          autoIndexing = true;
+          indexingPaths = [
+            "${config.user.home}/author"
+            "${config.user.home}/collect"
+            "${config.user.home}/image"
+          ];
+          # excludedIndexingPaths = [ ];
+        };
+        power.entrypoints = {
+          power-off.alias = "off";
+          reboot.alias = "boot";
+        };
+        raycast-compat.entrypoints.store.enabled = false;
+        shortcuts.entrypoints = shortcutAliases;
+        system.entrypoints.run.alias = "$";
+      };
     };
-    fallbacks = [
-      "shortcuts:sct-ecosia"
-      "files:search"
-    ];
-    providers = {
-      calculator.entrypoints.history.alias = "=";
-      core.entrypoints = {
-        about.enabled = false;
-        open-config-file.enabled = false;
-        open-default-config.enabled = false;
-        search-emojis.alias = ":";
-        store.enabled = false;
-      };
-      files.preferences = {
-        autoIndexing = true;
-        indexingPaths = [
-          "${config.user.home}/author"
-          "${config.user.home}/collect"
-          "${config.user.home}/image"
-        ];
-        # excludedIndexingPaths = [ ];
-      };
-      power.entrypoints = {
-        power-off.alias = "off";
-        reboot.alias = "boot";
-      };
-      raycast-compat.entrypoints.store.enabled = false;
-      shortcuts.entrypoints = shortcutAliases;
-      system.entrypoints.run.alias = "$";
+
+    systemd = {
+      enable = true;
+      autoStart = true;
     };
   };
 
@@ -166,7 +173,4 @@ in
     "vicinae/snippets".source =
       config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/snippets";
   };
-
-  programs.vicinae.systemd.enable = true;
-  programs.vicinae.systemd.autoStart = true;
 }

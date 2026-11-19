@@ -34,21 +34,10 @@ let
   ];
   dns4eu.doh.hard = "noads.joindns4.eu/dns-query";
   dns4eu.dot.hard = "noads.joindns4.eu";
-  # French nonprofit public DNS
-  fdn.ip.open = [
-    "2001:910:800::12" # ns0.fdn.fr" # IPv6
-    "80.67.169.12" # ns0.fdn.fr" # IPv4
-    "2001:910:800::40" # ns1.fdn.fr" # IPv6
-    "80.67.169.40" # ns1.fdn.fr" # IPv4
-  ];
-  fdn.doh.open = [
-    "ns0.fdn.fr/dns-query"
-    "ns1.fdn.fr/dns-query"
-  ];
-  fdn.dot.open = [
-    "ns0.fdn.fr" # Port TCP/853
-    "ns1.fdn.fr" # Port TCP/853
-  ];
+  # French nonprofit public DNS (reference)
+  # fdn.ip.open = [ "2001:910:800::12" "80.67.169.12" "2001:910:800::40" "80.67.169.40" ];
+  # fdn.doh.open = [ "ns0.fdn.fr/dns-query" "ns1.fdn.fr/dns-query" ];
+  # fdn.dot.open = [ "ns0.fdn.fr" "ns1.fdn.fr" ];
   # Privacy oriented Sweden public DNS
   mullvad.ip.open = [
     "2a07:e340::2" # dns.mullvad.net # IPv6
@@ -62,10 +51,7 @@ let
   ];
   mullvad.doh.hard = "base.dns.mullvad.net/dns-query"; # Port 443
   mullvad.dot.hard = "base.dns.mullvad.net"; # Port 853
-  # Independent DNS
-  shaft.ip.open = [
-    "2001:bc8:2c86:853::853" # dns.shaftinc.fr # IPv6
-  ];
+  # Independent DNS (reference): shaft.ip.open = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Fast American public DNS
   cloudflare.ip.open = [
     "2606:4700:4700::1111" # one.one.one.one" # IPv6
@@ -109,7 +95,6 @@ let
   # Blocky upstream formats: [net:]host[:port][/path], accept a string or a list
   doh = hosts: map (host: "https://${host}") (lib.toList hosts); # Port 443
   dot = hosts: map (host: "tcp-tls:${host}") (lib.toList hosts); # Port 853
-  plain = map (ip: if lib.hasInfix ":" ip then "tcp+udp:[${ip}]" else "tcp+udp:${ip}"); # Port 53
   dnscryptProxy = "127.0.0.1:5300"; # DNSCrypt Proxy listen address, if enabled
   # DNS tiers tried in order
   dns.encrypted =
@@ -225,68 +210,70 @@ in
     nftables.enable = lib.mkDefault true;
   };
 
-  # Local DNS resolver: encrypted → AP provided (captive portals), private/VPN via resolved
-  services.blocky = {
-    enable = lib.mkDefault true;
-    settings = {
-      ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
-      upstreams = {
-        strategy = "strict"; # In order, next one only on error, timeout or SERVFAIL
-        timeout = "2s"; # Fast enough to fall back to captive portal before client timeout
-        init.strategy = "fast"; # Don’t block or fail boot when offline
-        groups.default = dns.encrypted ++ dns.provided;
-      };
-      # Route LAN/private/VPN domains directly to per-link resolved (no public DNS leak)
-      conditional = {
-        fallbackUpstream = false;
-        mapping =
-          let
-            resolved = builtins.head dns.provided;
-          in
+  services = {
+    # Local DNS resolver: encrypted → AP provided (captive portals), private/VPN via resolved
+    blocky = {
+      enable = lib.mkDefault true;
+      settings = {
+        ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
+        upstreams = {
+          strategy = "strict"; # In order, next one only on error, timeout or SERVFAIL
+          timeout = "2s"; # Fast enough to fall back to captive portal before client timeout
+          init.strategy = "fast"; # Don’t block or fail boot when offline
+          groups.default = dns.encrypted ++ dns.provided;
+        };
+        # Route LAN/private/VPN domains directly to per-link resolved (no public DNS leak)
+        conditional = {
+          fallbackUpstream = false;
+          mapping =
+            let
+              resolved = builtins.head dns.provided;
+            in
+            {
+              "lan" = resolved;
+              "local" = resolved;
+              "localdomain" = resolved;
+              "home.arpa" = resolved;
+              "internal" = resolved;
+              "corp" = resolved;
+              "intranet" = resolved;
+              "in-addr.arpa" = resolved;
+              "ip6.arpa" = resolved;
+            };
+        };
+        # Resolve DoH/DoT upstreams hostnames, with pinned IPs (never the system resolver: loop)
+        bootstrapDns = [
           {
-            "lan" = resolved;
-            "local" = resolved;
-            "localdomain" = resolved;
-            "home.arpa" = resolved;
-            "internal" = resolved;
-            "corp" = resolved;
-            "intranet" = resolved;
-            "in-addr.arpa" = resolved;
-            "ip6.arpa" = resolved;
-          };
+            upstream = builtins.head (doh quad9.doh.normal); # No ECS (9.9.9.9)
+            ips = quad9.ip.normal;
+          }
+          {
+            upstream = builtins.head (dot dns4eu.dot.hard);
+            ips = dns4eu.ip.hard;
+          }
+        ];
+        caching = {
+          maxTime = "5m"; # Short, don’t keep captive portal answers for long
+          cacheTimeNegative = "1m"; # Short, don’t keep captive portal NXDOMAINs for long
+          prefetching = true; # Refresh popular names in the background
+        };
+        queryLog.type = "none"; # Don’t log queries
+        log.level = "warn";
       };
-      # Resolve DoH/DoT upstreams hostnames, with pinned IPs (never the system resolver: loop)
-      bootstrapDns = [
-        {
-          upstream = builtins.head (doh quad9.doh.normal); # No ECS (9.9.9.9)
-          ips = quad9.ip.normal;
-        }
-        {
-          upstream = builtins.head (dot dns4eu.dot.hard);
-          ips = dns4eu.ip.hard;
-        }
-      ];
-      caching = {
-        maxTime = "5m"; # Short, don’t keep captive portal answers for long
-        cacheTimeNegative = "1m"; # Short, don’t keep captive portal NXDOMAINs for long
-        prefetching = true; # Refresh popular names in the background
-      };
-      queryLog.type = "none"; # Don’t log queries
-      log.level = "warn";
     };
-  };
 
-  # Preferred encrypted upstream (DNSCrypt, ODoH…) on machines enabling it, behind Blocky
-  services.dnscrypt-proxy.settings.listen_addresses = [ dnscryptProxy ];
+    # Preferred encrypted upstream (DNSCrypt, ODoH…) on machines enabling it, behind Blocky
+    dnscrypt-proxy.settings.listen_addresses = [ dnscryptProxy ];
 
-  # Only knows per-link DNS (DHCP/AP provided, VPN pushed), Blocky’s last resort upstream
-  services.resolved = {
-    enable = lib.mkDefault true; # Also enabled by amnezia-vpn
-    settings.Resolve = {
-      DNS = lib.mkForce [ ]; # No global DNS, would loop through Blocky
-      FallbackDNS = [ ]; # No built-in Google/Cloudflare fallback
-      DNSSEC = false; # Breaks with captive portals and lying DNS
-      LLMNR = false; # Don’t leak names on the LAN
+    # Only knows per-link DNS (DHCP/AP provided, VPN pushed), Blocky’s last resort upstream
+    resolved = {
+      enable = lib.mkDefault true; # Also enabled by amnezia-vpn
+      settings.Resolve = {
+        DNS = lib.mkForce [ ]; # No global DNS, would loop through Blocky
+        FallbackDNS = [ ]; # No built-in Google/Cloudflare fallback
+        DNSSEC = false; # Breaks with captive portals and lying DNS
+        LLMNR = false; # Don’t leak names on the LAN
+      };
     };
   };
 

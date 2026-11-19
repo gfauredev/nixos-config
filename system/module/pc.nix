@@ -81,38 +81,51 @@
   networking.useDHCP = lib.mkDefault true;
   services = {
     flatpak.enable = true;
-    actual.enable = true; # Finances software
-    caddy.enable = true; # Reverse proxy
+    actual = {
+      enable = true; # Finances software
+      package = pkgs-unstable.actual-server;
+      settings.hostname = "127.0.0.1";
+    };
+    caddy = {
+      enable = true; # Reverse proxy
+      virtualHosts."actual.localhost".extraConfig = ''
+        bind 127.0.0.1 ::1
+        tls internal
+        reverse_proxy 127.0.0.1:3000
+      '';
+    };
     fstrim.enable = lib.mkDefault true; # Trim SSDs (better lifespan)
     fwupd.enable = lib.mkDefault true; # Update firmwares
     udisks2.enable = true; # Mount USB without privileges
     libinput.enable = true; # Enable touchpad support
     gnome.gnome-keyring.enable = true; # Manage secrets for apps
-    pipewire.enable = true; # Enable modern audio system PipeWire
-    geoclue2.enable = true; # Location provider
-    protonmail-bridge.enable = false; # Use Proton Mail client directly
-    hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
-    gvfs.enable = lib.mkDefault true; # Samba client
-    ananicy.enable = true;
-    languagetool.enable = false; # Run on demand to avoid always-on JVM RAM usage
-    actual.package = pkgs-unstable.actual-server;
-    actual.settings.hostname = "127.0.0.1";
-    caddy.virtualHosts."actual.localhost".extraConfig = ''
-      bind 127.0.0.1 ::1
-      tls internal
-      reverse_proxy 127.0.0.1:3000
-    '';
-    ananicy = {
-      package = pkgs.ananicy-cpp;
-      rulesProvider = pkgs.ananicy-rules-cachyos; # Highly optimized CachyOS rule set
-    };
     pipewire = {
+      enable = true; # Enable modern audio system PipeWire
       wireplumber.enable = true;
       alsa.enable = true; # Support kernel audio
       alsa.support32Bit = true; # Support kernel audio
       jack.enable = lib.mkForce true; # Support advanced audio FIX
       pulse.enable = true; # Support previous audio system
     };
+    geoclue2 = {
+      enable = true; # Location provider
+      submitData = false; # Useless, laptop don’t have GPS
+      submissionUrl = "https://beacondb.net/v2/geosubmit";
+      geoProviderUrl = "https://beacondb.net/v1/geolocate";
+      # geoProviderUrl="https://www.googleapis.com/geolocation/v1/geolocate?key=MY_KEY";
+    };
+    protonmail-bridge = {
+      enable = false; # Use Proton Mail client directly
+      path = [ pkgs.gnome-keyring ];
+    };
+    hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
+    gvfs.enable = lib.mkDefault true; # Samba client
+    ananicy = {
+      enable = true;
+      package = pkgs.ananicy-cpp;
+      rulesProvider = pkgs.ananicy-rules-cachyos; # Highly optimized CachyOS rule set
+    };
+    languagetool.enable = false; # Run on demand to avoid always-on JVM RAM usage
     udev = {
       packages = [
         pkgs.openocd
@@ -136,13 +149,6 @@
         SUBSYSTEM=="usb", ATTR{idVendor}=="09fb", ATTR{idProduct}=="6810", MODE="0660", GROUP="plugdev"
       '';
     };
-    geoclue2 = {
-      submitData = false; # Useless, laptop don’t have GPS
-      submissionUrl = "https://beacondb.net/v2/geosubmit";
-      geoProviderUrl = "https://beacondb.net/v1/geolocate";
-      # geoProviderUrl="https://www.googleapis.com/geolocation/v1/geolocate?key=MY_KEY";
-    };
-    protonmail-bridge.path = [ pkgs.gnome-keyring ];
   };
   location.provider = "geoclue2";
   systemd.oomd = {

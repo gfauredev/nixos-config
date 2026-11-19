@@ -1,4 +1,4 @@
-{ ... }: # My main laptop, a Framework Laptop 13
+_: # My main laptop, a Framework Laptop 13
 let
   nvme0n1 = {
     p1 = "/dev/disk/by-uuid/TODO"; # FAT 32
