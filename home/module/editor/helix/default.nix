@@ -71,8 +71,8 @@
             "»" = "indent"; # > bépo quicker alternative
             "«" = "unindent"; # < bépo quicker alternative
             ret = ":write"; # "open_below"; # Quickly write file (Return)
-            S-ret = ":write-quit!"; # "open_above"; # Force write & quit (Return)
-            C-ret = ":write-buffer-close!"; # Force write & quit buffer (Return)
+            S-ret = ":write-quit"; # "open_above"; # Write & quit (Return)
+            C-ret = ":write-buffer-close"; # Write & close buffer (Return)
             D = [
               "extend_line_below"
               "delete_selection"
@@ -102,6 +102,7 @@
           normal = default // {
             "C-w" = window;
             space = {
+              t = "goto_word"; # Jump to a tag (preserved from default)
               u = "select_references_to_symbol_under_cursor"; # Select all Usages
               U = "goto_reference"; # Select a Usage to go to
               h = "hover"; # Show Help

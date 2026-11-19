@@ -20,10 +20,10 @@
 
     commonPackages = lib.mkOption {
       default = with pkgs; [
-        (tree-sitter.withPlugins (p: builtins.attrValues p)) # Every grammar
         deno # Runtime for LSPs and formatters
         # Natural Language
         harper # Grammar/spell checker LSP (Rust, fast)
+        languagetool # On-demand LanguageTool server for ltex-ls-plus
         ltex-ls-plus # Text grammar checker LSP using Languagetool (Java, slow)
         # markdown-oxide # PKM (links, tags, dates…)
         marksman # Wikilinks, ToC generation…
@@ -32,7 +32,6 @@
         bash-language-server # Bash, shell script LSP
         # lorri # Your project's nix-env, to test
         pkgs-unstable.nixd # "Official" Nix LSP
-        pkgs-unstable.nil # Nix LSP
         nurl # Get FOD’s hashes without rebuilding everything
         nix-update # Auto update flakes, FODs hashes…
         nufmt # Nushell formatter
