@@ -4,11 +4,5 @@
   #   weylus # Phone as graphic tablet
   # ];
 
-  home.file = {
-    XCompose = {
-      # TODO cleaner
-      target = ".XCompose";
-      source = ./XCompose;
-    };
-  };
+  home.file.".XCompose".source = ./XCompose;
 }
