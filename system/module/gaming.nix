@@ -4,7 +4,6 @@
   ...
 }:
 {
-  services.sunshine.enable = false; # Moonlight compatible server, see https://docs.lizardbyte.dev/latest TODO
   programs = {
     steam.enable = true;
     gamemode.enable = true;
