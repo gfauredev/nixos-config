@@ -52,7 +52,7 @@ let
     uml = "plantuml -gui"; # Generate UML diagrams
     rs = "rust-script"; # Quickly run Rust file
     # Git
-    ginit = "git init"; # TODO Conventional "init: …" message
+    ginit = "git init";
     clone = "git clone --verbose";
     status = "git status --verbose --ignored";
     fetch = "git fetch --verbose";
@@ -67,7 +67,7 @@ let
     rebase = "git rebase";
     switch = "git switch";
     branch = "git branch";
-    revert = "git revert"; # TODO Conventional "revert: …" message
+    revert = "git revert";
     clean = "git clean --interactive -dx";
     stash = "git stash";
     giff = "git diff";

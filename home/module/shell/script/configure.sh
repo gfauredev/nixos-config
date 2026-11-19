@@ -28,7 +28,7 @@ show_help() {
   echo
   echo "- re[build]:  Force home config rebuild even if no edits."
   echo "- s[ystem]:   Rebuild the NixOS system with nixos-rebuild (asks sudo)."
-  # echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)." FIXME
+  echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
   echo
   echo "- [--]h[elp]: Show this help message (and exit)."
   echo
@@ -117,18 +117,19 @@ ensure_default_branch() {
   fi
 }
 
-# Update public config flake inputs
+# Update public config and top-level flake inputs
 update_subflake_inputs() {
   emph # Italic text
   printf '%s: Update flake inputs\n' $SUBFLAKE
   regular
-  nix flake update --flake ./$SUBFLAKE --commit-lock-file
+  nix flake update --flake ./$SUBFLAKE --commit-lock-file || return
+  git -C $SUBFLAKE push || return
+  update_toplevel_inputs || return
   emph # Italic text
-  printf 'top-level: Commit Git %s submodule\n' $SUBFLAKE
-  regular # TODO ensure submodule is committed everywhere it might be edited
-  git commit --message "$SUBFLAKE: Update inputs" $SUBFLAKE
-  # Test if the last commit is an unpushed lockfile update
-  # msg=$(git -C $PUBLIC_LOC log --branches --not --remotes -1 --pretty=format:%s)
+  printf 'top-level: Commit updated %s submodule and flake.lock\n' $SUBFLAKE
+  regular
+  git add $SUBFLAKE flake.lock
+  git commit --message "flake.lock: update inputs"
 }
 
 # Update top-level config flake inputs
@@ -154,8 +155,6 @@ has_repo_changed() {
 commit_all_changes() { # Commit $1 config with message $2
   repo_path="$1"       # Location of Git repository
   shift                # Remove $1 (repo path) from $@
-  # git -C "$repo_path" diff # FIXME Opens a pager: needs interaction
-  # TODO set home_changed when amending changes too
   if has_repo_changed "$repo_path" $HOME_CFG; then
     home_changed=true # Rebuild home as changes have been made
     strong            # Bold text
@@ -338,10 +337,7 @@ while [ "$#" -gt 0 ]; do
     exit
     ;;
   u | up | update | upgrade) # Update the flake’s inputs, no rebuild by default
-    emph                     # Italic text
-    printf 'FIXME (Sub)flake inputs update function borked, doesn’t update top-level properly\n'
-    regular
-    # update_inputs=true
+    update_inputs=true
     ;;
   s | sy | sys | system | os)            # Rebuild the NixOS system
     sudo echo 'Asked sudo now for later' # ask sudo preventively
@@ -387,7 +383,7 @@ regular # Standard text
 
 fetch_recurse & # Fetch the latest configuration when running this script
 if $update_inputs; then
-  update_subflake_inputs & # Update Nix Flake inputs
+  update_subflake_inputs || exit # Update Nix Flake inputs synchronously
 fi
 # Always edit and commit if commit message is not empty
 if [ -n "$commit_msg" ]; then
@@ -397,7 +393,7 @@ else                       # Try amending changes if no explicit commit message
   if [ $update_inputs = false ] && [ $push_repositories = false ]; then
     edit # Edit the configuration if not doing other tasks
   fi
-  amend_all             # Amend or commit public and private flakes FIXME
+  amend_all             # Amend or commit public and private flakes
   git -C $SUBFLAKE push # Nix needs the sub-flake pushed to build
 fi
 if $rebuild_system; then     # Rebuild system if explicitly set

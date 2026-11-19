@@ -81,7 +81,7 @@ def sl [] {ls | reverse}
 def lsd [] {ls | sort-by modified}
 def sld [] {ls | sort-by modified | reverse}
 def al [] {ls --all --long | reverse}
-# Create a directory and cd into it TODO open terms inside each dir if several
+# Create a directory and cd into it
 def --env md [dir: path] {mkdir -v ($dir); cd ($dir)}
 # def img [dir: path = "."] { job spawn { qimgv ($dir | path expand) } }
 
@@ -133,18 +133,19 @@ def --env --wrapped usb [...arg] { # USB removable devices
   }
 }
 def --env --wrapped mtp [...arg] { # Android devices over USB
-  if ($env.PWD | str downcase | str ends-with "mtp") {
-    cd ~; # Change directory to home to let ~/mtp/ alone
+  let mount_dir = ("~/mtp" | path expand)
+  if ($env.PWD | str starts-with $mount_dir) {
+    cd ~ # Leave ~/mtp before unmounting
   }
-  # TODO Unmount or mount Android based on the existance of mount point
-  # if [ -d $HOME/mtp ]; then
-  #   fusermount -u $HOME/mtp
-  #   rmdir $HOME/mtp
-  # else
-  #   mkdir $HOME/mtp
-  #   aft-mtp-mount $HOME/mtp
-  if ("~/mtp" | path type) == "dir" {
-    cd ~/mtp # Change to the mount directory, will fail if it was an unmount
+  if ($mount_dir | path exists) {
+    fusermount -u $mount_dir
+    try { rmdir $mount_dir }
+  } else {
+    mkdir $mount_dir
+    aft-mtp-mount ...$arg $mount_dir
+    if ($mount_dir | path type) == "dir" {
+      cd $mount_dir
+    }
   }
 }
 

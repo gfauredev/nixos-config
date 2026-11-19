@@ -28,7 +28,6 @@
   };
   services = {
     gpg-agent.enableNushellIntegration = true;
-    # keychain.enableNushellIntegration = true; FIXME
   };
   programs = {
     zoxide.enableNushellIntegration = true;
