@@ -7,7 +7,9 @@
     home-manager.url = "github:nix-community/home-manager/release-26.05";
     home-manager.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     lanzaboote.url = "github:nix-community/lanzaboote"; # Secure Boot
+    lanzaboote.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     hardware.url = "github:NixOS/nixos-hardware/master"; # Hardware Configs
+    hardware.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     # jail-nix.url = "sourcehut:~alexdavid/jail.nix";
     # llm-agents.url = "github:numtide/llm-agents.nix";
     # agents-jail.url = "github:gfauredev/nix-agents-jail";
@@ -193,7 +195,6 @@
               nurl # Get FOD’s hashes without rebuilding everything
               pkgs-unstable.nixfmt # Formatter
               pkgs-unstable.nixfmt-tree # Format a whole directory of nix files
-              nix-update # Auto update flakes, FODs hashes…
               nufmt # Nushell formatter
               nvme-cli # NVMe utilities
               sbctl # SecureBoot key manager, used for install with Lanzaboote
@@ -209,6 +210,6 @@
         }
       );
       # checks = TODO format check (all languages in this repo) statix checks, deadnix checks, shellchecks, gitleaks…
-      formatter = nixpkgs.lib.genAttrs systems (system: pkgsFor.${system}.nixfmt-tree);
+      formatter = pkgsFor ({ pkgs-unstable, ... }: pkgs-unstable.nixfmt-tree);
     };
 }
