@@ -29,11 +29,9 @@
     # "x86_64-windows"
   ];
   boot.kernel.sysctl = {
-    "vm.dirty_background_bytes" = 268435456; # 256 MB
-    "vm.dirty_bytes" = 536870912; # 512 MB
+    "vm.dirty_background_bytes" = 67108864; # 64 MB (avoids long USB unmount stalls)
+    "vm.dirty_bytes" = 134217728; # 128 MB
     "vm.dirty_expire_centisecs" = 1000; # Repulse data from RAM after 10s
-    # "vm.dirty_background_ratio" = 5; # Prioritize responsiveness
-    # "vm.dirty_ratio" = 10; # Prioritize responsiveness
   };
 
   security = {
@@ -96,7 +94,7 @@
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
     gvfs.enable = lib.mkDefault true; # Samba client
     ananicy.enable = true;
-    languagetool.enable = true;
+    languagetool.enable = false; # Run on demand to avoid always-on JVM RAM usage
     actual.package = pkgs-unstable.actual-server;
     actual.settings.hostname = "127.0.0.1";
     caddy.virtualHosts."actual.localhost".extraConfig = ''
@@ -177,10 +175,12 @@
   # liberation_ttf, unifont, noto-fonts-color-emoji
   fonts.enableDefaultPackages = true;
   programs = {
-    hyprland.enable = true; # Main Window Manager
+    hyprland = {
+      enable = true; # Main Window Manager
+      withUWSM = true; # Run in systemd session.slice / app.slice
+    };
     xwayland.enable = true; # Consider xwayland-satellite instead
     dconf.enable = true; # Recommended by virtualization wiki
-    gnupg.agent.enable = true;
     wireshark.enable = true; # Network analysis
     ghidra.enable = true; # Reverse engineering tool
     fuse.enable = true;
@@ -190,7 +190,6 @@
     nix-ld.libraries = with pkgs; [
       alsa-lib
     ];
-    # uwsm.enable = true; # TEST wayland session manager
     # niri.enable = true; # See https://github.com/YaLTeR/niri
     fuse.userAllowOther = true;
   };

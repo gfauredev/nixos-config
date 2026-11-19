@@ -165,7 +165,7 @@ in
     # Enable SysRq keys (reboot/off:128, remount-ro:32, sync:16)
     kernel.sysctl = {
       "kernel.sysrq" = 176; # sync, remount read-only, reboot/poweroff (no kill/unraw)
-      "vm.swappiness" = 50; # Reduce memory swap to disk TEST relevance
+      "vm.swappiness" = 80; # Favor compressed zswap RAM cache over disk thrashing
       # Kernel hardening
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
@@ -185,8 +185,8 @@ in
       "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
     };
     supportedFilesystems = [
-      "bcachefs"
       "btrfs"
+      # "bcachefs"
       # "zfs"
     ];
     swraid.enable = lib.mkDefault false; # FIX for some issue with mdadm

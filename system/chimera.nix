@@ -17,7 +17,11 @@ in
   ];
 
   boot = {
-    kernelModules = [ "kvm-intel" ];
+    kernelModules = [
+      "kvm-intel"
+      "snd-seq" # TEST relevance, used by musnix
+      "snd-rawmidi" # TEST relevance, used by musnix
+    ];
     # kernelParams = [ "resume_offset=TODO" ];
     initrd = {
       availableKernelModules = [
@@ -27,10 +31,6 @@ in
         # "usb_storage"
         "uas"
         "sd_mod"
-      ];
-      kernelModules = [
-        "snd-seq" # TEST relevance, used by musnix
-        "snd-rawmidi" # TEST relevance, used by musnix
       ];
       luks.devices."cryptroot".device = nvme0n1.p2;
     };

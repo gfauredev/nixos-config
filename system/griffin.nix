@@ -116,11 +116,17 @@ in
     wantedBy = [
       "sound.target"
       "multi-user.target"
+      "suspend.target"
+      "hibernate.target"
     ];
-    after = [ "sound.target" ];
+    after = [
+      "sound.target"
+      "suspend.target"
+      "hibernate.target"
+    ];
     serviceConfig = {
       Type = "oneshot";
-      RemainAfterExit = true;
+      RemainAfterExit = false;
       ExecStart = "${pkgs.alsa-utils}/bin/amixer -c PCH set Capture 50%"; # HDA Intel PCH at 0x605d1b8000 irq 211
     };
   };

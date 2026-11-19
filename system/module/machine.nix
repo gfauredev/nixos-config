@@ -2,26 +2,29 @@
 {
   imports = [ ./filesystem.nix ];
 
-  nix.settings.auto-optimise-store = true; # Auto hard-link identical files in Nix store
-  nix.gc = {
-    automatic = lib.mkDefault false;
-    dates = lib.mkDefault "weekly";
-    options = lib.mkDefault "--delete-older-than 7d";
+  nix = {
+    daemonCPUSchedPolicy = "idle";
+    daemonIOSchedClass = "idle";
+    optimise.automatic = lib.mkDefault true; # Scheduled hard-link dedup (avoids per-write fsync)
+    gc = {
+      automatic = lib.mkDefault true;
+      dates = lib.mkDefault "weekly";
+      options = lib.mkDefault "--delete-older-than 7d";
+    };
   };
 
   documentation = {
     nixos.enable = true;
     dev.enable = true;
-    nixos.includeAllModules = true;
+    nixos.includeAllModules = false;
   };
 
   boot = {
     loader.systemd-boot.enable = lib.mkDefault true; # Lightweight boot manager
     # loader.efi.canTouchEfiVariables = lib.mkDefault true; # Ok for proper UEFI
     kernelParams = [
-      "threadirqs" # Process interrupts asynchronously to reduce latency
       "zswap.enabled=1" # Compressed RAM cache for swap pages
-      "zswap.compressor=zstd" # Compression algorithm, use lz4 for more speed
+      "zswap.compressor=lz4" # Low-latency compression for interactive swap-in/out
       "zswap.max_pool_percent=20" # Zswap allowed RAM%
       "zswap.shrinker_enabled=1" # Shrink pool proactively on high memory demand
     ];
@@ -32,10 +35,10 @@
   # security.apparmor.enable = lib.mkDefault true; # To configure when available
 
   services = {
-    auto-cpufreq.enable = lib.mkDefault true; # Save battery, smarter than TLP
+    power-profiles-daemon.enable = lib.mkDefault true; # Native HWP/EC power profiles (no polling)
     thermald.enable = lib.mkDefault true; # Keep CPU cool
     localtimed.enable = lib.mkDefault true;
-    ntp.enable = lib.mkDefault true;
+    chrony.enable = lib.mkDefault true; # Handles laptop suspend/resume & roaming networks
     dnscrypt-proxy.enable = true; # See https://wiki.nixos.org/wiki/Encrypted_DNS TEST it
     usbguard.enable = true;
     smartd.enable = true; # SMART Hard drive monitoring
@@ -43,12 +46,6 @@
       HandlePowerKey = "hibernate";
       HandlePowerKeyLongPress = "reboot";
       HandleLidSwitch = "suspend";
-    };
-    auto-cpufreq.settings = {
-      battery = {
-        governor = "powersave"; # Maximum battery savings
-        turbo = "never"; # Maximum battery savings
-      };
     };
     dnscrypt-proxy.settings = {
       sources.public-resolvers = {
