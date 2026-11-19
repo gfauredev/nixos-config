@@ -11,7 +11,7 @@
     defaultEditor = true;
     extraPackages = config.editor.commonPackages;
     settings = {
-      theme = "catppuccin-trans"; # TODO with Stylix
+      theme = "catppuccin-trans"; # Stylix helix target disabled (base16 treesitter)
       editor = {
         auto-format = true;
         auto-save = {
@@ -428,7 +428,7 @@
         sqls.command = "sqls";
         tinymist.config = {
           lint.enabled = true;
-          projectResolution = "lockDatabase"; # FIXME define project main file
+          projectResolution = "lockDatabase"; # Resolve project main file via tinymist lock DB
           preview.background = {
             enabled = true; # Preview the Typst file
             args = [
@@ -452,22 +452,6 @@
         inherits = "catppuccin_mocha";
         "ui.background" = "transparent";
       };
-      # jetbrains-trans = {
-      #   inherits = "jetbrains_dark";
-      #   "ui.background" = "transparent";
-      # };
-      # base16-trans = {
-      #   inherits = "base16_default_dark";
-      #   "ui.background" = "transparent";
-      # };
-      # tokyo-trans = { # FIXME
-      #   inherits = "tokyonight";
-      #   "ui.background" = "transparent";
-      # };
-      # gruvbox-trans = {
-      #   inherits = "gruvbox_dark_hard";
-      #   "ui.background" = "transparent";
-      # };
     };
   };
 }
