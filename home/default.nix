@@ -50,6 +50,7 @@
     userDirs = {
       enable = true;
       createDirectories = false;
+      setSessionVariables = false; # Already set in home.sessionVariables
       desktop = config.user.home;
       documents = "${config.user.home}/collect";
       music = "${config.user.home}/collect";

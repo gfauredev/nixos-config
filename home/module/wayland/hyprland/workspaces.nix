@@ -1,6 +1,11 @@
-{ lib, config, ... }:
+{
+  lib,
+  pkgs,
+  config,
+  ...
+}:
 let
-  open = "${config.term.cmd} ${config.term.exec} ${config.home.sessionVariables.SHELL} -i -e br"; # TODO options for -i -e
+  open = "${config.term.cmd} ${config.term.exec} ${pkgs.nushell}/bin/nu -i -e br"; # TODO options for -i -e
   monitor = "${config.term.cmd} ${config.term.exec} btm --battery";
   note = "anki"; # Note-taking app
   # Worskpaces management (Key refers to workspace key): $mod (SUPER) + …

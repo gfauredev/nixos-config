@@ -133,20 +133,19 @@ KeyBind:
         # - "ge"
         - "End"
     left:
-        - "R"
+        - "C"
         - "left"
     right:
-        - "C"
+        - "R"
         - "right"
     half_left:
-        - "r"
+        - "c"
         - "ctrl+left"
     half_right:
-        - "c"
+        - "r"
         - "ctrl+right"
     save_buffer:
         - "x"
-        - "ctrl+s"
     page_up:
         - "S"
         - "PageUp"
@@ -162,7 +161,6 @@ KeyBind:
     section_delimiter:
         - "alt+d"
     section_start:
-        - "ctrl+F3"
         - "alt+s"
     section_header_num:
         - "F7"

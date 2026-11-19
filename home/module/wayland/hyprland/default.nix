@@ -6,7 +6,7 @@
 }:
 let
   hlLib = import ./lib.nix { inherit lib config; };
-  workspaceSet = import ./workspaces.nix { inherit lib config; };
+  workspaceSet = import ./workspaces.nix { inherit lib pkgs config; };
   pick = "hyprpicker --autocopy"; # Color picker
   timestamp = "$(date +'%Y-%m-%d-%Hh%Mm%S')"; # Current date as string
   audio = {

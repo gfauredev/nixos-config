@@ -324,10 +324,14 @@ while [ "$#" -gt 0 ]; do
     emph
     printf 'You can exit the shell to get back to previous working directory\n'
     regular
-    if [ -d "$2" ]; then
+    if [ -n "${2:-}" ] && [ -d "$2" ]; then
       cd "$2" || exit # cd into sub-directory
     fi
-    exec $SHELL # Execute the default shell in the WD of this script
+    if command -v nu >/dev/null 2>&1; then
+      exec nu
+    else
+      exec "${SHELL:-/bin/sh}" # Execute the default shell in the WD of this script
+    fi
     ;;
   l | log | logs | stat | stats | status) # Show Git logs and status
     public_logs_status                    # Directly show Git logs and status

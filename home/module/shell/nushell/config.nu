@@ -149,14 +149,21 @@ def --env --wrapped mtp [...arg] { # Android devices over USB
 }
 
 # Display a welcome message for the first five minutes after login
-if (date now) - (who -H | from ssv | get TIME | first | into datetime) < 5min {
+let recent_login = (
+  try {
+    let ts = (who | lines | first | parse -r '(?P<dt>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})' | get dt.0 | into datetime)
+    ((date now) - $ts) < 5min
+  } catch {
+    false
+  }
+)
+if $recent_login {
   fastfetch
-  print "Remember to clean Nix garbage (gc alias) as user then root"
 }
 
-if ("~/Downloads" | path type) == "dir" {
-  rmdir ~/Downloads # GTK apps keep recreating it, annoying
-} 
-if ("~/thunderbird" | path type) == "dir" {
-  rmdir ~/thunderbird # Thunderbird keep recreating it, annoying
-} 
+# Remove empty directories recreated by apps without printing errors if non-empty
+for dir in [~/Downloads ~/thunderbird] {
+  if ($dir | path type) == "dir" {
+    try { rmdir $dir }
+  }
+}
