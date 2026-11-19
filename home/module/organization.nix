@@ -71,8 +71,7 @@
   config.xdg.desktopEntries.proton-framagenda =
     let
       launchWebApps = pkgs.writeShellScript "launch-proton-framagenda" ''
-        ${pkgs.firefox}/bin/firefox --new-window "https://mail.proton.me"
-        ${pkgs.firefox}/bin/firefox --new-tab "https://framagenda.org"
+        exec ${pkgs.firefox}/bin/firefox --new-window "https://mail.proton.me" "https://framagenda.org"
       '';
     in
     {
@@ -94,10 +93,7 @@
     # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
     home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve
-      echo "Existence of ~/author ~/collect ~/shelve ensured"
       mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
-      echo "Existence of ~/image/camera ~/image/screenshot ensured"
-      ${pkgs.bat}/bin/bat ${./orga.md}
     '';
   };
   # TODO Put some Syncthing config here publicly

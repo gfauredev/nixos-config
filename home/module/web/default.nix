@@ -160,7 +160,7 @@
         SkipTermsOfUse = true;
         Preferences = {
           "browser.download.folderList" = 2;
-          "browser.download.useDownloadDir" = true;
+          "browser.download.useDownloadDir" = false; # Always prompt where to save
           # "browser.download.dir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
           # "browser.download.lastDir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
           "sidebar.revamp" = true;

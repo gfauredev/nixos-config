@@ -14,8 +14,8 @@
     cores = lib.mkDefault 4; # Never start more than 16 processes
   };
   manual = {
-    html.enable = true;
-    json.enable = true;
+    html.enable = false;
+    json.enable = false;
     manpages.enable = true;
   };
 
@@ -47,6 +47,17 @@
   xdg = {
     enable = true;
     # portal.enable = true; # System wide
+    userDirs = {
+      enable = true;
+      createDirectories = false;
+      desktop = config.user.home;
+      documents = "${config.user.home}/collect";
+      music = "${config.user.home}/collect";
+      pictures = "${config.user.home}/image";
+      videos = "${config.user.home}/image";
+      download = config.user.home;
+      publicShare = config.user.home;
+    };
     mime.enable = true;
     mimeApps.enable = true;
     mimeApps.defaultApplications =
@@ -71,7 +82,6 @@
         "application/vnd.ms-powerpoint" = "onlyoffice-desktopeditors.desktop";
         "application/vnd.openxmlformats-officedocument.presentationml.presentation" =
           "onlyoffice-desktopeditors.desktop";
-        "application/pdf" = "${config.browser.entry}.desktop";
         # Image
         "image/avif" = "${image}.desktop";
         "image/webp" = "${image}.desktop";
@@ -89,20 +99,24 @@
         "video/x-matroska" = "${video}.desktop";
         "video/mp4" = "${video}.desktop";
         "video/x-msvideo" = "${video}.desktop";
-        # Web
-        "x-scheme-handler/https" = "${config.browser.entry}.desktop";
-        "x-scheme-handler/http" = "${config.browser.entry}.desktop";
         # Email & Calendar
         "x-scheme-handler/net.thunderbird" = "thunderbird.desktop";
+        # App Specific
+        "application/x-colpkg" = "anki.desktop";
+        "application/x-apkg" = "anki.desktop";
+        "application/x-ankiaddon" = "anki.desktop";
+      }
+      // lib.optionalAttrs (config ? browser) {
+        "application/pdf" = "${config.browser.entry}.desktop";
+        "x-scheme-handler/https" = "${config.browser.entry}.desktop";
+        "x-scheme-handler/http" = "${config.browser.entry}.desktop";
+      }
+      // lib.optionalAttrs (config ? organization) {
         "x-scheme-handler/mailto" = "${config.organization.email.entry}.desktop";
         "x-scheme-handler/webcal" = "${config.organization.calendar.entry}.desktop";
         "x-scheme-handler/webcals" = "${config.organization.calendar.entry}.desktop";
         "application/x-extension-ics" = "${config.organization.calendar.entry}.desktop";
         "text/calendar" = "${config.organization.calendar.entry}.desktop";
-        # App Specific
-        "application/x-colpkg" = "anki.desktop";
-        "application/x-apkg" = "anki.desktop";
-        "application/x-ankiaddon" = "anki.desktop";
       };
     # portal.config.common.default = [ "hyprland" "gtk" ];
     configFile = {
@@ -241,7 +255,7 @@
     syncthing.enable = true; # Efficient P2P Syncing
     dunst.enable = true; # Notifications daemon
     gpg-agent.enable = true; # Keeps your gpg key loaded
-    podman.enable = true; # Containerization for development and more
+    # podman.enable = true; # Managed in NixOS (system/module/virtualization.nix)
     # gnome-keyring.enable = true; # Managed in NixOS
     syncthing = {
       overrideDevices = lib.mkDefault true; # No imperative config
@@ -283,6 +297,7 @@
         "*.ignore.*"
       ];
       settings = {
+        
         user.email = config.user.email;
         user.name = config.user.description;
         init.defaultBranch = "main";
@@ -296,6 +311,7 @@
         push.autoSetupRemote = true;
         push.followTags = true;
         transfer.fsckObjects = true;
+        fetch.fsckObjects = true;
         lfs.locksverify = true;
         diff.algorithm = "histogram";
         diff.colorMoved = "plain";
