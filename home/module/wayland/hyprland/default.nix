@@ -49,8 +49,6 @@ in
     jq # Interpret `hyprctl -j` JSON in keybindings
     hyprutils # Hypr ecosystem utilities
     hyprcursor # Modern cursor engine
-    hyprshell # Window switcher & application launcher TODO configure
-    # hyprpolkitagent # Hypr Polkit auth agent
   ];
 
   wayland.windowManager.hyprland = {
@@ -681,13 +679,6 @@ in
             ];
           }
         ];
-        # FIX Seemingly not properly exported by modules that should
-        # ++ lib.mapAttrsToList (var: val: {
-        #   _args = [
-        #     var
-        #     (toString val)
-        #   ];
-        # }) config.home.sessionVariables;
       };
   };
 

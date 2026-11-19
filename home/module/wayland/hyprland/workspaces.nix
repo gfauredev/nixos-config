@@ -1,11 +1,10 @@
 {
-  lib,
   pkgs,
   config,
   ...
 }:
 let
-  open = "${config.term.cmd} ${config.term.exec} ${pkgs.nushell}/bin/nu -i -e br"; # TODO options for -i -e
+  open = "${config.term.cmd} ${config.term.exec} ${pkgs.nushell}/bin/nu -i -e br";
   monitor = "${config.term.cmd} ${config.term.exec} btm --battery";
   note = "anki"; # Note-taking app
   # Worskpaces management (Key refers to workspace key): $mod (SUPER) + …
@@ -21,7 +20,7 @@ rec {
     # empty = "${config.launch.category} AudioVideo"; # Uses rofi
     alreadyRule = "float; center; size 888 420";
     already = config.launch.mix; # Already focusing ws
-    icon = ""; # TODO Use it in waybar identified by name
+    icon = "";
   };
   b = {
     name = "web"; # weB Browsing
@@ -31,7 +30,7 @@ rec {
   };
   d = {
     name = "dpp"; # Displayport video output
-    monitor = lib.mkDefault "DP-1"; # Monitor to which this workspace is tied
+    monitor = "DP-1"; # Monitor to which this workspace is tied
     icon = "󰍹";
   };
   e = {
@@ -42,13 +41,13 @@ rec {
   };
   h = {
     name = "hdm"; # Hdmi video output
-    monitor = lib.mkDefault "DP-3"; # Monitor to which this workspace is tied
-    icon = "󰍹";
+    monitor = "DP-3"; # Monitor to which this workspace is tied
+    icon = "";
   };
   i = {
     name = "int"; # Internal video output WARN Previously known as inf (monitoring)
-    monitor = lib.mkDefault "eDP-1"; # Monitor to which this workspace is tied
-    icon = "󰍹";
+    monitor = "eDP-1"; # Monitor to which this workspace is tied
+    icon = "";
   };
   l = {
     name = "cli"; # command Line (terminaLs)
@@ -70,7 +69,7 @@ rec {
     name = "opn"; # file Opening
     empty = open; # Exec if focused + empty
     already = open; # Execute if already focusing the workspace + $mod+attrName
-    icon = "";
+    icon = "󰥨";
   };
   p = {
     name = "pim"; # Personal information management

@@ -1,4 +1,15 @@
-{ ... }:
+{
+  lib,
+  pkgs,
+  config,
+  ...
+}:
+let
+  workspaces = import ./hyprland/workspaces.nix { inherit pkgs config; };
+  monitorOverrides = {
+    dpp = "DP-6"; # Top Left: Desk monitor, Hub… (sometimes DP-4?)
+  };
+in
 {
   imports = [ ./default.nix ];
 
@@ -27,26 +38,12 @@
           scale = 1;
         }
       ];
-      # Griffin (Framework Laptop 13) workspaces
-      workspace_rule = [
-        # Note: Every port is DP through USB-C on Framework Laptop 13
-        # TODO Declaratively from ./hyprland/workspaces.nix
-        {
-          workspace = "name:hdm"; # Bottom Left: TV, Projector…
-          monitor = "DP-3";
-          default = true;
-        }
-        {
-          workspace = "name:dpp"; # Top Left: Desk monitor, Hub…
-          monitor = "DP-6"; # Sometimes DP-4?
-          default = true;
-        }
-        {
-          workspace = "name:int"; # FW13’s internal monitor
-          monitor = "eDP-1";
-          default = true;
-        }
-      ];
+      # Griffin (Framework Laptop 13) workspaces (every port is DP over USB-C)
+      workspace_rule = lib.mapAttrsToList (_: ws: {
+        workspace = "name:${ws.name}";
+        monitor = monitorOverrides.${ws.name} or ws.monitor;
+        default = true;
+      }) (lib.filterAttrs (_: ws: ws ? monitor) workspaces);
       env = [
         {
           _args = [

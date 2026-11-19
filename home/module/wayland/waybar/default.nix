@@ -1,4 +1,12 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  workspaces = import ../hyprland/workspaces.nix { inherit pkgs config; };
+in
 {
   programs.waybar.enable = true;
   programs.waybar.systemd.enable = true;
@@ -139,21 +147,7 @@
         on-click = null;
         all-outputs = false;
         format = "{icon}";
-        # TODO Declaratively from ../hyprland/workspaces.nix
-        format-icons = {
-          art = "";
-          web = "";
-          dpp = "󰍹";
-          etc = "";
-          hdm = "";
-          int = "";
-          cli = ""; # ❯  
-          mon = "󱕍";
-          not = "";
-          opn = "󰥨"; # 
-          pim = ""; # 󰸍
-          ext = "";
-        };
+        format-icons = lib.mapAttrs' (_: ws: lib.nameValuePair ws.name ws.icon) workspaces;
       };
 
       "hyprland/window" = {
