@@ -13,7 +13,7 @@
     {
       command = mkOption {
         type = str;
-        default = "firefox"; # TODO Consider full path
+        default = lib.getExe config.programs.firefox.finalPackage;
         description = "Main web browser command";
       };
       entry = mkOption {
@@ -24,7 +24,7 @@
       alt = {
         command = mkOption {
           type = str;
-          default = "chromium";
+          default = lib.getExe config.programs.chromium.package;
           description = "Alternative web browser command";
         };
         entry = mkOption {

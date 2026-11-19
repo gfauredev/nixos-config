@@ -726,10 +726,6 @@
             value = "{searchTerms}";
           }
           {
-            name = "targetTitle";
-            value = "{searchTerms}"; # TODO
-          }
-          {
             name = "skip";
             value = 0;
           }
