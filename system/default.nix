@@ -117,7 +117,6 @@ let
     ++ doh dns4eu.doh.hard
     ++ doh mullvad.doh.hard
     ++ doh cloudflare.doh.open;
-  dns.unencrypted = plain (lib.take 2 dns4eu.ip.open) ++ plain cloudflare.ip.open;
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
@@ -234,22 +233,41 @@ in
     nftables.enable = lib.mkDefault true;
   };
 
-  # Local DNS resolver: encrypted → unencrypted → AP provided (captive portals, filtering LANs…)
+  # Local DNS resolver: encrypted → AP provided (captive portals), private/VPN via resolved
   services.blocky = {
     enable = lib.mkDefault true;
     settings = {
       ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
       upstreams = {
         strategy = "strict"; # In order, next one only on error, timeout or SERVFAIL
-        timeout = "5s"; # Try hard before falling back unencrypted
+        timeout = "2s"; # Fast enough to fall back to captive portal before client timeout
         init.strategy = "fast"; # Don’t block or fail boot when offline
-        groups.default = dns.encrypted ++ dns.unencrypted ++ dns.provided;
+        groups.default = dns.encrypted ++ dns.provided;
+      };
+      # Route LAN/private/VPN domains directly to per-link resolved (no public DNS leak)
+      conditional = {
+        fallbackUpstream = false;
+        mapping =
+          let
+            resolved = builtins.head dns.provided;
+          in
+          {
+            "lan" = resolved;
+            "local" = resolved;
+            "localdomain" = resolved;
+            "home.arpa" = resolved;
+            "internal" = resolved;
+            "corp" = resolved;
+            "intranet" = resolved;
+            "in-addr.arpa" = resolved;
+            "ip6.arpa" = resolved;
+          };
       };
       # Resolve DoH/DoT upstreams hostnames, with pinned IPs (never the system resolver: loop)
       bootstrapDns = [
         {
-          upstream = builtins.head (doh quad9.doh.hard);
-          ips = quad9.ip.hard;
+          upstream = builtins.head (doh quad9.doh.normal); # No ECS (9.9.9.9)
+          ips = quad9.ip.normal;
         }
         {
           upstream = builtins.head (dot dns4eu.dot.hard);

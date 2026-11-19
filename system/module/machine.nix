@@ -60,6 +60,10 @@
         # See https://github.com/DNSCrypt/dnscrypt-resolvers/blob/master/v3/public-resolvers.md
         minisign_key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"; # gitleaks:allow
       };
+      bootstrap_resolvers = [
+        "9.9.9.9:53"
+        "86.54.11.1:53"
+      ]; # Avoid looping through Blocky when fetching resolver lists
       ipv4_servers = true;
       ipv6_servers = true;
       dnscrypt_servers = true;
@@ -67,7 +71,7 @@
       odoh_servers = true;
       require_dnssec = true;
       require_nolog = true;
-      require_nofilter = true;
+      require_nofilter = false; # Allow filtered resolvers (aligned with Blocky fallbacks)
     };
     usbguard.IPCAllowedGroups = [ "wheel" ];
     smartd = {
