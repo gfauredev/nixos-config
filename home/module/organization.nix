@@ -103,7 +103,6 @@
         mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
       '';
     };
-    # TODO Put some Syncthing config here publicly
 
     services = {
       activitywatch.enable = false; # To configure

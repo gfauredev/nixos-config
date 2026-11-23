@@ -149,8 +149,6 @@ Set partitions UUIDs after obtaining them with `lsblk -o NAME,SIZE,UUID,LABEL`.
 
 ### _3._ Install from the Nix Flake
 
-<!-- TODO parametric Flake path (/etc/flake) -->
-
 Use the command `nixos-install -v --root /mnt --flake '/etc/flake#HOST'` to
 install the `HOST` specific NixOS System from this Flake.
 
