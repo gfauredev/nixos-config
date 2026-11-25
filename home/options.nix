@@ -36,7 +36,7 @@
       };
       dev-templates = mkOption {
         type = types.str; # Hardcoded in config.nu
-        default = "${config.user.home}/author/initDevEnv.large/main";
+        default = "${config.user.home}/author/initEnv";
         description = "Dev environments templates Flake repository full path";
       };
     };
