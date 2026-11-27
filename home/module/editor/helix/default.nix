@@ -70,9 +70,10 @@
             "’" = "command_mode"; # : bépo quicker alternative
             "»" = "indent"; # > bépo quicker alternative
             "«" = "unindent"; # < bépo quicker alternative
-            ret = ":write"; # "open_below"; # Quickly write file (Return)
-            S-ret = ":write-quit"; # "open_above"; # Write & quit (Return)
-            C-ret = ":write-buffer-close"; # Write & close buffer (Return)
+            ret = ":write"; # Quickly write file (Return)
+            C-s = ":write"; # Quickly write file (Return)
+            S-ret = ":write-quit!"; # Force write & quit (Return)
+            C-ret = ":write-buffer-close!"; # Force write & quit buffer (Return)
             D = [
               "extend_line_below"
               "delete_selection"
