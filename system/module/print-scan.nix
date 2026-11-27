@@ -7,8 +7,8 @@
     };
     avahi = {
       enable = lib.mkDefault true; # Discover printers & scanners on network
-      nssmdns4 = true;
-      publish.enable = false;
+      nssmdns4 = lib.mkDefault true;
+      publish.enable = lib.mkForce false; # Conflicts with nixos/modules/services/printing/ipp-usb.nix
     };
     ipp-usb.enable = lib.mkDefault true; # USB printers
   };
