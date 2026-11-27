@@ -132,7 +132,7 @@
         #     ./system/server/cerberus.nix
         #   ];
         # };
-        # NixOS live (install) ISO image, build with `nix build` thanks to defaultPackage
+        # NixOS live (install) ISO image, build with `nix build` thanks to default package
         live = system {
           modules = [
             {
@@ -146,7 +146,7 @@
           ];
         };
       };
-      defaultPackage.x86_64-linux = self.nixosConfigurations.live.config.system.build.isoImage;
+      packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
       # home-manager config, enable: `home-manager --flake .#username@hostname`
       homeConfigurations = {
         "gf@griffin" = home {
