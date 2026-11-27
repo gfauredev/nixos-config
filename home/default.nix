@@ -46,7 +46,6 @@
 
   xdg = {
     enable = true;
-    # portal.enable = true; # System wide
     userDirs = {
       enable = true;
       createDirectories = false;
@@ -299,13 +298,10 @@
         "*.ignore.*"
       ];
       settings = {
-
-        
         user.email = config.user.email;
         user.name = config.user.description;
         init.defaultBranch = "main";
         fetch = {
-          
           prune = true;
           pruneTags = true;
           fsckObjects = true;
@@ -316,8 +312,6 @@
         push.followTags = true;
         transfer.fsckObjects = true;
         lfs.locksverify = true;
-        diff.algorithm = "histogram";
-        diff.colorMoved = "plain";
         diff = {
           algorithm = "histogram";
           colorMoved = "plain";
@@ -328,12 +322,6 @@
           fetchjobs = 8;
         };
         credential.helper = "cache --timeout=36000"; # Cache for 10 hours
-        # filter.lfs = {
-        #   required = true;
-        #   clean = "git-lfs clean -- %f";
-        #   smudge = "git-lfs smudge -- %f";
-        #   process = "git-lfs filter-process";
-        # };
         merge.conflictStyle = lib.mkForce "zdiff3";
       };
       settings.alias = {
