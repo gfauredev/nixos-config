@@ -2,17 +2,17 @@
 lang: en
 ---
 
-# My NixOS Flake systems and homes configurations
+# My NixOS flake systems and homes configurations
 
 <!--toc:start-->
 
-- [My NixOS Flake systems and homes configurations](#my-nixos-flake-systems-and-homes-configurations)
+- [My NixOS flake systems and homes configurations](#my-nixos-flake-systems-and-homes-configurations)
   - [Conventions of this repository](#conventions-of-this-repository)
   - [NixOS’ setup instructions](#nixos-setup-instructions)
     - [_0._ Build the installer image](#0-build-the-installer-image)
     - [_1._ Partition, encrypt, format disks](#1-partition-encrypt-format-disks)
     - [_2._ Handle hardware configuration](#2-handle-hardware-configuration)
-    - [_3._ Install from the Nix Flake](#3-install-from-the-nix-flake)
+    - [_3._ Install from the Nix flake](#3-install-from-the-nix-flake)
     - [_5._ Set up Secure Boot](#5-set-up-secure-boot)
   - [Other configuration repositories](#other-configuration-repositories)
   - [Documentation and learning ressources](#documentation-and-learning-ressources)
@@ -83,7 +83,7 @@ I’m considering CLI tools such as
 [khal](https://github.com/pimutils/khal) for **personal information
 management**.
 
-[Stylix](https://stylix.danth.me) Flake to enforce my favorite color theme, my
+[Stylix](https://stylix.danth.me) flake to enforce my favorite color theme, my
 favorite fonts and other style settings everywhere. To fully leverage OLED
 screens for power saving, I always set background to pitch black `#000000`.
 
@@ -97,7 +97,7 @@ screens for power saving, I always set background to pitch black `#000000`.
 <!-- - [Libre Baskerville]() Serif font, for paragraphs… -->
 <!-- - [FiraCode]() `Nerd Font` Mono font, for code, terminal… -->
 
-I also am a big fan of [direnv](https://direnv.net) along Nix Flake’s dev shells
+I also am a big fan of [direnv](https://direnv.net) along Nix flake’s dev shells
 to manage all my development environments declaratively, and activate them
 effortlessly with my [dev](./home/module/shell/script/dev-env) script.
 
@@ -121,7 +121,7 @@ Boot it from a bootable USB stick (I recommend a multi-ISO one, using a tool
 like [Ventoy]).
 
 It should contain a `cfg` installation helper script that among other niceties
-brings you to this current flake copied in `/etc/flake`.
+brings you to this current flake cloned in `~/.nix-flake`.
 
 ### _1._ Partition, encrypt, format disks
 
@@ -147,13 +147,13 @@ configuration and fix it if needed.
 
 Set partitions UUIDs after obtaining them with `lsblk -o NAME,SIZE,UUID,LABEL`.
 
-### _3._ Install from the Nix Flake
+### _3._ Install from the Nix flake
 
-Use the command `nixos-install -v --root /mnt --flake '/etc/flake#HOST'` to
-install the `HOST` specific NixOS System from this Flake.
+Use the command `nixos-install -v --root /mnt --flake '~/.nix-flake#HOST'` to
+install the `HOST` specific NixOS System from this flake.
 
 Then user home(s) can be installed with
-`home-manager switch --flake /etc/flake#USER@HOST`, and the system can be
+`home-manager switch --flake ~/.nix-flake#USER@HOST`, and the system can be
 updated with my custom helper tool located at `home/shell/configure.sh` and
 mapped to the command `cfg` (`cfg h` to display usage).
 
@@ -200,7 +200,7 @@ is needed, as depicted for example in `private/`.
 - [Nix.dev](https://nix.dev)
 - [Vimjoyer YouTube channel](https://www.youtube.com/@vimjoyer)
 - [Global Nix options search engine](https://searchix.alanpearce.eu/all/search)
-- [NixOS and Flakes](https://nixos-and-flakes.thiscute.world/nixos-with-flakes/nixos-flake-configuration-explained)
+- [NixOS and flakes](https://nixos-and-flakes.thiscute.world/nixos-with-flakes/nixos-flake-configuration-explained)
 - [NixOS starter flake configs](https://github.com/Misterio77/nix-starter-configs)
 - [Hlissner’s config](https://github.com/hlissner/dotfiles)
 - [Gvolpe’s flake article](https://gvolpe.com/blog/private-flake)

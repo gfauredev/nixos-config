@@ -31,12 +31,12 @@
       };
       location = mkOption {
         type = types.str;
-        default = "${config.user.home}/.nix-config";
+        default = "${config.user.home}/.nix-flake";
         description = "Configuration Flake repository full path";
       };
       dev-templates = mkOption {
-        type = types.str; # Hardcoded in config.nu
-        default = "${config.user.home}/author/initEnv";
+        type = types.str;
+        default = "${config.user.home}/.nix-env";
         description = "Dev environments templates Flake repository full path";
       };
     };
