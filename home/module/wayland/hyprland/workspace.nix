@@ -7,7 +7,7 @@ let
   open = "${config.term.cmd} ${config.term.exec} ${pkgs.nushell}/bin/nu -i -e br";
   monitor = "${config.term.cmd} ${config.term.exec} btm --battery";
   note = "anki"; # Note-taking app
-  # Worskpaces management (Key refers to workspace key): $mod (SUPER) + …
+  # Workspaces management (Key refers to workspace key): $mod (SUPER) + …
   # - Key (another WS focused): move focus to Key workspace (WS)
   #   - Key WS empty: launch default "empty" app for that WS
   # - Key (Key WS focused): launch alternative "already" app for that WS

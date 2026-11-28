@@ -37,20 +37,20 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     stdenv.cc.cc.lib
   ];
 
+  # Bun.secrets dlopen()s libsecret at runtime; patching RUNPATH avoids leaking
+  # LD_LIBRARY_PATH into child processes (like the browser opened by `auth login`).
+  runtimeDependencies = [
+    libsecret
+    glib
+  ];
+
   installPhase = ''
     runHook preInstall
 
     install -Dm755 $src $out/libexec/proton-drive-cli/proton-drive
 
-    # Bun.secrets dlopen()s libsecret at runtime (OS keychain credential store),
-    # and `auth login` spawns xdg-open to open the browser.
+    # `auth login` spawns xdg-open to open the browser.
     makeWrapper $out/libexec/proton-drive-cli/proton-drive $out/bin/proton-drive \
-      --prefix LD_LIBRARY_PATH : ${
-        lib.makeLibraryPath [
-          libsecret
-          glib
-        ]
-      } \
       --suffix PATH : ${lib.makeBinPath [ xdg-utils ]}
 
     runHook postInstall
