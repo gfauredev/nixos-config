@@ -153,7 +153,6 @@ KeyBind:
     page_down:
         - "T"
         - "PageDown"
-        - "ctrl+v"
     page_half_up:
         - "ctrl+u"
     page_half_down:
