@@ -8,11 +8,6 @@
 {
   programs.home-manager.enable = true; # MANDATORY
   news.display = "notify"; # Notify for new home manager options
-  nix.package = pkgs.nix;
-  nix.settings = {
-    max-jobs = lib.mkDefault 4; # Never start more than 16 processes
-    cores = lib.mkDefault 4; # Never start more than 16 processes
-  };
   manual = {
     html.enable = false;
     json.enable = false;
@@ -63,14 +58,13 @@
     mimeApps.defaultApplications =
       let
         video = "mpv";
-        image = "mpv";
+        image = "swayimg";
         audio = "mpv";
       in
       {
         # Text & Code
         "text/plain" = "${config.editor.desktop}.desktop";
         "text/markdown" = "${config.editor.desktop}.desktop";
-        "text/code" = "${config.editor.desktop}.desktop";
         # "inode/directory" = "${term}.desktop"; # Use broot ?
         # Document
         "application/msword" = "onlyoffice-desktopeditors.desktop";
@@ -99,8 +93,6 @@
         "video/x-matroska" = "${video}.desktop";
         "video/mp4" = "${video}.desktop";
         "video/x-msvideo" = "${video}.desktop";
-        # Email & Calendar
-        "x-scheme-handler/net.thunderbird" = "thunderbird.desktop";
         # App Specific
         "application/x-colpkg" = "anki.desktop";
         "application/x-apkg" = "anki.desktop";
@@ -208,7 +200,7 @@
       exfatprogs # Tools for exfat FS
       smartmontools # Monitor health of drives
       android-file-transfer # Media Transfer Protocol (Android…)
-      (pkgs.callPackage ./module/protonDrive.nix { })
+      (pkgs.callPackage ./module/proton-drive.nix { })
       imagemagick # CLI image edition
       mediainfo # info about audio or video
       exiftool # Edit EXIF
@@ -254,6 +246,12 @@
     ];
 
   services = {
+    home-manager.autoExpire = {
+      enable = true;
+      frequency = "weekly";
+      timestamp = "-7 days";
+      store.cleanup = true;
+    };
     syncthing.enable = true; # Efficient P2P Syncing
     dunst.enable = true; # Notifications daemon
     gpg-agent.enable = true; # Keeps your gpg key loaded
@@ -321,7 +319,8 @@
           recurse = true;
           fetchjobs = 8;
         };
-        credential.helper = "cache --timeout=36000"; # Cache for 10 hours
+        credential.helper = "${pkgs.git.override { withLibsecret = true; }}/bin/git-credential-libsecret";
+        url."git@gitlab.com:gfauredev/".pushInsteadOf = "https://gitlab.com/gfauredev/";
         merge.conflictStyle = lib.mkForce "zdiff3";
       };
       settings.alias = {
