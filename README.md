@@ -6,21 +6,20 @@ lang: en
 
 <!--toc:start-->
 
-- [My NixOS flake systems and homes configurations](#my-nixos-flake-systems-and-homes-configurations)
-  - [Conventions of this repository](#conventions-of-this-repository)
-  - [NixOS’ setup instructions](#nixos-setup-instructions)
-    - [_0._ Build the installer image](#0-build-the-installer-image)
-    - [_1._ Partition, encrypt, format disks](#1-partition-encrypt-format-disks)
-    - [_2._ Handle hardware configuration](#2-handle-hardware-configuration)
-    - [_3._ Install from the Nix flake](#3-install-from-the-nix-flake)
-    - [_5._ Set up Secure Boot](#5-set-up-secure-boot)
-  - [Other configuration repositories](#other-configuration-repositories)
-  - [Documentation and learning ressources](#documentation-and-learning-ressources)
+- [Conventions of this repository](#conventions-of-this-repository)
+- [NixOS’ setup instructions](#nixos-setup-instructions)
+  - [_0._ Build the installer image](#0-build-the-installer-image)
+  - [_1._ Partition, encrypt, format disks](#1-partition-encrypt-format-disks)
+  - [_2._ Other hardware configuration](#2-other-hardware-configuration)
+  - [_3._ Install from the Nix flake](#3-install-from-the-nix-flake)
+  - [_4._ Set up Secure Boot](#4-set-up-secure-boot)
+- [Other configuration repositories](#other-configuration-repositories)
+- [Documentation and learning resources](#documentation-and-learning-resources)
 
 <!--toc:end-->
 
 **NixOS** allows me to have a system perfectly tailored to my needs and
-expectations. I’m highly demandant on ergonomics, so I use a lot of tools that
+expectations. I’m highly demanding on ergonomics, so I use a lot of tools that
 make interacting with the computer more efficient and comfortable. Having to use
 the mouse is a chore, so I live mostly in the terminal and in keyboard-driven
 apps. I also hate when choices are made for me, things like default (bloat)
@@ -28,7 +27,7 @@ software or common configuration, and **NixOS** allows me to configure my system
 at the very level of detail I want.
 
 First, I use the [bépo](https://bepo.fr) ergonomic **keyboard layout**, which is
-optimized for writing French, as well as english and code. There are other
+optimized for writing French, as well as English and code. There are other
 optimized layouts worth considering, such as [Ergopti](https://ergopti.fr) or
 [Optimot](https://optimot.fr).
 
@@ -36,20 +35,21 @@ Added to that, the amazing [keyd](https://github.com/rvaiya/keyd) kernel-level
 key remapping daemon, that allows me to define system-wide Vim-like motions and
 chords.
 
-[Hyprland](https://hyprland.org) dynamic wayland **window manager**, to
+[Hyprland](https://hyprland.org) dynamic Wayland **window manager**, to
 efficiently organize apps on monitors and workspace with the keyboard,
 complemented with **Waybar** (also considering **Eww**).
 
 Physically, my keyboard looks like…
 [![Framework Laptop 13 keyboard](griffin-physical-keymap.png)](https://keyboard-layout-editor.com/#/gists/afaa8480eeb1b7cec95a0fbd7199ebd8)
-…but this config has his bunch of remappings… TODO add keymaps with remaps.
+…but this config has its bunch of remappings… TODO add keymaps with remaps.
 
 [Nushell](https://www.nushell.sh) **interactive shell**, modern, working with
 structured data, allowing sophisticated pipelines on them. I use it along a lot
 of other tools that make terminal life easier.
 
 - [broot](https://dystroy.org/broot) fast and ergonomic file fuzzy-finder.
-- [zoxide](https://github.com/ajeetdsouza/zoxide) smater, faster cd alternative.
+- [zoxide](https://github.com/ajeetdsouza/zoxide) smarter, faster cd
+  alternative.
 - [bat](https://github.com/sharkdp/bat) to display text files neatly.
 - [atuin](https://atuin.sh) cross-terminal and cross-devices command history.
 - [ripgrep](https://github.com/BurntSushi/ripgrep) with
@@ -58,13 +58,13 @@ of other tools that make terminal life easier.
 - [fd](https://github.com/sharkdp/fd) to quickly find files.
 - [sd](https://github.com/chmln/sd) to easily replace a pattern in one or a
   batch of files.
-- [bottom](https://github.com/ClementTsang/bottom) to monitor system ressources
+- [bottom](https://github.com/ClementTsang/bottom) to monitor system resources
   with neat plots.
 - …
 
-Aditionnally, I use [Dash shell](http://gondor.apana.org.au/~herbert/dash) as my
+Additionally, I use [Dash shell](http://gondor.apana.org.au/~herbert/dash) as my
 **login shell** and default scripts runner (`/bin/sh`), because it’s very fast,
-stricly POSIX compliant and by such has a reduced attack surface.
+strictly POSIX compliant and by such has a reduced attack surface.
 
 [Helix](https://helix-editor.com) is my go-to **text editor** which is
 terminal-based, featureful, modern and most importantly modal, allowing to edit
@@ -72,11 +72,11 @@ text very efficiently. It has strong LSP support, interesting productivity
 features such as global pickers, and growing DAP and plugins support.
 
 My main **terminal** emulator is [Ghostty](https://ghostty.org) which is modern,
-quick and feature-complete, but I use [Alacritty](https://alacritty.org) as a
-fallback, which is less featurefull, but robust.
+quick and feature-complete, with [foot](https://codeberg.org/dnkl/foot) as a
+lightweight native Wayland fallback.
 
 Vicinae is my general **launcher** with which I launch apps, web searches, do
-calculations, quickly copy passwords, search for emojies…
+calculations, quickly copy passwords, search for emojis…
 
 I’m considering CLI tools such as
 [himalaya](https://github.com/pimalaya/himalaya) and
@@ -89,7 +89,7 @@ screens for power saving, I always set background to pitch black `#000000`.
 
 - [Catppuccin Mocha](https://catppuccin.com) colorscheme, with black background.
 - [Libertinus Serif]() Serif font, for paragraphs…
-- [Aileron]() Sans font, for titles, slides…
+- [Inter]() Sans font, for UI, titles, slides…
 - [JetBrainsMono]() `Nerd Font` Mono font, for code, terminal…
 - [Noto Color Emoji]() for emoticons.
 - [Bibata Modern Ice]() cursor theme.
@@ -99,7 +99,7 @@ screens for power saving, I always set background to pitch black `#000000`.
 
 I also am a big fan of [direnv](https://direnv.net) along Nix flake’s dev shells
 to manage all my development environments declaratively, and activate them
-effortlessly with my [dev](./home/module/shell/script/dev-env) script.
+effortlessly with my `dev` command (defined in `home/module/shell`).
 
 ## Conventions of this repository
 
@@ -107,7 +107,7 @@ effortlessly with my [dev](./home/module/shell/script/dev-env) script.
 - `system` contains (NixOS) configurations related to specific devices (hosts)
   - Systems are named after a mythological entity
   - The `module` subdirectory contains Nix modules
-- `home` contains (Home-Manager) configuratons related to users’ homes
+- `home` contains (Home-Manager) configurations related to users’ homes
   - Users usernames are their initials
   - The `module` subdirectory contains Nix modules
 
@@ -128,21 +128,27 @@ brings you to this current flake cloned in `~/.nix-flake`.
 Partition the disks (and label them), like `fdisk /dev/mapper/cryptroot` or
 `cfdisk /dev/mapper/cryptroot` for the LUKS encrypted partition.
 
-Setup encryption, like `cryptsetup luksFormat /dev/…` if the choosen file system
+Setup encryption, like `cryptsetup luksFormat /dev/…` if the chosen file system
 doesn’t support its own encryption. Use `cryptsetup open /dev/… cryptroot` to
 open (decrypt) it.
 
-Format the partitions, like `mkfs.fat -F 32 /dev/… -n ESP` for the `/boot` one.
+Format the partitions, like `mkfs.fat -F 32 /dev/… -n ESP` for the `/boot` one.
 
-Consider creating and mountig **subvolumes** (for root, [Nix] store, users,
-logs …) with file system specific commands, and creating and setting a swap file
-(so it can be placed within an encrypted partition or its own subvolue) or
-partition.
+Consider creating and mounting **subvolumes** (for root, [Nix] store, users,
+logs at `/var/log`, swap at `/swap`…) with file system specific commands. For a
+Btrfs swapfile supporting hibernation (no `size` in NixOS `swapDevices` so the
+offset never shifts), create it with:
+
+```sh
+sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile
+sudo swapon /swap/swapfile
+sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # copy into resume_offset=<value>
+```
 
 ### _2._ Other hardware configuration
 
 Run the command `nixos-generate-config --root /mnt --dir .` to create a hardware
-config in the working directory. Then, compare with choosen system hardware
+config in the working directory. Then, compare with chosen system hardware
 configuration and fix it if needed.
 
 Set partitions UUIDs after obtaining them with `lsblk -o NAME,SIZE,UUID,LABEL`.
@@ -154,10 +160,11 @@ install the `HOST` specific NixOS System from this flake.
 
 Then user home(s) can be installed with
 `home-manager switch --flake ~/.nix-flake#USER@HOST`, and the system can be
-updated with my custom helper tool located at `home/shell/configure.sh` and
-mapped to the command `cfg` (`cfg h` to display usage).
+updated with my custom helper tool located at
+`home/module/shell/script/configure.sh` and mapped to the command `cfg` (`cfg h`
+to display usage).
 
-### _5._ Set up Secure Boot
+### _4._ Set up Secure Boot
 
 Create Secure Boot keys with `sudo sbctl create-keys`, keeping them in the
 default `/var/lib/sbctl` place.
@@ -172,7 +179,7 @@ the UEFI Setup, remove existing keys (Reset to Setup, Erase all Settings…), an
 make sure Secure Boot is enabled.
 
 Finally, enforce Secure Boot with `sudo sbctl enroll-keys`, then reboot (and
-definitevely enable Secure Boot in UEFI if needed). You can now check if Secure
+definitively enable Secure Boot in UEFI if needed). You can now check if Secure
 Boot is properly enabled with `bootctl status`.
 
 ## Other configuration repositories
@@ -186,11 +193,11 @@ directly included in this flake:
 - My [Typst library](https://gitlab.com/gfauredev/typst-lib)
   - Cloned at `$XDG_DATA_HOME/typst/packages/local`
 
-Additionnally, I use a flake in a private repository for private configuration.
-It takes this (public) flake as input and extend it where private configuration
+Additionally, I use a flake in a private repository for private configuration.
+It takes this (public) flake as input and extends it where private configuration
 is needed, as depicted for example in `private/`.
 
-## Documentation and learning ressources
+## Documentation and learning resources
 
 - [NixOS documentation](https://nixos.org/manual/nixos/unstable)
 - [Home Manager documentation](https://nix-community.github.io/home-manager)
