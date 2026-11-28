@@ -8,18 +8,17 @@ rules:
       - fix      # Fixes an API or user interface bug, related to previous feat
       - feat     # Adds a new feature to API or user interface
       - perf     # Performance improvements, algorithms, data structures
+      - refactor # Code organization, structure without behavior change
+      - sec      # Security hardening or vulnerability fix
       - test     # Creation or fix of an automated test
       - build    # Build tools, integration tools and pipelines, dependencies
+      - ci       # Automated testing and analysis infrastructure
       - ops      # Operation components, infrastructure, deployment pipelines
       - docs     # Documentation, code comments
       - style    # Code formatting, typos, organization, structure
       - chore    # Other, gitignore, gitattributes, cleaning…
       - flake.lock # Nix Flake Updates
-      # - ci     # Automated testing and analysis infrastructure
-      # - cicd   # Not Angular covention
-      # - doc    # Not Angular convention
       # - revert # Commit revert
-      # - refactor # Code organization, structure
   # type-empty: # Type must be set
   #   level: error # TEST relevancy when defining types
   scope-empty: # Scope should be set
