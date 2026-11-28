@@ -1,13 +1,11 @@
 #!/bin/sh
-
+set -eu
 # This script allows to easily manage Nix flake system & home configs.
 # It supports having a sub flake (eg. public) used as input by the top-level.
 # TODO make this script able to install NixOS from live ISO if autodected in
 #   this situation; clone the latest config (+ needed Git token)
 #   into the writeable /mnt/config and falls back to copying the
 #   readonly /etc/config-flake into /mnt/config after a 3s timeout
-NIXOS_REBUILD_CMD="sudo nixos-rebuild"
-HOME_MANAGER_CMD="home-manager"
 
 # Global CONSTANTS
 SUBFLAKE='public' # Sub flake (usually public config) location
@@ -211,7 +209,7 @@ protected_amend() { # Amend top-level or submodule flake repositories
     regular
     return 1 # There are no changes to amend, makes no sense, fail
   fi
-  if [ -n "$(git -C "$1" log --not --remotes -1 HEAD)" ]; then
+  if [ -n "$(git -C "$1" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
     emph
     printf '%s: Last commit is not pushed, amending\n' "$DIR"
     regular
@@ -237,65 +235,54 @@ edit() {
   emph
   printf 'Start default text editor\n'
   regular
-  nix develop --command "$EDITOR" .
+  nix develop --command "${EDITOR:-hx}" .
 }
 
-amend_all() {                          # Amend top-level and submodule flake repositories
-  if protected_amend "$SUBFLAKE"; then # May amend the sub flake
-    git -C $SUBFLAKE push              # Nix needs the sub flake pushed
-    extract_last_commit_msg $SUBFLAKE  # Set commit msg to the last one
-    update_toplevel_inputs             # Update private inputs if amending
+amend_all() {                           # Amend top-level and submodule flake repositories
+  if protected_amend "$SUBFLAKE"; then  # May amend the sub flake
+    git -C "$SUBFLAKE" push             # Nix needs the sub flake pushed
+    extract_last_commit_msg "$SUBFLAKE" # Set commit msg to the last one
+    update_toplevel_inputs              # Update private inputs if amending
   fi
-  protected_amend .
+  protected_amend . || true
 }
 
 rebuild_system_cmd() { # Rebuild the NixOS system
-  # emph
-  # printf 'Mount ESP (%s) before system update\n' "$ESP"
-  # regular
-  # sudo mount -v $ESP || exit # Use fstab
   if [ "$power_state" = "poweroff" ] || [ "$power_state" = "reboot" ]; then
-    NIXOS_REBUILD_CMD="$NIXOS_REBUILD_CMD --flake . boot" # Will reboot anyway
+    action="boot" # Will reboot anyway
   else
-    NIXOS_REBUILD_CMD="$NIXOS_REBUILD_CMD --flake . switch"
+    action="switch"
   fi
   emph
-  printf 'NixOS system rebuild: "%s"\n' "$NIXOS_REBUILD_CMD"
+  printf 'NixOS system rebuild: "sudo nixos-rebuild --flake . %s"\n' "$action"
   regular
-  if ! $NIXOS_REBUILD_CMD; then
+  if ! sudo nixos-rebuild --flake . "$action"; then
     emph
-    printf 'Failed update, exiting\n' # , unmount /home\n'
+    printf 'Failed update, exiting\n'
     regular
     return 1 # Failed update status
   fi
-  # printf 'Unmount ESP (%s) for security\n' "$ESP"
-  # sudo umount -v $ESP # Unmount for security
 }
 
 rebuild_home_cmd() { # Rebuild the Home Manager home
-  # emph
-  # printf 'Remove .config/mimeapps.list'
-  # regular
-  # rm -f "$XDG_CONFIG_HOME/mimeapps.list" # Some apps replace it
-  HOME_MANAGER_CMD="$HOME_MANAGER_CMD --flake . switch -b backup"
   emph
-  printf 'Home Manager home rebuild: "%s"\n' "$HOME_MANAGER_CMD"
+  printf 'Home Manager home rebuild: "home-manager --flake . switch -b backup"\n'
   regular
-  $HOME_MANAGER_CMD || return
+  home-manager --flake . switch -b backup || return
 }
 
 rebase_all() { # Git rebase top-level and submodule flake repositories
   emph
   printf '%s: Rebase flake repository\n' "$SUBFLAKE"
   regular
-  git -C $SUBFLAKE rebase -i
-  msg=$(git -C $SUBFLAKE log --not --remotes -1 --pretty=format:%s HEAD)
-  git -C $SUBFLAKE push # Nix needs the sub flake repository pushed to build
+  git -C "$SUBFLAKE" rebase -i || return
+  msg=$(git -C "$SUBFLAKE" log --not --remotes -1 --pretty=format:%s HEAD 2>/dev/null || true)
+  git -C "$SUBFLAKE" push --force-with-lease || return
   emph
   printf 'top-level: Rebase flake repository\n'
   regular
   if [ -n "$msg" ] &&
-    [ -n "$(git log --not --remotes -1 HEAD)" ]; then
+    [ -n "$(git log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
     # Mirror last submodule’s Git commit message on top-level’s last commit
     git commit --amend --message "$msg"
   fi
@@ -359,7 +346,7 @@ while [ "$#" -gt 0 ]; do
     power_state="reboot"
     ;;
   *) # Append any other arguments to the Git commit message
-    commit_msg=$(echo "$*" | sed 's/^\s*//' | sed 's/\s*$//')
+    commit_msg=$(printf '%s' "$*" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
     # Also clean commit message (remove start and end whitespaces)
     break # The loop should stop anyway, but quicker
     ;;
@@ -370,19 +357,18 @@ done
 commit_type="${commit_msg%%[(:]*}" # Infer the commit type based on its message
 
 strong # Bold text
-printf 'Update Nix Flake inputs: %s\n' $update_inputs
-printf 'Rebuild NixOS system: %s\n' $rebuild_system
-printf 'Rebuild Home Manager home: %s\n' $rebuild_home
+printf 'Update Nix Flake inputs: %s\n' "$update_inputs"
+printf 'Rebuild NixOS system: %s\n' "$rebuild_system"
+printf 'Rebuild Home Manager home: %s\n' "$rebuild_home"
 printf 'Commit message: "%s"\n' "$commit_msg"
 printf 'Commit type: "%s"\n' "$commit_type"
-printf 'Push Git repositories: %s\n' $push_repositories
-# regular # Standard text
-# strong  # Bold text
+printf 'Push Git repositories: %s\n' "$push_repositories"
 printf 'Power state change: "%s"\n' "$power_state"
 regular # Standard text
 
-fetch_recurse & # Fetch the latest configuration when running this script
-if $update_inputs; then
+# Fetch synchronously before mutating git to avoid index.lock races and garbled output
+fetch_recurse || true
+if [ "$update_inputs" = true ]; then
   update_subflake_inputs || exit # Update Nix Flake inputs synchronously
 fi
 # Always edit and commit if commit message is not empty
@@ -390,24 +376,21 @@ if [ -n "$commit_msg" ]; then
   edit                     # Edit the configuration before commiting,
   commit_all "$commit_msg" # Commit public and private flakes with commit msg
 else                       # Try amending changes if no explicit commit message
-  if [ $update_inputs = false ] && [ $push_repositories = false ]; then
+  if [ "$update_inputs" = false ] && [ "$push_repositories" = false ]; then
     edit # Edit the configuration if not doing other tasks
   fi
-  amend_all             # Amend or commit public and private flakes
-  git -C $SUBFLAKE push # Nix needs the sub-flake pushed to build
+  amend_all # Amend or commit public and private flakes (pushes subflake only if modified)
 fi
-if $rebuild_system; then     # Rebuild system if explicitly set
-  wait                       # Wait for eventual async operation to finish
-  rebuild_system_cmd || exit # Don’t continue if the build failed
+if [ "$rebuild_system" = true ]; then # Rebuild system if explicitly set
+  rebuild_system_cmd || exit          # Don’t continue if the build failed
 fi
-if $rebuild_home; then     # Only rebuild explicitly to encourage CI/CD builds
-  wait                     # Wait for eventual async operation to finish
-  rebuild_home_cmd || exit # Don’t continue if the build failed
+if [ "$rebuild_home" = true ]; then # Only rebuild explicitly to encourage CI/CD builds
+  rebuild_home_cmd || exit          # Don’t continue if the build failed
 fi
-if $push_repositories; then # Push repositories if explicit argument
+if [ "$push_repositories" = true ]; then # Push repositories if explicit argument
   # Rebase interactively before pushing, if not doing any other operations
-  if [ $rebuild_system = false ] && [ $home_changed = false ] &&
-    [ $update_inputs = false ] &&
+  if [ "$rebuild_system" = false ] && [ "$home_changed" = false ] &&
+    [ "$update_inputs" = false ] &&
     [ -z "$commit_msg" ] && [ -z "$power_state" ]; then
     rebase_all
   fi
@@ -417,9 +400,8 @@ if $push_repositories; then # Push repositories if explicit argument
   git push
 fi
 if [ -n "$power_state" ]; then # Change power state after other operations
-  wait                         # Wait for eventual async operation to finish
   (
     sleep 1
-    systemctl $power_state
+    systemctl "$power_state"
   ) & # Bypass systemd-inhibit to change power state
 fi
