@@ -75,27 +75,6 @@
     };
     accounts.calendar.basePath = ".calendar";
 
-    xdg.desktopEntries.proton-framagenda =
-      let
-        launchWebApps = pkgs.writeShellScript "launch-proton-framagenda" ''
-          exec ${pkgs.firefox}/bin/firefox --new-window "https://mail.proton.me" "https://framagenda.org"
-        '';
-      in
-      {
-        name = "Proton Mail & Framagenda";
-        genericName = "Mail & Calendar";
-        comment = "Open Proton Mail and Framagenda in a dedicated Firefox window";
-        icon = "firefox";
-        terminal = false;
-        categories = [
-          "Network"
-          "Email"
-          "Office"
-          "Calendar"
-        ];
-        exec = "${launchWebApps}";
-      };
-
     home.activation = {
       # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
       home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
