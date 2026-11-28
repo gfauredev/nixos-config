@@ -27,7 +27,7 @@
       date-edit = writeScriptBin "de" (readFile ./script/date-edit.sh);
       drive = writeScriptBin "drive" (readFile ./script/drive.sh);
       extract = writeScriptBin "ex" (readFile ./script/extract.sh);
-      inhibit = writeScriptBin "inhib" (readFile ../launcher/vicinae/scripts/inhib.sh);
+      inhibit = writeScriptBin "inhib" (readFile ../launcher/vicinae/script/inhib.sh);
       smart-commit = writeScriptBin "cmt" (readFile ./script/smart-commit.sh);
       smart-terminal = writeShellScriptBin "t" ''
         TERM_EXEC=${lib.escapeShellArg config.term.exec} \
@@ -67,7 +67,6 @@
     shell = {
       enableShellIntegration = false; # Only for the following
       enableNushellIntegration = true;
-      enableZshIntegration = true;
     };
   };
 
