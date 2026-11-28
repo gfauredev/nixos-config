@@ -35,7 +35,7 @@ let
     name = engine.name or id;
     icon = "icon://favicon/${getDomain (builtins.head engine.urls).template}?fallback=icon://omnicast/image?fill%3Dprimary-text";
     url = buildUrl (builtins.head engine.urls);
-    app = "firefox.desktop";
+    app = "${config.browser.entry}.desktop";
     # openCount = 0; createdAt = 0; updatedAt = 0; lastUsedAt = 0;
   }) validEngines;
   shortcutAliases = lib.mapAttrs' (
@@ -148,7 +148,16 @@ in
             "${config.user.home}/collect"
             "${config.user.home}/image"
           ];
-          # excludedIndexingPaths = [ ];
+          excludedIndexingPaths = [
+            ".git"
+            ".direnv"
+            ".venv"
+            ".cache"
+            "node_modules"
+            "target"
+            "build"
+            "__pycache__"
+          ];
         };
         power.entrypoints = {
           power-off.alias = "off";
@@ -168,9 +177,9 @@ in
 
   xdg.dataFile = {
     "vicinae/scripts".source =
-      config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/scripts";
+      config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/script";
     "vicinae/shortcuts/shortcuts.json".text = builtins.toJSON shortcutsList;
     "vicinae/snippets".source =
-      config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/snippets";
+      config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/snippet";
   };
 }
