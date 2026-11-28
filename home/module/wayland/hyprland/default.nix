@@ -621,7 +621,7 @@ in
             repeat_rate = 50;
             follow_mouse = 1;
             sensitivity = 0;
-            # touchpad.natural_scroll = true;
+            touchpad.natural_scroll = true;
             tablet.output = "current";
           };
           general = {
