@@ -9,6 +9,8 @@ EXCLUDE_IMG="$CONFIG/backup/exclude-img.glob"
 LAST_RESTIC_REPO=""
 ARCHIVE_BACKED_UP="" # Only offer to clean ARCHIVE once it has been saved
 BG_PIDS=""           # Background jobs (cloud syncs) to wait for
+BG_LOGS=""           # Temp log files for background cloud syncs
+DU_EXCLUDE=""        # Temp du-compatible exclude file (GNU du lacks ** globs)
 FAILED=0
 STTY_SAVE=""
 INHIBIT_PID=""
@@ -27,6 +29,10 @@ EOF
 _cleanup() {
   [ -n "$STTY_SAVE" ] && stty "$STTY_SAVE" 2>/dev/null
   [ -n "$INHIBIT_PID" ] && kill "$INHIBIT_PID" 2>/dev/null
+  [ -n "$DU_EXCLUDE" ] && rm -f "$DU_EXCLUDE" 2>/dev/null
+  for log in $BG_LOGS; do
+    rm -f "$log" 2>/dev/null
+  done
   return 0
 }
 
@@ -97,13 +103,21 @@ _existing() {
 }
 
 _bg() {
-  "$@" &
-  BG_PIDS="$BG_PIDS $!"
+  log=$(mktemp "${TMPDIR:-/tmp}/backup-bg-XXXXXX.log")
+  BG_LOGS="$BG_LOGS $log"
+  "$@" >"$log" 2>&1 &
+  BG_PIDS="$BG_PIDS $!:$log"
 }
 
 _wait_bg() {
-  for pid in $BG_PIDS; do
-    wait "$pid" || FAILED=$((FAILED + 1))
+  for entry in $BG_PIDS; do
+    pid=${entry%%:*}
+    log=${entry#*:}
+    if ! wait "$pid"; then
+      FAILED=$((FAILED + 1))
+      printf '\n--- Background job %s failed, log tail ---\n' "$pid" >&2
+      tail -n 30 "$log" >&2 || true
+    fi
   done
   BG_PIDS=""
 }
@@ -141,15 +155,18 @@ case "$1" in
     done
     printf "Finished backup to %s\n" "$dest"
   done
-  ARCHIVE_BACKED_UP=1
+  # Media files excluded via EXCLUDE_IMG were not uploaded, so do not mark ARCHIVE as fully backed up
   ;;
 *back*)
   local_repo="$1"
   shift
+  # Build GNU du compatible patterns (strip leading **/ and trailing /**)
+  DU_EXCLUDE=$(mktemp "${TMPDIR:-/tmp}/backup-du-exclude-XXXXXX")
+  sed 's#^\*\*/##; s#/\*\*$##; /^$/d' "$EXCLUDE_COMMON" | sort -u >"$DU_EXCLUDE"
   # Values in KiB; restic deduplicates so this is a pessimistic estimate
   avail=$(df -k --output=avail "$(_existing "$local_repo")" | tail -n1 | tr -d ' ')
   # shellcheck disable=SC2086
-  used=$(du -skc --exclude-from="$EXCLUDE_COMMON" $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
+  used=$(du -skc --exclude-from="$DU_EXCLUDE" $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
   printf "Available: %s MiB, Needed (max): %s MiB\n" \
     "$((avail / 1024))" "$((used / 1024))"
 
@@ -157,7 +174,7 @@ case "$1" in
   if [ "$avail" -le "$used" ]; then
     low_space=1
     # shellcheck disable=SC2086
-    used=$(du -skc --exclude-from="$EXCLUDE_COMMON" --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
+    used=$(du -skc --exclude-from="$DU_EXCLUDE" --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
     printf "Space low on %s, excluding *.large (needed (max): %s MiB)\n" \
       "$local_repo" "$((used / 1024))"
     if [ "$avail" -le "$used" ] &&

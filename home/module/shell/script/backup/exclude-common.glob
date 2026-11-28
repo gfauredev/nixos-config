@@ -1,33 +1,51 @@
 .Trash*/**
+**/.Trash*/**
 Trash/**
+**/Trash/**
 trash/**
+**/trash/**
 
 .stfolder/**
+**/.stfolder/**
 .stversions/**
+**/.stversions/**
 
 *.ignore
 *.ignore.*
 
 .git/**
+**/.git/**
 .direnv/**
+**/.direnv/**
 .venv*/**
+**/.venv*/**
 .vagrant/**
+**/.vagrant/**
 node_modules/**
+**/node_modules/**
 
 .build/**
+**/.build/**
 build/**
+**/build/**
 .target/**
+**/.target/**
 target/**
+**/target/**
 result
 result-*
 CMakeCache.txt
 CMakeFiles/**
+**/CMakeFiles/**
 
 .cache/**
+**/.cache/**
 **/__pycache__/**
 *thumbnails*/**
+**/*thumbnails*/**
 *.local
 *.local/**
+**/*.local/**
 *.log
 *.tmp
 
