@@ -27,7 +27,7 @@
           ];
         };
       };
-      defaultPackage.x86_64-linux = self.nixosConfigurations.live.config.system.build.isoImage;
+      packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
       homeConfigurations = public.homeConfigurations // {
         "${user-def.default.name}@griffin" =
           public.homeConfigurations."${user-def.default.name}@griffin".extendModules

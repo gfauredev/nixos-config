@@ -10,23 +10,15 @@
     lanzaboote.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     hardware.url = "github:NixOS/nixos-hardware/master"; # Hardware Configs
     hardware.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
-    # jail-nix.url = "sourcehut:~alexdavid/jail.nix";
-    # llm-agents.url = "github:numtide/llm-agents.nix";
-    # agents-jail.url = "github:gfauredev/nix-agents-jail";
-    # nixpak = {
-    #   url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
-    #   inputs.nixpkgs.follows = "nixpkgs";
-    # };
+    # nixpak.url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
+    # nixpak.inputs.nixpkgs.follows = "nixpkgs";
     # impermanence.url = "github:nix-community/impermanence"; # Amnesiac root
     # musnix.url = "github:musnix/musnix"; # Music production, audio perf
+    # agents-jail.url = "github:gfauredev/nix-agents-jail";
+    # jail-nix.url = "sourcehut:~alexdavid/jail.nix";
+    # llm-agents.url = "github:numtide/llm-agents.nix";
     stylix.url = "github:danth/stylix/release-26.05"; # Color themes & fonts
     stylix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
-    # typst-cv.url = ./home/module/typst/cv;
-    # typst-letter.url = ./home/module/typst/letter;
-    # typst-lib.url = ./home/module/typst/lib;
-    # typst-polytech.url = ./home/module/typst/polytech;
-    # typst-slide.url = ./home/module/typst/slide;
-    # typst-report.url = ./home/module/typst/report;
   };
   outputs =
     {
@@ -44,16 +36,21 @@
         # "riscv64-linux" # 64-bit RISC-V Linux
         # "aarch64-linux" # 64-bit ARM Linux
       ];
-      pkgsFor =
-        f:
-        nixpkgs.lib.genAttrs systems (
-          system:
-          f {
+      perSystem = nixpkgs.lib.genAttrs systems (
+        system:
+        let
+          unfreeConfig.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) unfreepkgs;
+        in
+        {
+          inherit system;
+          pkgs = import nixpkgs { inherit system; };
+          pkgs-unstable = import unstablepkgs {
             inherit system;
-            pkgs = import nixpkgs { inherit system; };
-            pkgs-unstable = import unstablepkgs { inherit system; };
-          }
-        );
+            config = unfreeConfig;
+          };
+        }
+      );
+      pkgsFor = f: nixpkgs.lib.genAttrs systems (system: f perSystem.${system});
       system = nixpkgs.lib.nixosSystem;
       home = home-manager.lib.homeManagerConfiguration;
       unfreepkgs = [
@@ -73,7 +70,7 @@
         system = "x86_64-linux";
       };
       live = {
-        stateVersion = "26.05";
+        stateVersion = "26.05"; # TODO Consider always latest
         system = "x86_64-linux";
       };
       # chimera = {
@@ -97,10 +94,7 @@
             lanzaboote.nixosModules.lanzaboote # Secure boot
             hardware.nixosModules.framework-12th-gen-intel # The laptop
           ];
-          specialArgs.pkgs-unstable = import unstablepkgs {
-            inherit (griffin) system;
-            config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) unfreepkgs;
-          };
+          specialArgs.pkgs-unstable = perSystem.${griffin.system}.pkgs-unstable;
         };
         # Laptop: Chimera, a flying creature
         # chimera = system {
@@ -144,20 +138,15 @@
             "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
             ./system/live.nix
           ];
+          specialArgs.pkgs-unstable = perSystem.${live.system}.pkgs-unstable;
         };
       };
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
       # home-manager config, enable: `home-manager --flake .#username@hostname`
       homeConfigurations = {
         "gf@griffin" = home {
-          pkgs = import nixpkgs {
-            # Machines configs
-            inherit (griffin) system;
-          };
-          extraSpecialArgs.pkgs-unstable = import unstablepkgs {
-            inherit (griffin) system;
-            config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) unfreepkgs;
-          };
+          inherit (perSystem.${griffin.system}) pkgs;
+          extraSpecialArgs.pkgs-unstable = perSystem.${griffin.system}.pkgs-unstable;
           modules = [
             { user = nixpkgs.lib.mkDefault user-def.default; }
             { home.stateVersion = griffin.stateVersion; }
@@ -214,7 +203,7 @@
               yaml-language-server # YAML LSP
               # "Configuration" scripts
               (writeScriptBin "fingerprints-enroll" (pkgs.lib.readFile ./script/fingerprints-enroll.sh))
-              (writeScriptBin "hyprunlock.sh" (pkgs.lib.readFile ./script/hyprunlock.sh))
+              (writeScriptBin "hyprunlock" (pkgs.lib.readFile ./script/hyprunlock.sh))
               (writeScriptBin "usbunguard" (pkgs.lib.readFile ./script/usbunguard.sh))
             ];
           };
