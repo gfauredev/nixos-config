@@ -2,58 +2,42 @@
   pkgs,
   pkgs-unstable,
   lib,
-  config,
   ...
 }: # Email, Calendar, Task, Contact, Note, Organization
 {
-  options.organization = {
-    email = {
-      entry = lib.mkOption {
-        default = "proton-framagenda";
-        description = "Email (progressive web) app";
-      };
-      cmd = lib.mkOption {
-        default = config.xdg.desktopEntries.proton-framagenda.exec;
-        description = "Email (progressive web) app";
-      };
-    };
-    calendar = {
-      entry = lib.mkOption {
-        default = "proton-framagenda";
-        description = "Calendar (progressive web) app";
-      };
-      cmd = lib.mkOption {
-        default = config.xdg.desktopEntries.proton-framagenda.exec;
-        description = "Calendar (progressive web) app";
-      };
-    };
-  };
+  # options.organization = {
+  #   email = {
+  #     entry = lib.mkOption {
+  #       default = "TODO";
+  #       description = "Email app";
+  #     };
+  #     cmd = lib.mkOption {
+  #       default = TODO;
+  #       description = "Email app";
+  #     };
+  #   };
+  #   calendar = {
+  #     entry = lib.mkOption {
+  #       default = "TODO";
+  #       description = "Calendar app";
+  #     };
+  #     cmd = lib.mkOption {
+  #       default = TODO;
+  #       description = "Calendar app";
+  #     };
+  #   };
+  # };
 
   config = {
     home.packages = with pkgs-unstable; [
-      # anki # Best memorization tool
-      # protonmail-desktop # Electron app worse than web app, no extensions
       xournalpp # Handwriting notetaking
       # rnote # Modern handwriten note taking app
-      # affine # Knowledge base # No Android app
-      # anytype # Knowledge base
-      # siyuan # Knowledge management # No p2p sync
-      # silverbullet # Knowledge management # No p2p sync
-      # mindforger # Outliner note taking
-      # emanote # Structured view text notes
-      # memos # Atomic memo hub
-      # (actual-client.overrideAttrs (old: {
-      #   postInstall = (old.postInstall or "") + ''
-      #     wrapProgram $out/bin/actual --prefix LD_LIBRARY_PATH : "${
-      #       lib.makeLibraryPath [ pkgs-unstable.stdenv.cc.cc.lib ]
-      #     }"
-      #   '';
-      # })) # Finance management BUG cannot import self-signed certificate
+      # protonmail-desktop # Electron app worse than web app, no extensions
     ];
 
     programs = {
       thunderbird = {
-        enable = true;
+        enable = false;
         package = pkgs.thunderbird-bin;
         profiles.default.isDefault = true;
       };

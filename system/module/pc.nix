@@ -114,10 +114,6 @@
       geoProviderUrl = "https://beacondb.net/v1/geolocate";
       # geoProviderUrl="https://www.googleapis.com/geolocation/v1/geolocate?key=MY_KEY";
     };
-    protonmail-bridge = {
-      enable = false; # Use Proton Mail client directly
-      path = [ pkgs.gnome-keyring ];
-    };
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
     gvfs.enable = lib.mkDefault true; # Samba client
     ananicy = {

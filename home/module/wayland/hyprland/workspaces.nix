@@ -72,7 +72,7 @@ rec {
     icon = "󰥨";
   };
   p = {
-    name = "pim"; # Personal information management
+    name = "pim"; # Personal Information Management
     # empty = config.organization.email.cmd; # Exec if focused + empty
     icon = "";
   };
