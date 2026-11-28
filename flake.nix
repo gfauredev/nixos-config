@@ -188,12 +188,12 @@
           default = pkgs.mkShell {
             packages = with pkgs; [
               bash-language-server # Bash, shell script LSP
-              # cachix # CLI for Nix binary cache
+              cachix # CLI for Nix binary cache
               brightnessctl # Emergency brightness control
               home-manager.packages.${system}.default
-              # libinput # Input debugging
+              libinput # Input debugging
               keyd # Input debugging
-              # lpac # Manage eSIMs in a chip (eUICC LPA)
+              lpac # Manage eSIMs in a chip (eUICC LPA)
               marksman # Wikilinks, ToC generation…
               pkgs-unstable.nixd # "Official" Nix LSP
               nix-update # Easily update whole flake, including FOD’s hashes
@@ -212,6 +212,10 @@
               vscode-langservers-extracted # HTML/CSS/JS(ON)
               wev # Evaluate inputs sent to wayland to debug
               yaml-language-server # YAML LSP
+              # "Configuration" scripts
+              (writeScriptBin "fingerprints-enroll" (pkgs.lib.readFile ./script/fingerprints-enroll.sh))
+              (writeScriptBin "hyprunlock.sh" (pkgs.lib.readFile ./script/hyprunlock.sh))
+              (writeScriptBin "usbunguard" (pkgs.lib.readFile ./script/usbunguard.sh))
             ];
           };
         }
