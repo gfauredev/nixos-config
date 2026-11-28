@@ -8,8 +8,8 @@ let
     sys = "systemctl";
     jo = "journalctl -xfe";
     gc = "systemd-inhibit nix-collect-garbage --delete-older-than 3d";
-    limit = "systemd-run --scope -p MemoryHigh=66% -p CPUQuota=888%"; # Limit resources
-    restrict = "systemd-run --scope -p MemoryHigh=33% -p CPUQuota=444%"; # Limit resources aggressively
+    limit = "systemd-run --user --scope -p MemoryHigh=66% -p CPUQuota=888%"; # Limit resources
+    restrict = "systemd-run --user --scope -p MemoryHigh=33% -p CPUQuota=444%"; # Limit resources aggressively
     # egpu = "hyprctl keyword monitor eDP-1,disable"; # Disable internal monitor
     wcp = "wl-copy";
     wpt = "wl-paste";
@@ -17,7 +17,7 @@ let
     # inhib = "systemd-inhibit sleep";
     # Files
     a = "bat"; # Prettier cat to quickly display files in term
-    d = "rm --recursive --verbose"; # Remove file(s) (thrash them in Nushell)
+    d = "rm --recursive --verbose"; # Remove file(s) (trash them in Nushell)
     dust = "dust --skip-total";
     empty = "trash-empty -i";
     restore = "trash-restore";
@@ -50,11 +50,10 @@ let
     compile-commands = "cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"; # For LSP
     calc = "kalker"; # Do calculations
     uml = "plantuml -gui"; # Generate UML diagrams
-    rs = "rust-script"; # Quickly run Rust file
     # Git
     ginit = "git init";
     clone = "git clone --verbose";
-    status = "git status --verbose --ignored";
+    status = "git status --short --branch";
     fetch = "git fetch --verbose";
     pull = "git pull --recurse-submodules --jobs=8";
     remote = "git remote --verbose";
@@ -82,35 +81,6 @@ let
   };
 in
 {
-  # home.shellAliases = common; # Don’t works
-  programs.zsh.shellAliases = common // {
-    # System
-    sudo = "sudo ";
-    se = "sudoedit ";
-    re = "exec zsh";
-    # Files
-    cp = "cp -urv"; # Reminder
-    ts = "trash -v";
-    rm = "rm -irv";
-    mv = "mv -uv";
-    # br = "broot";
-    # List
-    sl = "ls --reverse";
-    lsd = "ls -l -h --sort=time";
-    sld = "ls -l -h --sort=time --reverse";
-    ll = "ls -l -h";
-    la = "ls -l -h --almost-all";
-    al = "ls -l -h --almost-all --reverse";
-    lt = "ls -l -h";
-    # List, single letter
-    l = "ls -l -h"; # Better ls
-    # Open, single letter
-    x = "xdg-open"; # Open with the default tool
-    o = "xdg-open"; # Open with the default tool
-    p = "${config.home.sessionVariables.PAGER}"; # Default pager
-    # Edit, single letter
-    m = "mkdir -pv"; # mkdir with parents if needed
-  };
   programs.nushell.shellAliases = common // {
     # System
     re = "exec nu"; # Restart a shell, replacing the current one
