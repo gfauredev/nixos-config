@@ -4,12 +4,35 @@
   pkgs-unstable,
   ...
 }:
+let
+  hx-blame = pkgs.writeShellScriptBin "hx-blame" ''
+    line="$1"
+    file="$2"
+    hash=$(${pkgs.git}/bin/git blame -p -L"$line",+1 -- "$file" 2>/dev/null | head -n1 | cut -d' ' -f1)
+    case "$hash" in
+    "" | 00000000*) printf 'Not committed yet\n' ;;
+    *) ${pkgs.git}/bin/git show --no-patch --format='%h (%an: %ar): %s' "$hash" ;;
+    esac
+  '';
+  hx-open-latest-pdf = pkgs.writeShellScriptBin "hx-open-latest-pdf" ''
+    latest=$(find . -maxdepth 1 -name '*.pdf' -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
+    if [ -n "$latest" ]; then
+      exec ${pkgs.xdg-utils}/bin/xdg-open "$latest"
+    else
+      printf 'No PDF file found in current directory\n' >&2
+      exit 1
+    fi
+  '';
+in
 {
   programs.helix = {
     enable = true;
     package = pkgs-unstable.helix;
     defaultEditor = true;
-    extraPackages = config.editor.commonPackages;
+    extraPackages = config.editor.commonPackages ++ [
+      hx-blame
+      hx-open-latest-pdf
+    ];
     settings = {
       theme = "catppuccin-trans"; # Stylix helix target disabled (base16 treesitter)
       editor = {
@@ -110,7 +133,7 @@
               space = "command_palette"; # Show all the commands
               w = window;
               # Print current line git blame
-              B = ":echo %sh{git show --no-patch --format='%%h (%%an: %%ar): %%s' $(git blame -p '%{buffer_name}' -L%{cursor_line},+1 | head -1 | cut -d' ' -f1)}";
+              B = ":echo %sh{hx-blame %{cursor_line} '%{buffer_name}'}";
             };
             g = {
               # GO TO
@@ -124,7 +147,6 @@
               space = "goto_first_nonwhitespace";
               F = "goto_last_modified_file";
               m = "goto_window_center";
-              k = "goto_reference";
               u = "goto_reference";
               h = "hover";
               R = "goto_reference";
@@ -134,7 +156,7 @@
             "#" = {
               # "#" sub mode (shell or files related commands)
               # Open most recently edited PDF file
-              p = '':run-shell-command xdg-open "$(ls --sort=time *.pdf|head -n1)"'';
+              p = ":run-shell-command hx-open-latest-pdf";
             };
             z = {
               # View mode
@@ -149,11 +171,11 @@
           };
           select = default // {
             c = "extend_char_left"; # h bépo equivalent
-            t = "extend_line_down"; # j bépo equivalent
-            s = "extend_line_up"; # k bépo equivalent
+            t = "extend_visual_line_down"; # j bépo equivalent
+            s = "extend_visual_line_up"; # k bépo equivalent
             r = "extend_char_right"; # l bépo equivalent
-            T = builtins.genList (_: "extend_line_down") mult; # j×8 quicker
-            S = builtins.genList (_: "extend_line_up") mult; # k×8 quicker
+            T = builtins.genList (_: "extend_visual_line_down") mult; # j×8 quicker
+            S = builtins.genList (_: "extend_visual_line_up") mult; # k×8 quicker
           };
         };
     };
@@ -380,7 +402,7 @@
           config.ltex =
             # let ltexConfig = "${config.home.sessionVariables.XDG_CONFIG_HOME}/ltex"; in
             {
-              languageToolHttpServerUri = "http://localhost:8081";
+              # Uses ltex-ls-plus embedded LanguageTool on demand (system languagetool service is disabled)
               # Change language for the rest of the document with a comment like
               # LTeX: language=en-GB
               language = "fr";
