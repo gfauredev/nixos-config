@@ -5,12 +5,11 @@
 }:
 {
   imports = [ ./vicinae ];
-
   options.launch = with lib.types; {
     all = lib.mkOption {
       type = str;
       default = "${pkgs-unstable.vicinae}/bin/vicinae toggle"; # Assumes already running
-      description = "General laucher command";
+      description = "General launcher command";
     };
     # alt = lib.mkOption {
     #   type = str;
@@ -20,7 +19,7 @@
     app = lib.mkOption {
       type = str;
       default = "${pkgs-unstable.vicinae}/bin/vicinae vicinae://launch/applications";
-      description = "Application launcer";
+      description = "Application launcher";
     };
     pass = lib.mkOption {
       type = str;
@@ -34,11 +33,10 @@
     };
     mix = lib.mkOption {
       type = str;
-      default = "${pkgs-unstable.pwvucontrol}/bin/pwvucontrol"; # Audio mixer
+      default = "${pkgs-unstable.pwvucontrol}/bin/pwvucontrol"; # Audio mixer (matches audio.nix)
       description = "Audio mixer";
     };
   };
-
   config.home.packages = with pkgs-unstable; [
     libqalculate # Calculation library used by launchers
   ];

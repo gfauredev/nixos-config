@@ -1,5 +1,6 @@
 {
   pkgs,
+  pkgs-unstable,
   config,
   ...
 }: # Audio and Music production and consumption
@@ -116,7 +117,7 @@
     pipewire.jack # PipeWire JACK CLI tools
     wiremix # TUI mixer
     qpwgraph # PipeWire router
-    pwvucontrol # GUI PipeWire volume control
+    pkgs-unstable.pwvucontrol # GUI PipeWire volume control
     coppwr # TEST
     ardour # Full fledged digital audio workstation
     # bespokesynth # Software modular synth, controllers support
