@@ -232,6 +232,7 @@
     ++ [
       pkgs-unstable.signal-cli # Secure messaging
       pkgs-unstable.signal-desktop # Secure messaging
+      pkgs-unstable.fluxer-bin # Discord FLOSS alternative
       sherlock # Search people on social media accounts
       maigret # Search people on social media accounts
       john # Ripper
