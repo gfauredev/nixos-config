@@ -44,8 +44,8 @@ for n in "$@"; do
     continue
   fi
 
-  abs_archive="$(cd "$(dirname "$n")" && pwd)/$(basename "$n")"
-  base_name="$(basename "$n")"
+  abs_archive="$(CDPATH='' cd -- "$(dirname -- "$n")" && pwd)/$(basename -- "$n")"
+  base_name="$(basename -- "$n")"
   lower_name="$(printf '%s' "$base_name" | tr '[:upper:]' '[:lower:]')"
 
   # Derive extraction destination name
@@ -257,25 +257,28 @@ for n in "$@"; do
   if [ "$count" -gt 1 ]; then
     if [ -e "$dest_name" ] || [ -L "$dest_name" ]; then
       echo "extract: collision error: target directory '$dest_name' already exists" >&2
-      rm -rf "$tmp_dir"
+      rm -rf -- "$tmp_dir"
+      trap - INT TERM
       continue
     fi
-    mv "$tmp_dir" "$dest_name"
+    mv -- "$tmp_dir" "$dest_name"
   elif [ "$count" -eq 1 ]; then
-    item_name="$(basename "$single_item")"
+    item_name="$(basename -- "$single_item")"
     if [ -e "$item_name" ] || [ -L "$item_name" ]; then
       echo "extract: collision error: target '$item_name' already exists" >&2
-      rm -rf "$tmp_dir"
+      rm -rf -- "$tmp_dir"
+      trap - INT TERM
       continue
     fi
-    mv "$single_item" ./
-    rm -rf "$tmp_dir"
+    mv -- "$single_item" ./
+    rm -rf -- "$tmp_dir"
   else
-    rm -rf "$tmp_dir"
+    rm -rf -- "$tmp_dir"
   fi
+  trap - INT TERM
 
   # Trash the archive if supported
   if [ -n "$TRASH_CMD" ]; then
-    "$TRASH_CMD" "$abs_archive"
+    "$TRASH_CMD" -- "$abs_archive"
   fi
 done
