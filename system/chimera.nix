@@ -42,7 +42,7 @@ in
     "/".device = cryptroot; # System root
     "/boot".device = nvme0n1.p1; # ESP
     "/home".device = cryptroot; # Users homes
-    "/log".device = cryptroot; # Logs
+    "/var/log".device = cryptroot; # Logs
     "/nix".device = cryptroot; # Nix Store
     "/swap".device = cryptroot; # Contains the swapfile
   };

@@ -1,7 +1,6 @@
 {
   pkgs,
   config,
-  modulesPath,
   ...
 }: # My main laptop, a Framework Laptop 13
 let
@@ -20,7 +19,6 @@ in
     ./module/laptop.nix # Laptops specifics
     ./module/virtualization.nix # Virtualization tools
     ./module/gaming.nix # Gaming
-    (modulesPath + "/installer/scan/not-detected.nix") # Why ?
   ];
 
   boot = {
@@ -57,8 +55,10 @@ in
         ".npm"
         ".local/bin"
         ".local/share/bottles"
+        ".local/share/containers" # Rootless Podman container overlays
         ".local/share/Steam"
         ".local/share/flatpak"
+        ".local/share/zed" # Zed extensions, LSPs and remote server
       ];
       execBind = path: {
         depends = [ "/home" ];
@@ -78,7 +78,7 @@ in
       "/".device = cryptroot; # System root
       "/boot".device = nvme0n1.p1; # ESP
       "/home".device = cryptroot; # Users homes
-      "/log".device = cryptroot; # Logs
+      "/var/log".device = cryptroot; # Logs
       "/nix".device = cryptroot; # Nix Store
       "/swap".device = cryptroot; # Contains the swapfile
     }
@@ -121,9 +121,11 @@ in
     ];
     after = [
       "sound.target"
+      "alsa-restore.service"
       "suspend.target"
       "hibernate.target"
     ];
+    unitConfig.ConditionPathExists = "/proc/asound/PCH";
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = false;
