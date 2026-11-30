@@ -113,6 +113,7 @@ in
     stalled-download-timeout = 10; # Quickly go offline if substitute not reachable
     download-attempts = 3; # Quickly go offline if substitute not reachable
     build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
+    netrc-file = "/home/${config.user-def.default.name}/.netrc"; # TODO Per user? Directly inside flake?
   };
   systemd.tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
 
@@ -151,7 +152,7 @@ in
   users = {
     defaultUserShell = pkgs.dash; # Only allow dash shell, reduce attack surface
     mutableUsers = false;
-    users = {
+    users = config.user-def.users // {
       root = {
         hashedPassword = null; # Disable root login
         password = null; # Disable root login
@@ -278,6 +279,10 @@ in
     git = {
       lfs.enable = true;
       config.init.defaultBranch = "main";
+      config."user" = {
+        name = config.user-def.default.description;
+        email = config.user-def.default.email;
+      };
     };
   };
 

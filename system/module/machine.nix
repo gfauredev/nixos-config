@@ -41,6 +41,8 @@
     chrony.enable = lib.mkDefault true; # Handles laptop suspend/resume & roaming networks
     usbguard.enable = true; # Rules configured in private flake; root-only IPC (use sudo usbunguard)
     smartd.enable = true; # SMART Hard drive monitoring
+    qbittorrent.enable = true;
+    autobrr.enable = true;
     logind.settings.Login = {
       HandlePowerKey = "hibernate";
       HandlePowerKeyLongPress = "reboot";
