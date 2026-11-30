@@ -5,13 +5,18 @@
   ...
 }:
 let
-  workspaces = import ./hyprland/workspaces.nix { inherit pkgs config; };
+  workspaces = import ./hyprland/workspace.nix { inherit pkgs config; };
   monitorOverrides = {
     dpp = "DP-6"; # Top Left: Desk monitor, Hub… (sometimes DP-4?)
   };
 in
 {
   imports = [ ./default.nix ];
+
+  programs.waybar.settings.bottomBar.temperature = {
+    hwmon-path-abs = "/sys/devices/platform/coretemp.0/hwmon";
+    input-filename = "temp1_input";
+  };
 
   wayland.windowManager.hyprland = {
     settings = {
@@ -47,7 +52,13 @@ in
       env = [
         {
           _args = [
-            "GDK_SCALE" # Set scaling on Xwayland
+            "GDK_SCALE" # GTK integer scale factor on Xwayland
+            "1"
+          ];
+        }
+        {
+          _args = [
+            "GDK_DPI_SCALE" # Fractional text/UI scaling on Xwayland
             "1.25"
           ];
         }
