@@ -110,13 +110,10 @@
         "application/x-extension-ics" = "${config.organization.calendar.entry}.desktop";
         "text/calendar" = "${config.organization.calendar.entry}.desktop";
       };
-    # portal.config.common.default = [ "hyprland" "gtk" ];
     configFile = {
-      "ltex/fr.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/home/ltex/fr.dict";
-      "ltex/en-GB.dict".source =
-        config.lib.file.mkOutOfStoreSymlink "${config.location}/home/ltex/en.dict";
-      "ltex/en-US.dict".source =
-        config.lib.file.mkOutOfStoreSymlink "${config.location}/home/ltex/en.dict";
+      "ltex/fr.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/dict/fr";
+      "ltex/en-GB.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/dict/en";
+      "ltex/en-US.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/dict/en";
     };
   };
 
