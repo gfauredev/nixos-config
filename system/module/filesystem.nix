@@ -48,9 +48,10 @@ in
         "compress=zstd" # Reduce writes and space usage
       ];
     };
-    "/log" = {
+    "/var/log" = {
       device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
       fsType = "btrfs";
+      neededForBoot = true;
       options = [
         "subvol=log"
         "noexec" # Security hardening
@@ -100,10 +101,26 @@ in
   # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd
   systemd.tmpfiles.rules = [ "h /swap - - - - +C" ];
 
+  # Periodic scrub to detect silent Btrfs bit-rot early
+  services.btrfs.autoScrub = {
+    enable = lib.mkDefault true;
+    interval = lib.mkDefault "monthly";
+    fileSystems = lib.mkDefault [ "/" ];
+  };
+
+  # Size intentionally omitted so NixOS never recreates /swap/swapfile and invalidates resume_offset
   swapDevices = [
     {
       device = "/swap/swapfile"; # On the dedicated btrfs subvolume
-      size = 16 * 1024 + 64; # Megabytes # A bit more than RAM size
     }
   ];
+
+  system.activationScripts.swapfile-check.text = ''
+    if [ ! -f /swap/swapfile ]; then
+      printf '\nWARNING: /swap/swapfile does not exist! Create it manually (do NOT use fallocate) with:\n' >&2
+      printf '  sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile\n' >&2
+      printf '  sudo swapon /swap/swapfile\n' >&2
+      printf '  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile  # set resume_offset=<value>\n\n' >&2
+    fi
+  '';
 }
