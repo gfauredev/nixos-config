@@ -254,7 +254,7 @@
     };
     syncthing.enable = true; # Efficient P2P Syncing
     dunst.enable = true; # Notifications daemon
-    gpg-agent.enable = true; # Keeps your gpg key loaded
+    gpg-agent.enable = true; # Keeps gpg key loaded
     # podman.enable = true; # Managed in NixOS (system/module/virtualization.nix)
     # gnome-keyring.enable = true; # Managed in NixOS
     syncthing = {

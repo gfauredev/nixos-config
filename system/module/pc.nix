@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   pkgs-unstable,
@@ -7,18 +8,20 @@
 {
   imports = [
     ./machine.nix # Config for actual machines, not VMs, ISOs…
-    ./loginManager # Launch graphical env at login
     ./secureboot.nix # Secure Boot (Lanzaboote)
     ./remap.nix # Remaps for PC usability
     ./print-scan.nix # Printing & scanning service
     ./i18n.nix # Internationalization
   ];
 
+  # Start window managers at login on first TTYs (dash login shell reads /etc/profile)
+  environment.loginShellInit = builtins.readFile ./login-manager.sh;
+
   hardware = {
     uinput.enable = true;
     graphics.enable = true;
     bluetooth.enable = lib.mkDefault true;
-    bluetooth.powerOnBoot = lib.mkDefault true;
+    bluetooth.powerOnBoot = lib.mkDefault false; # Save battery; enable on demand
     flipperzero.enable = true;
   };
   # Run non native binaries seamlessly
@@ -31,7 +34,6 @@
   boot.kernel.sysctl = {
     "vm.dirty_background_bytes" = 67108864; # 64 MB (avoids long USB unmount stalls)
     "vm.dirty_bytes" = 134217728; # 128 MB
-    "vm.dirty_expire_centisecs" = 1000; # Repulse data from RAM after 10s
   };
 
   security = {
@@ -82,16 +84,23 @@
   services = {
     flatpak.enable = true;
     actual = {
-      enable = true; # Finances software
+      enable = true; # Finances software (needs HTTPS for Bank Sync)
       package = pkgs-unstable.actual-server;
-      settings.hostname = "127.0.0.1";
+      settings = {
+        hostname = "127.0.0.1";
+        port = 3000;
+      };
     };
     caddy = {
-      enable = true; # Reverse proxy
+      enable = true; # Local HTTPS reverse proxy (Bank Sync)
+      globalConfig = ''
+        admin off
+        default_bind 127.0.0.1 ::1
+      '';
       virtualHosts."actual.localhost".extraConfig = ''
         bind 127.0.0.1 ::1
         tls internal
-        reverse_proxy 127.0.0.1:3000
+        reverse_proxy 127.0.0.1:${toString config.services.actual.settings.port}
       '';
     };
     fstrim.enable = lib.mkDefault true; # Trim SSDs (better lifespan)
@@ -146,26 +155,57 @@
       '';
     };
   };
-  location.provider = "geoclue2";
-  systemd.oomd = {
-    enable = true;
-    enableRootSlice = true;
-    enableUserSlices = true;
+  # Allow system Flatpaks to execute despite noexec on /
+  fileSystems."/var/lib/flatpak" = {
+    depends = [ "/" ];
+    device = "/var/lib/flatpak";
+    fsType = "none";
+    options = [
+      "bind"
+      "exec"
+      "nodev"
+      "nosuid"
+      "noatime"
+      "nofail"
+    ];
   };
-  systemd.user.slices = {
-    "app" = {
-      description = "User Applications";
-      sliceConfig = {
-        CPUWeight = 100; # Standard priority
-        IOWeight = 100; # Standard priority
-        MemoryHigh = "80%"; # Limit memory standard apps can hoard for caching
-      };
+
+  # Remind to trust Caddy's local root CA in private config (NixOS sandbox prevents Caddy from auto-installing it)
+  system.activationScripts.caddy-ca-hint.text = ''
+    caddy_ca="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
+    if [ -f "$caddy_ca" ] && ! grep -q "Caddy Local Authority" /etc/ssl/certs/ca-bundle.crt 2>/dev/null; then
+      printf '\nINFO: Caddy internal CA is not yet trusted system-wide (needed for https://actual.localhost).\n' >&2
+      printf '  Add its root.crt to security.pki.certificates in system config flake:\n' >&2
+      printf '  sudo cat %s\n\n' "$caddy_ca" >&2
+    fi
+  '';
+
+  location.provider = "geoclue2";
+  systemd = {
+    tmpfiles.rules = [ "d /var/lib/flatpak 0755 root root -" ];
+    oomd = {
+      enable = true;
+      enableRootSlice = true;
+      enableUserSlices = true;
     };
-    "session" = {
-      description = "Desktop Session"; # TEST It’s properly applied to Hyprland
-      sliceConfig = {
-        CPUWeight = 500; # 5x the CPU and I/O priority of standard apps
-        IOWeight = 500; # 5x the CPU and I/O priority of standard apps
+    user.slices = {
+      "app" = {
+        description = "User Applications";
+        sliceConfig = {
+          CPUWeight = 100; # Standard priority
+          IOWeight = 100; # Standard priority
+          MemoryHigh = "88%"; # High enough to avoid premature PSI spikes while capping runaway apps
+          ManagedOOMMemoryPressure = "auto"; # Reclaim/kill runaway apps before system freezes
+          ManagedOOMMemoryPressureLimit = "80%";
+        };
+      };
+      "session" = {
+        description = "Desktop Session"; # Applied to Hyprland via UWSM
+        sliceConfig = {
+          CPUWeight = 500; # 5x the CPU and I/O priority of standard apps
+          IOWeight = 500; # 5x the CPU and I/O priority of standard apps
+          MemoryLow = "512M"; # Protect compositor/bar/PipeWire from memory starvation
+        };
       };
     };
   };
@@ -185,6 +225,8 @@
     dconf.enable = true; # Recommended by virtualization wiki
     wireshark.enable = true; # Network analysis
     ghidra.enable = true; # Reverse engineering tool
+    openvpn3.enable = lib.mkDefault true;
+    amnezia-vpn.enable = lib.mkDefault true; # DPI resistant WireGuard
     fuse.enable = true;
     appimage.enable = true; # Run AppImages (may be a better way)
     appimage.binfmt = true; # Run AppImages seamlessly
@@ -196,6 +238,17 @@
     fuse.userAllowOther = true;
   };
   environment.systemPackages = with pkgs; [
+    man-pages # Documentation
+    man-pages-posix # Documentation
+    gitmoji-cli # Use emojis in commit messages
+    browsh # 6ixel CLI web browser
+    amneziawg-tools # CLI for Amnezia VPN
+    tshark # Wireshark CLI
+    termshark # Wireshark TUI
+    kismet # Wireless network sniffer
+    thc-hydra # Pentesting tool
+    lynis # System security auditing TEST me
+    vulnix # NixOS vulnerability scanner TEST me
     hydra-cli # CLI for Hydra CI
     hydra-check # Quickly check derivation status in Hydra
     tio # Serial

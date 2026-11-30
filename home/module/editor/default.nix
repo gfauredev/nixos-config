@@ -29,7 +29,6 @@
         # vale-ls # LSP Vale implementation
         # Language Servers & Linters
         bash-language-server # Bash, shell script LSP
-        # lorri # Your project's nix-env, to test
         pkgs-unstable.nixd # "Official" Nix LSP
         nurl # Get FOD’s hashes without rebuilding everything
         nix-update # Auto update flakes, FODs hashes…
