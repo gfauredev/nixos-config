@@ -56,15 +56,11 @@
         BlockAboutConfig = false; # May be set to true when finished config
         BlockAboutProfiles = false; # May be set to true when configured
         BlockAboutSupport = false; # May be set to true when configured
-        # DefaultDownloadDirectory = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
-        # DownloadDirectory = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
-        DefaultDownloadDirectory = null; # Enforce intentional file placement
-        DownloadDirectory = null; # Enforce intentional file placement
-        DNSOverHTTPS.Enabled = false;
+        DNSOverHTTPS.Enabled = false; # Use custom system-wide DNS config (Blocky…) instead
         DisableTelemetry = true;
         DisableFirefoxStudies = true;
         DisablePocket = true;
-        HttpsOnlyMode = "enabled";
+        HttpsOnlyMode = "force_enabled";
         EnableTrackingProtection = {
           Value = true;
           Locked = true;
@@ -80,8 +76,8 @@
             installation_mode = "force_installed";
             private_browsing = true;
           };
-          "adnauseam@rednoise.org" = {
-            install_url = "https://addons.mozilla.org/firefox/downloads/latest/adnauseam/latest.xpi";
+          "uBlock0@raymondhill.net" = {
+            install_url = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
             installation_mode = "force_installed";
             private_browsing = true;
           };
@@ -120,34 +116,29 @@
             installation_mode = "normal_installed";
             private_browsing = true;
           };
-          "firefoxpwa@filips.si" = {
-            install_url = "https://addons.mozilla.org/firefox/downloads/latest/pwas-for-firefox/latest.xpi";
-            installation_mode = "allow";
+          "{26ef8318-6349-483c-affa-6c6db6d30517}" = {
+            install_url = "https://addons.mozilla.org/firefox/downloads/latest/automa/latest.xpi";
+            installation_mode = "normal_installed";
             private_browsing = true;
           };
-          "uBlock0@raymondhill.net" = {
-            install_url = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
-            installation_mode = "allow";
+          "adnauseam@rednoise.org" = {
+            install_url = "https://addons.mozilla.org/firefox/downloads/latest/adnauseam/latest.xpi";
+            installation_mode = "allowed";
+            private_browsing = true;
+          };
+          "firefoxpwa@filips.si" = {
+            install_url = "https://addons.mozilla.org/firefox/downloads/latest/pwas-for-firefox/latest.xpi";
+            installation_mode = "allowed";
             private_browsing = true;
           };
           "firefox-extension@deepl.com" = {
             install_url = "https://addons.mozilla.org/firefox/downloads/latest/deepl-translate/latest.xpi";
-            installation_mode = "allow";
-            private_browsing = true;
-          };
-          "{26ef8318-6349-483c-affa-6c6db6d30517}" = {
-            install_url = "https://addons.mozilla.org/firefox/downloads/latest/automa/latest.xpi";
-            installation_mode = "allow";
-            private_browsing = true;
-          };
-          "jid1-MnnxcxisBPnSXQ@jetpack" = {
-            install_url = "https://addons.mozilla.org/firefox/downloads/latest/privacy-badger17/latest.xpi";
-            installation_mode = "allow";
+            installation_mode = "allowed";
             private_browsing = true;
           };
           "ATBC@EasonWong" = {
             install_url = "https://addons.mozilla.org/firefox/downloads/latest/adaptive-tab-bar-colour/latest.xpi";
-            installation_mode = "allow";
+            installation_mode = "allowed";
             private_browsing = true;
           };
         };

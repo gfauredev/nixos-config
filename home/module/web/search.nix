@@ -172,7 +172,7 @@
     ];
     definedAliases = [ "ds" ];
   };
-  duckduckgo.metaData.alias = "ddg"; # Builtin, only supports adding alias
+  ddg.metaData.alias = "ddg"; # Builtin, only supports adding alias
   ebay.metaData.alias = "bay"; # Builtin, only supports adding alias
   ecosia = {
     name = "Ecosia";
