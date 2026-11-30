@@ -235,7 +235,7 @@
       pkgs-unstable.proton-vpn # Swiss VPN service (Python GUI)
       pkgs-unstable.proton-vpn-cli # Swiss VPN service (CLI)
       # pkgs-unstable.nym # Super-anonymous routing protocol FIXME lacks desktop apps
-      # mullvad-vpn # Anonymous VPN service (GUI)
+      pkgs-unstable.mullvad-vpn # Anonymous VPN service (GUI)
     ] # Messaging & Social
     ++ [
       pkgs-unstable.signal-cli # Secure messaging
@@ -252,19 +252,8 @@
       timestamp = "-7 days";
       store.cleanup = true;
     };
-    syncthing.enable = true; # Efficient P2P Syncing
     dunst.enable = true; # Notifications daemon
     gpg-agent.enable = true; # Keeps gpg key loaded
-    # podman.enable = true; # Managed in NixOS (system/module/virtualization.nix)
-    # gnome-keyring.enable = true; # Managed in NixOS
-    syncthing = {
-      overrideDevices = lib.mkDefault true; # No imperative config
-      overrideFolders = lib.mkDefault true; # No imperative config
-      settings = {
-        options.relaysEnabled = true;
-        options.localAnnounceEnabled = true;
-      };
-    };
     dunst.settings.global = {
       timeout = "6s";
       origin = "bottom-right";
@@ -330,7 +319,6 @@
     delta = {
       enableGitIntegration = true;
       options.navigate = true;
-      # options.side-by-side = true;
     };
     jujutsu.settings.user = {
       name = config.user.description;

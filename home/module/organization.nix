@@ -2,6 +2,7 @@
   pkgs,
   pkgs-unstable,
   lib,
+  config,
   ...
 }: # Email, Calendar, Task, Contact, Note, Organization
 {
@@ -80,5 +81,45 @@
   services = {
     activitywatch.enable = true; # TODO configure
     etesync-dav.enable = false; # E2E PIM sync
+    syncthing.enable = true; # Efficient P2P Syncing
+    syncthing = {
+      overrideDevices = lib.mkDefault true; # No imperative config
+      overrideFolders = lib.mkDefault true; # No imperative config
+      settings = {
+        options.relaysEnabled = true;
+        options.localAnnounceEnabled = true;
+        folders =
+          let
+            default = {
+              type = "sendreceive";
+              devices = config.sync.default-devices;
+              versioning = {
+                type = "simple";
+                params.keep = "4";
+                params.cleanoutDays = "180";
+              };
+            };
+          in
+          {
+            author = default // {
+              path = "${config.user.home}/author";
+            };
+            collect = default // {
+              path = "${config.user.home}/collect";
+            };
+            camera = default // {
+              # Store picture when taken, synced with phone’s DCIM/Camera
+              path = "${config.home.sessionVariables.XDG_PICTURES_DIR}/camera";
+            };
+            screenshots = default // {
+              # Store screenshot when taken, synced with phone’s Pictures/Screenshots
+              path = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot";
+            };
+            shelve = default // {
+              path = "${config.user.home}/shelve";
+            };
+          };
+      };
+    };
   };
 }
