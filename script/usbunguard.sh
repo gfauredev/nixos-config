@@ -3,11 +3,23 @@
 set -eu
 DURATION="${1:-30}"
 
-restore() {
-  sudo usbguard set-parameter ImplicitPolicyTarget block
-}
+case "$DURATION" in
+"" | *[!0-9smhd.]* | .* | -*)
+  printf 'Usage: usbunguard [duration] (e.g. 30, 60s, 2m)\n' >&2
+  exit 2
+  ;;
+esac
 
-trap restore EXIT INT TERM HUP
-sudo usbguard set-parameter ImplicitPolicyTarget allow
-printf 'USBGuard ImplicitPolicyTarget=allow for %ss (Ctrl-C to re-enable immediately)...\n' "$DURATION"
-sleep "$DURATION"
+# Run allow + sleep + restore inside a single sudo session so sudo credential
+# expiry during a long sleep can never leave ImplicitPolicyTarget=allow.
+sudo sh -eu -c '
+  duration="$1"
+  restore() {
+    usbguard set-parameter ImplicitPolicyTarget block
+  }
+  trap restore EXIT
+  trap "exit 130" INT TERM HUP
+  usbguard set-parameter ImplicitPolicyTarget allow
+  printf "USBGuard ImplicitPolicyTarget=allow for %ss (Ctrl-C to re-enable immediately)...\n" "$duration"
+  sleep "$duration"
+' _ "$DURATION"
