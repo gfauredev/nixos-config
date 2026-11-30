@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  pkgs-unstable,
   ...
 }:
 let
@@ -51,57 +52,29 @@ let
   ];
   mullvad.doh.hard = "base.dns.mullvad.net/dns-query"; # Port 443
   mullvad.dot.hard = "base.dns.mullvad.net"; # Port 853
-  # Independent DNS (reference): shaft.ip.open = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
+  # Independent DNS: shaft.ip.open = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Fast American public DNS
-  cloudflare.ip.open = [
-    "2606:4700:4700::1111" # one.one.one.one" # IPv6
-    "1.1.1.1" # one.one.one.one" # IPv4
-    "2606:4700:4700::1001" # one.one.one.one" # IPv6
-    "1.0.0.1" # one.one.one.one" # IPv4
-  ];
-  cloudflare.doh.open = [
-    "one.one.one.one/dns-query" # Port 443
-    "cloudflare-dns.com/dns-query" # Port 443
-  ];
-  cloudflare.dot.open = [
-    "one.one.one.one" # Port 853
-    "cloudflare-dns.com" # Port 853
-  ];
-  # Swiss nonprofit public DNS
-  quad9.ip.open = [
-    "2620:fe::10" # dns.quad9.net" # IPv6
-    "9.9.9.10" # dns.quad9.net" # IPv4
-    "2620:fe::fe:10" # dns.quad9.net" # IPv6
-    "149.112.112.10" # dns.quad9.net" # IPv4
-  ];
-  quad9.doh.open = "dns10.quad9.net/dns-query";
-  quad9.dot.open = "dns10.quad9.net";
-  quad9.ip.normal = [
-    "2620:fe::fe" # dns.quad9.net" # IPv6
-    "9.9.9.9" # dns.quad9.net" # IPv4
-    "2620:fe::9" # dns.quad9.net" # IPv6
-    "149.112.112.112" # dns.quad9.net" # IPv4
-  ];
-  quad9.doh.normal = "dns.quad9.net/dns-query";
-  quad9.dot.normal = "dns.quad9.net";
-  quad9.ip.hard = [
-    "2620:fe::11" # dns11.quad9.net" # IPv6
-    "9.9.9.11" # dns11.quad9.net" # IPv4
-    "2620:fe::fe:11" # dns11.quad9.net" # IPv6
-    "149.112.112.11" # dns11.quad9.net" # IPv4
-  ];
-  quad9.doh.hard = "dns11.quad9.net/dns-query";
-  quad9.dot.hard = "dns11.quad9.net";
+  # cloudflare.ip.open = [ "2606:4700:4700::1111" "1.1.1.1" "2606:4700:4700::1001" "1.0.0.1" ];
+  # cloudflare.doh.open = [ "one.one.one.one/dns-query" "cloudflare-dns.com/dns-query" ];
+  # cloudflare.dot.open = [ "one.one.one.one" "cloudflare-dns.com" ];
+  # Swiss nonprofit public DNS (blocks users from France)
+  # quad9.ip.open = ["2620:fe::10" "9.9.9.10" "2620:fe::fe:10" "149.112.112.10"];
+  # quad9.doh.open = "dns10.quad9.net/dns-query";
+  # quad9.dot.open = "dns10.quad9.net";
+  # quad9.ip.normal = ["2620:fe::fe" "9.9.9.9" "2620:fe::9" "149.112.112.112"];
+  # quad9.doh.normal = "dns.quad9.net/dns-query";
+  # quad9.dot.normal = "dns.quad9.net";
+  # quad9.ip.hard = ["2620:fe::11" "9.9.9.11" "2620:fe::fe:11" "149.112.112.11"];
+  # quad9.doh.hard = "dns11.quad9.net/dns-query";
+  # quad9.dot.hard = "dns11.quad9.net";
   # Blocky upstream formats: [net:]host[:port][/path], accept a string or a list
   doh = hosts: map (host: "https://${host}") (lib.toList hosts); # Port 443
   dot = hosts: map (host: "tcp-tls:${host}") (lib.toList hosts); # Port 853
-  dnscryptProxy = "127.0.0.1:5300"; # DNSCrypt Proxy listen address, if enabled
-  # DNS tiers tried in order
-  dns.encrypted =
-    lib.optional config.services.dnscrypt-proxy.enable "tcp+udp:${dnscryptProxy}" # DNSCrypt, ODoH
-    ++ doh dns4eu.doh.hard
-    ++ doh mullvad.doh.hard
-    ++ doh cloudflare.doh.open;
+  # Encrypted ad-blocking DNS tiers tried in order before falling back to AP DNS
+  # Kept to 2 DoH upstreams so strict failover reaches dns.provided in ~2.4s (< glibc 5s timeout).
+  # Note: strategy = "parallel_best" cannot be used with dns.provided in the same group because it
+  # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks.
+  dns.encrypted = doh dns4eu.doh.hard ++ doh mullvad.doh.hard;
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
@@ -114,18 +87,15 @@ in
     experimental-features = [
       "nix-command"
       "flakes"
-      # "ca-derivations"
+      # To enable when widely supported: "ca-derivations"
     ];
     trusted-substituters = [
       "https://cache.nix-ci.com"
       "https://gfauredev.cachix.org"
     ];
-    # substituters = [ # Default: https://cache.nixos.org ];
     trusted-public-keys = [
       "nix-ci:g3xV5BDTLtIBZr/A00IU1x0EtKKlb7YLgBN2SgYgM6A="
       "gfauredev.cachix.org-1:mGOZ5I0bDVatgwLhbuTasIiWpVjgCyMFjfIZEPjmQfM="
-      # "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" # Always added
-      # "hydra.nixos.org-1:CNHJZBh9K4tP3EKF6FkkgeVYsS3ohTl+oS0Qa8bezVs="
     ];
     max-jobs = lib.mkDefault 4; # Never start more than 16 processes
     cores = lib.mkDefault 4; # Never start more than 16 processes
@@ -170,9 +140,7 @@ in
       "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
     };
     supportedFilesystems = [
-      "btrfs"
-      # "bcachefs"
-      # "zfs"
+      "btrfs" # To try: "bcachefs" "zfs"
     ];
     swraid.enable = lib.mkDefault false; # FIX for some issue with mdadm
     zfs.forceImportRoot = false; # FIX data loss risk
@@ -217,8 +185,8 @@ in
       settings = {
         ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
         upstreams = {
-          strategy = "strict"; # In order, next one only on error, timeout or SERVFAIL
-          timeout = "2s"; # Fast enough to fall back to captive portal before client timeout
+          strategy = "strict"; # In order: encrypted DoH first, AP/VPN DNS only when DoH is unreachable
+          timeout = "1200ms"; # 2 × 1.2s = 2.4s to reach captive-portal fallback well under glibc's 5s timeout
           init.strategy = "fast"; # Don’t block or fail boot when offline
           groups.default = dns.encrypted ++ dns.provided;
         };
@@ -244,8 +212,8 @@ in
         # Resolve DoH/DoT upstreams hostnames, with pinned IPs (never the system resolver: loop)
         bootstrapDns = [
           {
-            upstream = builtins.head (doh quad9.doh.normal); # No ECS (9.9.9.9)
-            ips = quad9.ip.normal;
+            upstream = builtins.head (doh dns4eu.doh.normal);
+            ips = dns4eu.ip.normal;
           }
           {
             upstream = builtins.head (dot dns4eu.dot.hard);
@@ -261,9 +229,6 @@ in
         log.level = "warn";
       };
     };
-
-    # Preferred encrypted upstream (DNSCrypt, ODoH…) on machines enabling it, behind Blocky
-    dnscrypt-proxy.settings.listen_addresses = [ dnscryptProxy ];
 
     # Only knows per-link DNS (DHCP/AP provided, VPN pushed), Blocky’s last resort upstream
     resolved = {
@@ -281,7 +246,7 @@ in
   environment.etc."resolv.conf" = lib.mkIf config.services.blocky.enable {
     source = lib.mkForce (
       pkgs.writeText "resolv.conf" ''
-        ${lib.concatMapStrings (ip: "nameserver ${ip}\n") local}options edns0
+        ${lib.concatMapStrings (ip: "nameserver ${ip}\n") local}options edns0 timeout:6 attempts:2
       ''
     );
   };
@@ -299,13 +264,17 @@ in
     )
   );
 
-  security.sudo.enable = lib.mkDefault true;
+  security = {
+    sudo.enable = lib.mkIf config.security.sudo-rs.enable (lib.mkForce false);
+    sudo-rs = {
+      enable = lib.mkDefault true; # Memory-safe Rust sudo implementation
+      execWheelOnly = lib.mkDefault true; # Only @wheel members may execute sudo
+    };
+  };
 
   programs = {
     git.enable = lib.mkForce true; # MANDATORY
     neovim.enable = lib.mkDefault false; # Helix instead
-    openvpn3.enable = lib.mkDefault true;
-    amnezia-vpn.enable = lib.mkDefault true; # DPI resistant WireGuard
     git = {
       lfs.enable = true;
       config.init.defaultBranch = "main";
@@ -317,10 +286,8 @@ in
     binsh = "${pkgs.dash}/bin/dash"; # Light POSIX shell
     defaultPackages = lib.mkForce [ ]; # Remove default packages
     systemPackages = with pkgs; [
-      man-pages # Documentation, maybe install only for users
-      man-pages-posix # Documentation, maybe install only for users
       # Shell utilities
-      helix # Post-modern modal text editor
+      pkgs-unstable.helix # Post-modern modal text editor (matches home-manager to avoid duplicate build)
       dash # Only login and script shell
       ov # Modern pager
       hexyl # hex viewer
@@ -328,7 +295,6 @@ in
       grex # Regex generator from test cases
       coreutils-full # Additional Unix utilities
       moreutils # Additional Unix utilities
-      gitmoji-cli # Use emojis in commit messages
       convmv # Converts filenames from one encoding to another
       cpulimit # Limit CPU usage of a command
       # Hardware & disks monitoring
@@ -343,13 +309,12 @@ in
       lsof # List opened files (remember, everything’s a file here)
       usbutils # lsusb command
       pciutils # lspci command
-      # Remote control
+      # Remote control & lightweight CLI web browsing (rescue-friendly)
       rsync # Copy through network & with superpowers
-      browsh # 6ixel CLI web browser
+      lynx # Lightweight CLI web browser (no heavy Firefox closure in live ISO)
       sshfs # Mount ssh remote
       wakelan # Send magic packet to wake WoL devices
       # Network monitoring & Encryption
-      amneziawg-tools # CLI for Amnezia VPN
       xh # User-friendly HTTP client similar to HTTPie/cURL
       gping # Ping with a graph
       tcpdump # Dump network packets
@@ -357,16 +322,9 @@ in
       inetutils # Things like FTP command
       nmap # Scan ports
       doggo # CLI DNS Client
-      # dig # CLI DNS Client
-      tshark # Wireshark CLI
-      termshark # Wireshark TUI
-      kismet # Wireless network sniffer
-      thc-hydra # Pentesting tool
       age # Modern encryption
       ssh-to-age # Converter between SSH keys and age
       socat # Multipurpose relay (like netcat but better)
-      lynis # System security auditing TEST me
-      vulnix # NixOS vulnerability scanner TEST me
       # FS
       exfat # USB sticks filesystem
       ntfs3g # Window$s filesystem
@@ -379,7 +337,6 @@ in
       zstd
       lz4
       brotli
-      # _7zz # UNFREE _7zz-rar installed in user homes
     ];
   };
 }
