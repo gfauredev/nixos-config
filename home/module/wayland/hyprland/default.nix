@@ -6,37 +6,37 @@
 }:
 let
   hlLib = import ./lib.nix { inherit lib config; };
-  workspaceSet = import ./workspaces.nix { inherit lib pkgs config; };
+  inherit (hlLib)
+    mkBind
+    mkBindOpts
+    mkExecBind
+    mkExecBindOpts
+    ;
+  workspaceSet = import ./workspace.nix { inherit lib pkgs config; };
   pick = "hyprpicker --autocopy"; # Color picker
   timestamp = "$(date +'%Y-%m-%d-%Hh%Mm%S')"; # Current date as string
   audio = {
     speaker = {
-      toggle = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; # Wireplumber
-      raise = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%+"; # Wireplumber
-      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"; # Wireplumber
-      lower = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-"; # Wireplumber
-      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"; # Wireplumber
+      toggle = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
+      raise = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%+";
+      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+";
+      lower = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-";
+      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-";
     };
     mic = {
-      toggle = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; # Wireplumber
-      raise = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%+"; # Wireplumber
-      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%+"; # Wireplumber
-      lower = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%-"; # Wireplumber
-      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-"; # Wireplumber
+      toggle = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
+      raise = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%+";
+      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%+";
+      lower = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%-";
+      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-";
     };
     play = {
-      toggle = "playerctl play-pause"; # -p ${config.media}";
-      pause = "playerctl pause"; # -p ${config.media}";
-      next = "playerctl next"; # -p ${config.media}";
+      toggle = "playerctl play-pause";
+      pause = "playerctl pause";
+      next = "playerctl next";
       previous = "playerctl previous";
     };
   };
-  # brightness = {
-  #   raise = "+1%";
-  #   RAISE = "+5%";
-  #   lower = "-1%";
-  #   LOWER = "-5%";
-  # };
   mirror = {
     default = "wl-present mirror"; # Mirror an output or region
     region = "wl-present set-region"; # Change mirrored output or region
@@ -48,6 +48,20 @@ let
     fullscreen = "grim";
     dest-ws = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot/${activeWs}${timestamp}.png";
     dest-zone = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot/${activeWin}${timestamp}.png";
+  };
+  floatPopup = "[float; center; size 888 420]";
+  locked = {
+    locked = true;
+  };
+  repeating = {
+    repeating = true;
+  };
+  repeatingLocked = {
+    repeating = true;
+    locked = true;
+  };
+  mouse = {
+    mouse = true;
   };
 in
 {
@@ -70,539 +84,146 @@ in
       in
       {
         # config.debug.disable_logs = false; # Enable logs (performance hit)
-        bind =
-          let
-            exec_cmd =
-              cmd:
-              lib.generators.mkLuaInline ''
-                hl.dsp.exec_cmd("${cmd}")
-              '';
-          in
-          [
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + RETURN\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.term.cmd}\")")
-                { description = "Open terminal emulator"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + RETURN\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.term.alt.cmd}\")")
-                { description = "Open alternative terminal emulator"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + q\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.close()")
-                { description = "Close focused window"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + BackSpace\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.close()")
-                { description = "Close focused window"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + Delete\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.close()")
-                { description = "Close focused window"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + q\"")
-                (lib.generators.mkLuaInline "hl.dsp.exit()")
-                { description = "Exit Hyprland (user session)"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + comma\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.wayland.lock}\")")
-                { description = "Lock session and obfuscates display"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + j\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${mirror.default}\")")
-                { description = "Mirror output or region"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SHIFT + j\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${mirror.freeze}\")")
-                { description = "Freeze mirrored image"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + j\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${mirror.region}\")")
-                { description = "Change mirrored output or region"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + Super_L\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.all}\")")
-                { description = "Default launcher"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SPACE\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.app}\")")
-                { description = "Application launcher"; }
-                # (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.alt}\")")
-                # { description = "alternative/fallback launcher"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"Menu\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.all}\")")
-                { description = "Open launcher with media key"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86MenuKB\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.all}\")")
-                { description = "Open launcher with media key"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86HomePage\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${config.launch.all}\")")
-                { description = "Open launcher with media key"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86Calculator\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\'${config.launch.calc}\')")
-                { description = "Quick calculator with media key"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86Search\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\'${config.launch.all}\')")
-                { description = "Quick search with media key"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + f\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.float({ action = \"toggle\" })")
-                { description = "Toggle window floating"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + w\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.fullscreen()")
-                { description = "Toggle window fullscreen"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + c\"")
-                (lib.generators.mkLuaInline "hl.dsp.focus({ direction = \"l\" })")
-                { description = "Focus the window on the left"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + t\"")
-                (lib.generators.mkLuaInline "hl.dsp.focus({ direction = \"d\" })")
-                { description = "Focus the window below"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + s\"")
-                (lib.generators.mkLuaInline "hl.dsp.focus({ direction = \"u\" })")
-                { description = "Focus the window above"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + r\"")
-                (lib.generators.mkLuaInline "hl.dsp.focus({ direction = \"r\" })")
-                { description = "Focus the window on the right"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SHIFT + c\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.move({ direction = \"l\", group_aware = true })")
-                { description = "Move focused window to the left"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SHIFT + t\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.move({ direction = \"d\", group_aware = true })")
-                { description = "Move focused window below"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SHIFT + s\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.move({ direction = \"u\", group_aware = true })")
-                { description = "Move focused window above"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SHIFT + r\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.move({ direction = \"r\", group_aware = true })")
-                { description = "Move focused window to the right"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + c\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"l\" })")
-                { description = "Swap focused window with the left"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + t\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"d\" })")
-                { description = "Swap focused window with the one below"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + s\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"u\" })")
-                { description = "Swap focused window with the one above"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + r\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.swap({ direction = \"r\" })")
-                { description = "Swap focused window with the right"; }
-              ];
-            }
-            {
-              _args = [
-                "SUPER + g"
-                (lib.generators.mkLuaInline ''
-                  function()
-                    local function get(o, k)
-                      local ok, v = pcall(function() return o[k] end)
-                      if ok then return v end
-                    end
-                    local aw = hl.get_active_window()
-                    local g = aw and get(aw, "group")
-                    local size = 0
-                    if g then
-                      local s, ws = get(g, "size"), get(g, "windows")
-                      if type(s) == "number" then size = s
-                      elseif type(ws) == "table" then size = #ws
-                      else size = 2 end -- Grouped but size unknown: cycle
-                    end
-                    if size > 1 then
-                      hl.dispatch(hl.dsp.group.next())
-                    else
-                      hl.dispatch(hl.dsp.group.toggle())
-                    end
-                  end
-                '')
-                { description = "Toggle group or focus next window in group if there’s one"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + g\"")
-                (lib.generators.mkLuaInline "hl.dsp.group.toggle()")
-                { description = "Toggle grouping"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + SHIFT + g\"")
-                (lib.generators.mkLuaInline "hl.dsp.group.next()")
-                { description = "Focus next window in group"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + SHIFT + g\"")
-                (lib.generators.mkLuaInline "hl.dsp.group.prev()")
-                { description = "Focus previous window in group"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"Print\"")
-                (lib.generators.mkLuaInline ''hl.dsp.exec_cmd([[g=$(slurp) && grim -g "$g" "${screenshot.dest-zone}"]])'')
-                { description = "Take a zoned screenshot"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"CONTROL + Print\"")
-                (lib.generators.mkLuaInline ''hl.dsp.exec_cmd([[g=$(slurp) && grim -g "$g" - | wl-copy]])'')
-                { description = "Copy screen zone to clipboard"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SHIFT + Print\"")
-                (lib.generators.mkLuaInline ''hl.dsp.exec_cmd([[${screenshot.fullscreen} "${screenshot.dest-ws}"]])'')
-                { description = "Full screenshot"; }
-              ];
-            }
-            {
-              _args = [
-                "SUPER + k"
-                (exec_cmd pick)
-                { description = "Pick a color anywhere on the screen"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioMedia\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"[float; center; size 888 420] ${config.launch.mix}\")")
-                { description = "Open audio mixer"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86Tools\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"[float; center; size 888 420] ${config.launch.mix}\")")
-                { description = "Open audio mixer"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F20\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"[float; center; size 888 420] ${config.term.cmd} ${config.term.exec} bluetoothctl\")")
-                { description = "Open bluetooth manager"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F22\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"[float; center; size 888 420]  ${config.term.cmd} ${config.term.exec} bluetoothctl\")")
-                { description = "Open bluetooth manager"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F21\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"[float; center; size 888 420] qpwgraph\")")
-                { description = "Open PipeWire graph"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F23\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"[float; center; size 888 420]  qpwgraph\")")
-                { description = "Open PipeWire graph"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + c\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.resize({ x = -10, y = 0, relative = true })")
-                { repeating = true; }
-                { description = "Resize floating window left"; }
-              ];
-            } # Resize to the left
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + t\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.resize({ x = 0, y = 10, relative = true })")
-                { repeating = true; }
-                { description = "Resize floating window down"; }
-              ];
-            } # Resize to the bottom
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + s\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.resize({ x = 0, y = -10, relative = true })")
-                { repeating = true; }
-                { description = "Resize floating window up"; }
-              ];
-            } # Resize to the top
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + CONTROL + r\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.resize({ x = 10, y = 0, relative = true })")
-                { repeating = true; }
-                { description = "Resize floating window right"; }
-              ];
-            } # Resize to the right
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioMute\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.speaker.toggle}\")")
-                { locked = true; }
-                { description = "Mute default speaker"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioMicMute\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.mic.toggle}\")")
-                { locked = true; }
-                { description = "Mute default microphone"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioPlay\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.play.toggle}\")")
-                { locked = true; }
-                { description = "Toggle media playing"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioPause\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.play.toggle}\")")
-                { locked = true; }
-                { description = "Toggle media playing"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioNext\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.play.next}\")")
-                { locked = true; }
-                { description = "Skip to next media"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioPrev\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.play.previous}\")")
-                { locked = true; }
-                { description = "Revert to previous media"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioRaiseVolume\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.speaker.RAISE}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Increase strongly default speaker volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F14\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.speaker.raise}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Increase default speaker volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F16\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.mic.RAISE}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Increase strongly default microphone volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F18\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.mic.raise}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Increase default microphone volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"XF86AudioLowerVolume\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.speaker.LOWER}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Reduce strongly default speaker volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F15\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.speaker.lower}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Reduce default speaker volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F17\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.mic.LOWER}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Reduce strongly default microphone volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"F19\"")
-                (lib.generators.mkLuaInline "hl.dsp.exec_cmd(\"${audio.mic.lower}\")")
-                {
-                  repeating = true;
-                  locked = true;
-                }
-                { description = "Reduce default microphone volume"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + mouse:272\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.drag()")
-                { mouse = true; }
-                { description = "Drag window with mouse (left click)"; }
-              ];
-            }
-            {
-              _args = [
-                (lib.generators.mkLuaInline "\"SUPER + mouse:273\"")
-                (lib.generators.mkLuaInline "hl.dsp.window.resize()")
-                { mouse = true; }
-                { description = "Resize window with mouse (right click)"; }
-              ];
-            }
-          ]
-          ++ (hlLib.genBinds "SUPER" workspaceSet);
+        bind = [
+          (mkExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator")
+          (mkExecBind "SUPER + CONTROL + RETURN" config.term.alt.cmd "Open alternative terminal emulator")
+          (mkBind "SUPER + q" "hl.dsp.window.close()" "Close focused window")
+          (mkBind "SUPER + BackSpace" "hl.dsp.window.close()" "Close focused window")
+          (mkBind "SUPER + Delete" "hl.dsp.window.close()" "Close focused window")
+          (mkBind "SUPER + CONTROL + SHIFT + q" "hl.dsp.exit()" "Exit Hyprland (user session)")
+          (mkExecBind "SUPER + comma" config.wayland.lock-session "Lock session and obfuscate display")
+          (mkExecBind "SUPER + j" mirror.default "Mirror output or region")
+          (mkExecBind "SUPER + SHIFT + j" mirror.freeze "Freeze mirrored image")
+          (mkExecBind "SUPER + CONTROL + j" mirror.region "Change mirrored output or region")
+          (mkExecBind "SUPER + Super_L" config.launch.all "Default launcher")
+          (mkExecBind "SUPER + SPACE" config.launch.app "Application launcher")
+          (mkExecBind "Menu" config.launch.all "Open launcher with media key")
+          (mkExecBind "XF86MenuKB" config.launch.all "Open launcher with media key")
+          (mkExecBind "XF86HomePage" config.launch.all "Open launcher with media key")
+          (mkExecBind "XF86Calculator" config.launch.calc "Quick calculator with media key")
+          (mkExecBind "XF86Search" config.launch.all "Quick search with media key")
+          (mkBind "SUPER + f" ''hl.dsp.window.float({ action = "toggle" })'' "Toggle window floating")
+          (mkBind "SUPER + w" "hl.dsp.window.fullscreen()" "Toggle window fullscreen")
+          # Focus (Bépo ctsr)
+          (mkBind "SUPER + c" ''hl.dsp.focus({ direction = "l" })'' "Focus the window on the left")
+          (mkBind "SUPER + t" ''hl.dsp.focus({ direction = "d" })'' "Focus the window below")
+          (mkBind "SUPER + s" ''hl.dsp.focus({ direction = "u" })'' "Focus the window above")
+          (mkBind "SUPER + r" ''hl.dsp.focus({ direction = "r" })'' "Focus the window on the right")
+          # Move
+          (mkBind "SUPER + SHIFT + c" ''hl.dsp.window.move({ direction = "l", group_aware = true })''
+            "Move focused window to the left"
+          )
+          (mkBind "SUPER + SHIFT + t" ''hl.dsp.window.move({ direction = "d", group_aware = true })''
+            "Move focused window below"
+          )
+          (mkBind "SUPER + SHIFT + s" ''hl.dsp.window.move({ direction = "u", group_aware = true })''
+            "Move focused window above"
+          )
+          (mkBind "SUPER + SHIFT + r" ''hl.dsp.window.move({ direction = "r", group_aware = true })''
+            "Move focused window to the right"
+          )
+          # Swap
+          (mkBind "SUPER + CONTROL + SHIFT + c" ''hl.dsp.window.swap({ direction = "l" })''
+            "Swap focused window with the left"
+          )
+          (mkBind "SUPER + CONTROL + SHIFT + t" ''hl.dsp.window.swap({ direction = "d" })''
+            "Swap focused window with the one below"
+          )
+          (mkBind "SUPER + CONTROL + SHIFT + s" ''hl.dsp.window.swap({ direction = "u" })''
+            "Swap focused window with the one above"
+          )
+          (mkBind "SUPER + CONTROL + SHIFT + r" ''hl.dsp.window.swap({ direction = "r" })''
+            "Swap focused window with the right"
+          )
+          # Groups
+          (mkBind "SUPER + g" ''
+            function()
+              local function get(o, k)
+                local ok, v = pcall(function() return o[k] end)
+                if ok then return v end
+              end
+              local aw = hl.get_active_window()
+              local g = aw and get(aw, "group")
+              local size = 0
+              if g then
+                local s, ws = get(g, "size"), get(g, "windows")
+                if type(s) == "number" then size = s
+                elseif type(ws) == "table" then size = #ws
+                else size = 2 end -- Grouped but size unknown: cycle
+              end
+              if size > 1 then
+                hl.dispatch(hl.dsp.group.next())
+              else
+                hl.dispatch(hl.dsp.group.toggle())
+              end
+            end
+          '' "Toggle group or focus next window in group if there’s one")
+          (mkBind "SUPER + CONTROL + g" "hl.dsp.group.toggle()" "Toggle grouping")
+          (mkBind "SUPER + SHIFT + g" "hl.dsp.group.next()" "Focus next window in group")
+          (mkBind "SUPER + CONTROL + SHIFT + g" "hl.dsp.group.prev()" "Focus previous window in group")
+          # Screenshots & Color Picker
+          (mkExecBind "Print" ''g=$(slurp) && grim -g "$g" "${screenshot.dest-zone}"''
+            "Take a zoned screenshot"
+          )
+          (mkExecBind "CONTROL + Print" ''g=$(slurp) && grim -g "$g" - | wl-copy''
+            "Copy screen zone to clipboard"
+          )
+          (mkExecBind "SHIFT + Print" ''${screenshot.fullscreen} "${screenshot.dest-ws}"'' "Full screenshot")
+          (mkExecBind "SUPER + k" pick "Pick a color anywhere on the screen")
+          # Audio / Bluetooth popups
+          (mkExecBind "XF86AudioMedia" "${floatPopup} ${config.launch.mix}" "Open audio mixer")
+          (mkExecBind "XF86Tools" "${floatPopup} ${config.launch.mix}" "Open audio mixer")
+          (mkExecBind "F20" "${floatPopup} ${config.term.cmd} ${config.term.exec} bluetoothctl"
+            "Open bluetooth manager"
+          )
+          (mkExecBind "F22" "${floatPopup} ${config.term.cmd} ${config.term.exec} bluetoothctl"
+            "Open bluetooth manager"
+          )
+          (mkExecBind "F21" "${floatPopup} qpwgraph" "Open PipeWire graph")
+          (mkExecBind "F23" "${floatPopup} qpwgraph" "Open PipeWire graph")
+          # Resize
+          (mkBindOpts repeating "SUPER + CONTROL + c"
+            "hl.dsp.window.resize({ x = -10, y = 0, relative = true })"
+            "Resize floating window left"
+          )
+          (mkBindOpts repeating "SUPER + CONTROL + t"
+            "hl.dsp.window.resize({ x = 0, y = 10, relative = true })"
+            "Resize floating window down"
+          )
+          (mkBindOpts repeating "SUPER + CONTROL + s"
+            "hl.dsp.window.resize({ x = 0, y = -10, relative = true })"
+            "Resize floating window up"
+          )
+          (mkBindOpts repeating "SUPER + CONTROL + r"
+            "hl.dsp.window.resize({ x = 10, y = 0, relative = true })"
+            "Resize floating window right"
+          )
+          # Media & Volume (work when locked)
+          (mkExecBindOpts locked "XF86AudioMute" audio.speaker.toggle "Mute default speaker")
+          (mkExecBindOpts locked "XF86AudioMicMute" audio.mic.toggle "Mute default microphone")
+          (mkExecBindOpts locked "XF86AudioPlay" audio.play.toggle "Toggle media playing")
+          (mkExecBindOpts locked "XF86AudioPause" audio.play.toggle "Toggle media playing")
+          (mkExecBindOpts locked "XF86AudioNext" audio.play.next "Skip to next media")
+          (mkExecBindOpts locked "XF86AudioPrev" audio.play.previous "Revert to previous media")
+          (mkExecBindOpts repeatingLocked "XF86AudioRaiseVolume" audio.speaker.RAISE
+            "Increase strongly default speaker volume"
+          )
+          (mkExecBindOpts repeatingLocked "F14" audio.speaker.raise "Increase default speaker volume")
+          (mkExecBindOpts repeatingLocked "F16" audio.mic.RAISE "Increase strongly default microphone volume")
+          (mkExecBindOpts repeatingLocked "F18" audio.mic.raise "Increase default microphone volume")
+          (mkExecBindOpts repeatingLocked "XF86AudioLowerVolume" audio.speaker.LOWER
+            "Reduce strongly default speaker volume"
+          )
+          (mkExecBindOpts repeatingLocked "F15" audio.speaker.lower "Reduce default speaker volume")
+          (mkExecBindOpts repeatingLocked "F17" audio.mic.LOWER "Reduce strongly default microphone volume")
+          (mkExecBindOpts repeatingLocked "F19" audio.mic.lower "Reduce default microphone volume")
+          # Mouse
+          (mkBindOpts mouse "SUPER + mouse:272" "hl.dsp.window.drag()" "Drag window with mouse (left click)")
+          (mkBindOpts mouse "SUPER + mouse:273" "hl.dsp.window.resize()"
+            "Resize window with mouse (right click)"
+          )
+        ]
+        ++ (hlLib.genBinds "SUPER" workspaceSet);
         monitor = lib.mkDefault [
           {
             output = "";
