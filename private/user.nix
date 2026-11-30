@@ -5,7 +5,8 @@ rec {
       name = "gf"; # Initials # Used by Home-Manager before NixOS sets it
       home = "/home/${name}"; # Used by Home-Manager before NixOS sets it
       isNormalUser = true;
-      hashedPassword = "KEEP_HASHED_IN_PRIVATE_CONFIG"; # Mandatory for impermanence to work
+      # Non-matching dummy SHA-512 hash placeholder; override in private config (mandatory for impermanence)
+      hashedPassword = "$6$placeholder$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
       description = "Guilhem"; # Myself
       homeMode = "700"; # No permissions for others
       useDefaultShell = true; # The only one allowed
