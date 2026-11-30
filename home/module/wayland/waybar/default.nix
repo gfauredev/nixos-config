@@ -5,7 +5,10 @@
   ...
 }:
 let
-  workspaces = import ../hyprland/workspaces.nix { inherit pkgs config; };
+  workspaces = import ../hyprland/workspace.nix { inherit pkgs config; };
+  workspaceIcons = builtins.listToAttrs (
+    lib.unique (lib.mapAttrsToList (_: ws: lib.nameValuePair ws.name ws.icon) workspaces)
+  );
 in
 {
   programs.waybar = {
@@ -67,8 +70,6 @@ in
         };
 
         temperature = {
-          hwmon-path-abs = "/sys/devices/platform/coretemp.0/hwmon";
-          input-filename = "temp1_input";
           critical-threshold = 75;
           format = "{icon} {temperatureC}";
           format-icons = [
@@ -148,7 +149,7 @@ in
           on-click = null;
           all-outputs = false;
           format = "{icon}";
-          format-icons = lib.mapAttrs' (_: ws: lib.nameValuePair ws.name ws.icon) workspaces;
+          format-icons = workspaceIcons;
         };
 
         "hyprland/window" = {
