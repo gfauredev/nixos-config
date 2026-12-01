@@ -11,27 +11,19 @@ rec {
       group = "users"; # Primary (default) group
       extraGroups = [
         "wheel" # Act as root
-        "adbusers" # Connect to Android devices
-        "input" # Brightness controls among others
-        "jackaudio" # JACK
-        "dialout" # Connect to serial ports
-        "docker" # Use Docker container manager
-        "fuse" # Mount USB keys and other filesystems
-        "keyd" # Use app-specific keyd remaps
-        "kvm" # In case
-        "libvirt" # Use KVM hypervisor
-        "libvirtd" # Use KVM hypervisor
-        "lp" # Manage printing & scanning devices & configs
-        "networkmanager" # Manage networks
-        "realtime" # Preempt CPU for real time
-        "scanner" # Manage scanning
         "uucp" # Connect to serial ports
-        "vboxusers" # Use VirtualBox hypervisor
+        "lp" # Manage printing & scanning devices & configs
         "video" # Brightness controls
+        "dialout" # Connect to serial ports
+        "networkmanager" # Manage networks
+        "scanner" # Manage scanning
+        "libvirtd" # Use KVM hypervisor
+        "input" # Brightness controls among others
+        "kvm" # Virtualization?
         "wireshark" # Use wireshark without root
         # Custom groups
-        "plugdev"
         "mtp" # Transfer files with Android devices
+        "plugdev" # Devkits?
         "uinput" # Use uinput devices
         "wg" # WireGuard without sudo
       ];

@@ -113,7 +113,7 @@ in
     stalled-download-timeout = 10; # Quickly go offline if substitute not reachable
     download-attempts = 3; # Quickly go offline if substitute not reachable
     build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
-    netrc-file = "/home/${config.user-def.default.name}/.netrc"; # TODO Per user? Directly inside flake?
+    netrc-file = "/etc/nix/netrc"; # TODO Verify security, currently owned by root:root, mode 600
   };
   systemd.tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
 

@@ -45,7 +45,7 @@ in
 
   fileSystems =
     let
-      execHomes = [ config.user-def.gf.home ]; # TODO Generalized for each user of user-def
+      execHomes = [ config.user-def.users.gf.home ]; # TODO Generalized for each user of user-def
       execDirs = [
         "author"
         ".arduino15"
