@@ -279,10 +279,6 @@ in
     git = {
       lfs.enable = true;
       config.init.defaultBranch = "main";
-      config."user" = {
-        name = config.user-def.default.description;
-        email = config.user-def.default.email;
-      };
     };
   };
 

@@ -143,28 +143,18 @@
       };
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
       # home-manager config, enable: `home-manager --flake .#username@hostname`
+      # TODO Generalized for every user defined in user-def
       homeConfigurations = {
-        "gf@griffin" = home {
+        "${user-def.users.gf.name}@griffin" = home {
           inherit (perSystem.${griffin.system}) pkgs;
           extraSpecialArgs.pkgs-unstable = perSystem.${griffin.system}.pkgs-unstable;
           modules = [
-            { user = nixpkgs.lib.mkDefault user-def.default; }
+            { user = nixpkgs.lib.mkDefault user-def.users-extended.gf; }
             { home.stateVersion = griffin.stateVersion; }
             ./home/griffin.nix
             stylix.homeModules.stylix # Colors & Fonts
           ];
         };
-        # "gf@chimera" = home {
-        #   pkgs = import nixpkgs {
-        #     system = chimera.system;
-        #   };
-        #   modules = [
-        #     { user = nixpkgs.lib.mkDefault user-def.default; }
-        #     { home.stateVersion = chimera.stateVersion; }
-        #     ./home/chimera.nix
-        #     stylix.homeModules.stylix # Colors & Fonts
-        #   ];
-        # };
       };
       # This configuration’s development shell, preferably enabled with direnv
       devShells = pkgsFor (

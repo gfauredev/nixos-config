@@ -1,2 +1,8 @@
-_: # Example private Home Manager configuration (secrets, private accounts…)
-{ }
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}: # Example private Home Manager configuration (secrets, private accounts…)
+{
+}

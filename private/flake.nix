@@ -1,5 +1,5 @@
 {
-  description = "Guilhem Fauré’s Private NixOS Configurations";
+  description = "Example Private NixOS Configurations";
   inputs = {
     self.submodules = true; # Force usage of git submodules sub flakes
     public.url = ./public; # Most of the config in this public Git repository
@@ -28,13 +28,14 @@
         };
       };
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
+      # TODO Generalized for every user defined in user-def
       homeConfigurations = public.homeConfigurations // {
-        "${user-def.default.name}@griffin" =
-          public.homeConfigurations."${user-def.default.name}@griffin".extendModules
+        "${user-def.users.gf.name}@griffin" =
+          public.homeConfigurations."${user-def.users.gf.name}@griffin".extendModules
             {
               modules = [
                 ./home
-                { user = user-def.default; }
+                { user = user-def.users-extended.gf; }
               ];
             };
       };
