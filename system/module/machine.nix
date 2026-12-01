@@ -52,6 +52,28 @@
       autodetect = true;
       notifications.systembus-notify.enable = true;
     };
+    qbittorrent = {
+      webuiPort = 7575;
+      serverConfig = {
+        LegalNotice.Accepted = true;
+        Preferences = {
+          WebUI = {
+            Address = "127.0.0.1";
+            AuthSubnetWhitelistEnabled = true;
+            AuthSubnetWhitelist = "127.0.0.1/32,::1/128";
+            LocalHostAuth = false;
+          };
+        };
+      };
+    };
+    autobrr = {
+      secretFile = "/var/lib/autobrr-session-secret";
+      settings = {
+        host = "127.0.0.1";
+        port = 7474;
+        checkForUpdates = false;
+      };
+    };
   };
 
   environment.systemPackages = with pkgs; [
