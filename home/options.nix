@@ -40,7 +40,7 @@
         description = "Dev environments templates Flake repository full path";
       };
       sync = {
-        default-devices = {
+        default-devices = mkOption {
           type = types.listOf types.str;
           default = [ ];
           description = "Devices with which to sync";
