@@ -10,21 +10,18 @@ rec {
       useDefaultShell = true; # The only one allowed
       group = "users"; # Primary (default) group
       extraGroups = [
-        "wheel" # Act as root
+        "wheel" # Act as root (also authorizes polkit prompts for libvirtd, etc.)
+        "audio" # Realtime audio limits and hardware timer access
         "uucp" # Connect to serial ports
         "lp" # Manage printing & scanning devices & configs
         "video" # Brightness controls
         "dialout" # Connect to serial ports
         "networkmanager" # Manage networks
         "scanner" # Manage scanning
-        "libvirtd" # Use KVM hypervisor
-        "input" # Brightness controls among others
-        "kvm" # Virtualization?
-        "wireshark" # Use wireshark without root
+        "kvm" # Hardware virtualization acceleration
         # Custom groups
         "mtp" # Transfer files with Android devices
-        "plugdev" # Devkits?
-        "uinput" # Use uinput devices
+        "plugdev" # Devkits & embedded programmers
         "wg" # WireGuard without sudo
       ];
     };

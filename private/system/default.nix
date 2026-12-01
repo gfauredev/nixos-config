@@ -1,8 +1,2 @@
-{
-  pkgs,
-  lib,
-  config,
-  ...
-}: # Example private system configuration
-{
-}
+# Example private system configuration
+_: { }

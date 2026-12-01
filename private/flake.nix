@@ -3,11 +3,14 @@
   inputs = {
     self.submodules = true; # Force usage of git submodules sub flakes
     public.url = ./public; # Most of the config in this public Git repository
-    # sops-nix.url = "github:Mic92/sops-nix"; # Encrypted secrets management
-    # agenix.url = "github:ryantm/agenix"; # Encrypted secrets management
+    sops.url = "github:Mic92/sops-nix"; # Encrypted secrets management
   };
   outputs =
-    { self, public }:
+    {
+      self,
+      public,
+      sops,
+    }:
     let
       user-def = import ./user.nix; # Common users configurations
     in
@@ -28,16 +31,25 @@
         };
       };
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
-      # TODO Generalized for every user defined in user-def
-      homeConfigurations = public.homeConfigurations // {
-        "${user-def.users.gf.name}@griffin" =
-          public.homeConfigurations."${user-def.users.gf.name}@griffin".extendModules
+      homeConfigurations =
+        public.homeConfigurations
+        // (builtins.listToAttrs (
+          map (
+            u:
+            let
+              key = "${u.name}@griffin";
+            in
             {
-              modules = [
-                ./home
-                { user = user-def.users-extended.gf; }
-              ];
-            };
-      };
+              name = key;
+              value = (public.homeConfigurations.${key} or public.homeConfigurations."gf@griffin").extendModules {
+                modules = [
+                  ./home
+                  { user = u; }
+                ];
+              };
+            }
+          ) (builtins.attrValues user-def.users-extended)
+        ));
+      devShells = public.devShells;
     };
 }
