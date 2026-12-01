@@ -37,14 +37,13 @@
                 esc = "clear()"; # Leave helix like mode (the default)
                 space = "clear()"; # Leave helix like mode (the default)
               };
-              plane-mode = "${pkgs.util-linux}/bin/rfkill toggle all"; # Disable every wireless
             in
             {
               # global.layer_indicator = 1; # Turn on capslock led when layer
               main = {
                 capslock = "overload(control, esc)";
                 space = "overloadi(space, overloadt2(helixmode, space, 150), 35)";
-                rfkill = "command(${plane-mode})";
+                # rfkill = "command(${pkgs.util-linux}/bin/rfkill toggle all)";
               };
               # Capslock within 80ms of previous capslock enables Helix mode
               helixmode = motionSelect // control;
