@@ -9,12 +9,37 @@ set -eu
 
 # Global CONSTANTS
 SUBFLAKE='public' # Sub flake (usually public config) location
-HOME_CFG='home'   # Home (Manager) configuration location
-# ESP='/boot'     # EFI System Partition
 # Global variables
-commit_msg=''      # Message to be constructed with remaining arguments
-commit_type=''     # Type of commit, new feature, bugfix…
-home_changed=false # Have changes been made to home config
+commit_msg=''  # Message to be constructed with remaining arguments
+commit_type='' # Type of commit, new feature, bugfix…
+has_subflake=false
+INHIBIT_PID=""
+STTY_SAVE=""
+
+_inhibit_start() {
+  if command -v systemd-inhibit >/dev/null 2>&1; then
+    systemd-inhibit --what="shutdown:sleep" --who="cfg" --why="Configuring" --mode="block" \
+      tail --pid=$$ -f /dev/null &
+    INHIBIT_PID=$!
+  fi
+}
+
+_inhibit_stop() {
+  if [ -n "$INHIBIT_PID" ]; then
+    kill "$INHIBIT_PID" 2>/dev/null || true
+    wait "$INHIBIT_PID" 2>/dev/null || true
+    INHIBIT_PID=""
+  fi
+}
+
+_cleanup() {
+  [ -n "$STTY_SAVE" ] && stty "$STTY_SAVE" 2>/dev/null || true
+  _inhibit_stop
+  return 0
+}
+
+trap _cleanup EXIT
+trap 'exit 130' INT TERM HUP
 
 show_help() {
   echo "Default: edit the configuration, amend or commit the changes, rebuild."
@@ -27,6 +52,7 @@ show_help() {
   echo "- re[build]:  Force home config rebuild even if no edits."
   echo "- s[ystem]:   Rebuild the NixOS system with nixos-rebuild (asks sudo)."
   echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
+  echo "- loc[al]:    Evaluate local ./public tree without pushing (auto-enabled offline)."
   echo
   echo "- [--]h[elp]: Show this help message (and exit)."
   echo
@@ -50,51 +76,53 @@ regular() {
   printf '\033[0m' # Standard text, remove any style
 }
 
-# Show public configuration Git logs and status
+# Show configuration Git logs and status
 public_logs_status() {
-  git -C $SUBFLAKE log --oneline || exit
-  git -C $SUBFLAKE status || exit
+  target='.'
+  if [ "$has_subflake" = true ]; then
+    target="$SUBFLAKE"
+  fi
+  git -C "$target" log --oneline || exit
+  git -C "$target" status || exit
 }
 
-# Fetch the current Git repository’s origin, recursing into submodules
-fetch_recurse() { # Git fetch private or public config
-  emph            # Italic text
-  printf 'top-level: Fetch latest changes (Fetches submodules too)\n'
-  regular # Normal text
-  remote=$(git remote get-url origin | sed -E 's#^[a-zA-Z]+://##; s#^[^@]+@##; s#[:/].*$##')
-  emph # Italic text
-  printf 'Test if remote %s is reachable (in less than %ss)\n' "$remote" 3
-  if ping -c 1 -w 3 "$remote"; then
-    printf '%s reached, fetch latest changes from it\n' "$remote"
-    git fetch --all --recurse-submodules=yes
-    # WARN Manually checkout / merge if wanted
+# Fetch the current Git repository’s origin, recursing into submodules (bounded timeout, works behind ICMP-blocking firewalls)
+fetch_recurse() {
+  emph
+  printf 'top-level: Fetch latest changes (timeout 10s, recurses into submodules)\n'
+  regular
+  if timeout 10 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=5 -o BatchMode=yes" \
+    git fetch --all --recurse-submodules=yes; then
+    :
   else
-    printf '%s non reachable, move on\n' "$remote"
+    emph
+    printf 'Remote not reachable or fetch timed out, enabling local mode (--override-input)\n'
+    regular
+    local_mode=true
   fi
-  regular # Return to normal text
 }
 
 ensure_default_branch() {
   printf '%s: Check which branch we use to build\n' "$1"
-  current_branch=$(git -C "$1" symbolic-ref --short HEAD 2>/dev/null)
+  current_branch=$(git -C "$1" symbolic-ref --short HEAD 2>/dev/null || true)
   if [ -z "$current_branch" ]; then
     echo "Result: Detached HEAD state (not on any branch)."
     return 1
   fi
   # Read server’s default branch
-  default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null)
-  # If origin/HEAD is missing locally, ask git to query/update it
+  default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+  # If origin/HEAD is missing locally, try querying origin with a short timeout (don't fail offline)
   if [ -z "$default_branch" ]; then
     echo "Querying 'origin', local cache missing default branch ref" >&2
-    git -C "$1" remote set-head origin --auto >/dev/null 2>&1
-    default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null)
+    timeout 5 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=3 -o BatchMode=yes" \
+      git -C "$1" remote set-head origin --auto >/dev/null 2>&1 || true
+    default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
   fi
   if [ -z "$default_branch" ]; then
-    echo "Cannot determine remote default branch (no 'origin' remote?)" >&2
-    exit 2
+    echo "WARN: Cannot determine remote default branch (offline or no 'origin' remote), continuing on $current_branch" >&2
+    return 0
   fi
   # Strip 'refs/remotes/origin/' to get just the branch name
-  # POSIX parameter expansion handles this perfectly without needing sed/grep
   default_branch=${default_branch#refs/remotes/origin/}
   echo "Current branch: $current_branch"
   echo "Server default branch: $default_branch"
@@ -103,12 +131,16 @@ ensure_default_branch() {
       "$default_branch" "$current_branch"
     if [ -t 0 ]; then
       printf "Press n to cancel rebuild, any other to continue (25s timeout): "
-      stty_save=$(stty -g)
-      trap 'stty "$stty_save" 2>/dev/null; exit 130' INT TERM HUP
-      stty -icanon min 0 time 255
-      res=$(dd bs=1 count=1 2>/dev/null)
-      stty "$stty_save"
-      trap - INT TERM HUP
+      STTY_SAVE=$(stty -g)
+      stty -icanon min 0 time 250
+      res=$(dd bs=1 count=1 2>/dev/null || true)
+      # Drain any remaining bytes from multi-byte escape sequences (e.g. arrow keys)
+      if [ "$res" = "$(printf '\033')" ]; then
+        stty -icanon min 0 time 1
+        dd bs=16 count=1 >/dev/null 2>&1 || true
+      fi
+      stty "$STTY_SAVE"
+      STTY_SAVE=""
       echo
       case "$res" in [nN]*) exit 0 ;; *) return 0 ;; esac
     fi
@@ -117,118 +149,120 @@ ensure_default_branch() {
 
 # Update public config and top-level flake inputs
 update_subflake_inputs() {
-  emph # Italic text
-  printf '%s: Update flake inputs\n' $SUBFLAKE
-  regular
-  nix flake update --flake ./$SUBFLAKE --commit-lock-file || return
-  git -C $SUBFLAKE push || return
-  update_toplevel_inputs || return
-  emph # Italic text
-  printf 'top-level: Commit updated %s submodule and flake.lock\n' $SUBFLAKE
-  regular
-  git add $SUBFLAKE flake.lock
-  git commit --message "flake.lock: update inputs"
+  if [ "$has_subflake" = true ]; then
+    emph
+    printf '%s: Update flake inputs\n' "$SUBFLAKE"
+    regular
+    nix flake update --flake "./$SUBFLAKE" --commit-lock-file || return
+    git -C "$SUBFLAKE" push || return
+    update_toplevel_inputs || return
+    emph
+    printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
+    regular
+    git add "$SUBFLAKE" flake.lock
+    git commit --message "flake.lock: update inputs"
+  else
+    update_toplevel_inputs || return
+    if has_repo_changed . flake.lock; then
+      git add flake.lock
+      git commit --message "flake.lock: update inputs"
+    fi
+  fi
 }
 
 # Update top-level config flake inputs
 update_toplevel_inputs() {
-  emph # Italic text
+  emph
   printf 'top-level: Update %s flake inputs\n' "$(pwd)"
   regular
-  nix flake update # --flake . # Always update top-level Flake submodules inputs
+  nix flake update # Always update top-level Flake submodules inputs
 }
 
-# Return 0 if there are uncommited changes, 1 otherwise
+# Return 0 if there are uncommitted changes, 1 otherwise
 # @param 1 (sub)directory containing Git repository to test
 # @param * eventual (sub)directories to which restrict the test for changes
 has_repo_changed() {
-  repo_path="$1" # Location of Git repository
-  shift          # Remove $1 (repo path) from $@
+  repo_path="$1"
+  shift
   [ -n "$(git -C "$repo_path" status --porcelain -- "$@")" ]
 }
 
-# Return the state of the commit
 # @param 1 (sub)directory containing Git repository to commit
 # @param * remaining parameters passed to Git (--amend, --message <string>)
-commit_all_changes() { # Commit $1 config with message $2
-  repo_path="$1"       # Location of Git repository
-  shift                # Remove $1 (repo path) from $@
-  if has_repo_changed "$repo_path" $HOME_CFG; then
-    home_changed=true # Rebuild home as changes have been made
-    strong            # Bold text
-    printf '\tChanges made in %s configuration\n' $HOME_CFG
-    regular # Standard text
-  # elif [ -d "$repo_path/$HOME_LOC" ]; then
-  elif has_repo_changed "$repo_path" flake.nix flake.lock; then
-    home_changed=true # Rebuild home as changes have been made
-    strong            # Bold text
-    printf '\tChanges made in flake.nix / flake.lock\n'
-    regular # Standard text
-  fi
-  # Commit all the changes
-  emph # Italic text
+commit_all_changes() {
+  repo_path="$1"
+  shift
+  emph
   printf '\t❯ git -C %s add --verbose .\n' "$repo_path"
   regular
   git -C "$repo_path" add --verbose .
-  emph # Italic text
+  emph
   printf '\t❯ git -C %s commit %s\n' "$repo_path" "$*"
   regular
   git -C "$repo_path" commit --verbose "$@" || return
 }
 
 # @param 1 Git commit message
-commit_all() { # Git commit top-level and submodule flake repositories
-  emph         # Italic text
-  ensure_default_branch "$SUBFLAKE"
-  regular
-  emph # Italic text
-  printf '%s: Commit flake repository\n' "$SUBFLAKE"
-  regular
-  if commit_all_changes $SUBFLAKE --message "$1"; then # Commit the sub flake
-    git -C $SUBFLAKE push                              # Nix needs it pushed
-    update_toplevel_inputs                             # Update changed sub
+commit_all() {
+  if [ "$has_subflake" = true ]; then
+    emph
+    ensure_default_branch "$SUBFLAKE"
+    regular
+    emph
+    printf '%s: Commit flake repository\n' "$SUBFLAKE"
+    regular
+    if commit_all_changes "$SUBFLAKE" --message "$1"; then
+      if [ "$local_mode" = false ]; then
+        git -C "$SUBFLAKE" push # Nix needs it pushed when fetched via submodule
+        update_toplevel_inputs
+      fi
+    fi
+  else
+    emph
+    ensure_default_branch .
+    regular
   fi
   emph
   printf 'top-level: Commit flake repository (including eventual inputs update)\n'
   regular
-  commit_all_changes . --message "$1" # Commit the private flake
+  commit_all_changes . --message "$1"
 }
 
 # Add changes made in a Git repo to the last commit, but
 # - Fails (return 1) if there are no changes to be added to the last commit
-# - Redirect to commit_all() if commits already pushed, to prevent conflicts
+# - Creates a new commit if commits are already pushed, to prevent conflicts
 # @param 1 (sub)directory containing Git repo to amend
-protected_amend() { # Amend top-level or submodule flake repositories
+protected_amend() {
   DIR="$1"
   if [ "$1" = "." ]; then
     DIR="top-level"
   fi
   if ! has_repo_changed "$1"; then
     emph
-    printf '%s: No non commited changes, not amending\n' "$DIR"
+    printf '%s: No uncommitted changes, not amending\n' "$DIR"
     regular
-    return 1 # There are no changes to amend, makes no sense, fail
+    return 1
   fi
   if [ -n "$(git -C "$1" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
     emph
     printf '%s: Last commit is not pushed, amending\n' "$DIR"
     regular
-    commit_all_changes "$1" --amend || return # Only if unpushed commits
+    commit_all_changes "$1" --amend || return
   else
     emph
     printf '%s: All commits pushed, no one to amend, create new commit instead\n' "$DIR"
     regular
-    commit_all_changes "$1" || return # Create new commit instead
+    commit_all_changes "$1" || return
   fi
 }
 
 # @param 1 sub-directory containing Git repository to commit
 extract_last_commit_msg() {
   commit_msg=$(git -C "$1" log -1 --pretty=format:%s)
-  commit_type="${commit_msg%%[(:]*}" # Infer the commit type based on message
-  strong                             # Bold text
+  commit_type="${commit_msg%%[(:]*}"
+  strong
   printf '\tCommit type (edited interactively): "%s"\n' "$commit_type"
-  regular # Standard text
+  regular
 }
 
 edit() {
@@ -238,60 +272,86 @@ edit() {
   nix develop --command "${EDITOR:-hx}" .
 }
 
-amend_all() {                           # Amend top-level and submodule flake repositories
-  if protected_amend "$SUBFLAKE"; then  # May amend the sub flake
-    git -C "$SUBFLAKE" push             # Nix needs the sub flake pushed
-    extract_last_commit_msg "$SUBFLAKE" # Set commit msg to the last one
-    update_toplevel_inputs              # Update private inputs if amending
+amend_all() {
+  if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE"; then
+    extract_last_commit_msg "$SUBFLAKE"
+    if [ "$local_mode" = false ]; then
+      git -C "$SUBFLAKE" push
+      update_toplevel_inputs
+    fi
   fi
   protected_amend . || true
 }
 
-rebuild_system_cmd() { # Rebuild the NixOS system
+rebuild_system_cmd() {
   if [ "$power_state" = "poweroff" ] || [ "$power_state" = "reboot" ]; then
     action="boot" # Will reboot anyway
   else
     action="switch"
   fi
+  set -- --flake .
+  if [ "$local_mode" = true ] && [ "$has_subflake" = true ]; then
+    set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
+  fi
   emph
-  printf 'NixOS system rebuild: "sudo nixos-rebuild --flake . %s"\n' "$action"
+  printf 'NixOS system rebuild: "sudo nixos-rebuild %s %s"\n' "$*" "$action"
   regular
-  if ! sudo nixos-rebuild --flake . "$action"; then
+  if ! sudo nixos-rebuild "$@" "$action"; then
     emph
     printf 'Failed update, exiting\n'
     regular
-    return 1 # Failed update status
+    return 1
   fi
 }
 
-rebuild_home_cmd() { # Rebuild the Home Manager home
+rebuild_home_cmd() {
+  set -- --flake .
+  if [ "$local_mode" = true ] && [ "$has_subflake" = true ]; then
+    set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
+  fi
   emph
-  printf 'Home Manager home rebuild: "home-manager --flake . switch -b backup"\n'
+  printf 'Home Manager home rebuild: "home-manager %s switch -b backup"\n' "$*"
   regular
-  home-manager --flake . switch -b backup || return
+  home-manager "$@" switch -b backup || return
 }
 
-rebase_all() { # Git rebase top-level and submodule flake repositories
+rebase_unpushed() {
+  repo="$1"
+  if ! git -C "$repo" rev-parse --verify '@{upstream}' >/dev/null 2>&1; then
+    return 0
+  fi
+  ahead=$(git -C "$repo" rev-list --count '@{upstream}..HEAD' 2>/dev/null || printf '0')
+  if [ "$ahead" -gt 0 ]; then
+    git -C "$repo" rebase -i '@{upstream}' || return
+  fi
+}
+
+rebase_all() {
+  msg=""
+  if [ "$has_subflake" = true ]; then
+    emph
+    printf '%s: Rebase unpushed commits\n' "$SUBFLAKE"
+    regular
+    rebase_unpushed "$SUBFLAKE" || return
+    msg=$(git -C "$SUBFLAKE" log --not --remotes -1 --pretty=format:%s HEAD 2>/dev/null || true)
+    git -C "$SUBFLAKE" push || return
+  fi
   emph
-  printf '%s: Rebase flake repository\n' "$SUBFLAKE"
-  regular
-  git -C "$SUBFLAKE" rebase -i || return
-  msg=$(git -C "$SUBFLAKE" log --not --remotes -1 --pretty=format:%s HEAD 2>/dev/null || true)
-  git -C "$SUBFLAKE" push --force-with-lease || return
-  emph
-  printf 'top-level: Rebase flake repository\n'
+  printf 'top-level: Rebase unpushed commits\n'
   regular
   if [ -n "$msg" ] &&
     [ -n "$(git log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
     # Mirror last submodule’s Git commit message on top-level’s last commit
     git commit --amend --message "$msg"
   fi
-  git rebase -i
+  rebase_unpushed .
 }
 
-if ! [ -d $SUBFLAKE ]; then # Test if there is a sub flake (Git submodule)
+if [ -d "$SUBFLAKE" ] && [ -e "$SUBFLAKE/.git" ]; then
+  has_subflake=true
+else
   emph
-  printf 'No Git submodules found in %s\n' "$(pwd)"
+  printf 'No %s Git submodule found in %s (standalone mode)\n' "$SUBFLAKE" "$(pwd)"
   regular
 fi
 
@@ -299,97 +359,105 @@ update_inputs=false     # Whether to update flake inputs
 rebuild_system=false    # Has the user explicitly asked to rebuild the system
 rebuild_home=false      # Has the user explicitly asked to rebuild the home
 push_repositories=false # Whether to push the Git repositories after update
+local_mode=false        # Override ./public locally without pushing (auto-enabled offline)
 power_state=''          # Whether to suspend, turn off or reboot the computer
 while [ "$#" -gt 0 ]; do
   case "$1" in
   h | help | -h | --help)
-    show_help # Directly show help message…
-    exit      # and exit right after
+    show_help
+    exit
     ;;
-  c | d | cd) # Directly open default shell into current working directory
+  c | d | cd)
     emph
     printf 'You can exit the shell to get back to previous working directory\n'
     regular
     if [ -n "${2:-}" ] && [ -d "$2" ]; then
-      cd "$2" || exit # cd into sub-directory
+      cd "$2" || exit
     fi
     if command -v nu >/dev/null 2>&1; then
       exec nu
     else
-      exec "${SHELL:-/bin/sh}" # Execute the default shell in the WD of this script
+      exec "${SHELL:-/bin/sh}"
     fi
     ;;
-  l | log | logs | stat | stats | status) # Show Git logs and status
-    public_logs_status                    # Directly show Git logs and status
+  l | log | logs | stat | stats | status)
+    public_logs_status
     exit
     ;;
-  u | up | update | upgrade) # Update the flake’s inputs, no rebuild by default
+  u | up | update | upgrade)
     update_inputs=true
     ;;
-  s | sy | sys | system | os)            # Rebuild the NixOS system
-    sudo echo 'Asked sudo now for later' # ask sudo preventively
+  s | sy | sys | system | os)
+    sudo echo 'Asked sudo now for later'
     rebuild_system=true
     ;;
-  r | re | rebuild) # Rebuild the Home Manager home
+  r | re | rebuild)
     rebuild_home=true
     ;;
-  p | pu | push) # Push the flake’s repository
+  p | pu | push)
     push_repositories=true
     ;;
-  sus | sleep | suspend) # Suspend the system at the end of the script
+  loc | local | offline)
+    local_mode=true
+    ;;
+  sus | sleep | suspend)
     power_state="suspend"
     ;;
-  off | poweroff | shutdown) # Turn off the system at the end of the script
+  off | poweroff | shutdown)
     power_state="poweroff"
     ;;
-  boot | reboot | restart) # Restart the system at the end of the script
+  boot | reboot | restart)
     power_state="reboot"
     ;;
-  *) # Append any other arguments to the Git commit message
+  *)
     commit_msg=$(printf '%s' "$*" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-    # Also clean commit message (remove start and end whitespaces)
-    break # The loop should stop anyway, but quicker
+    break
     ;;
   esac
-  shift # Next argument
+  shift
 done
 
-commit_type="${commit_msg%%[(:]*}" # Infer the commit type based on its message
+commit_type="${commit_msg%%[(:]*}"
 
-strong # Bold text
+strong
 printf 'Update Nix Flake inputs: %s\n' "$update_inputs"
 printf 'Rebuild NixOS system: %s\n' "$rebuild_system"
 printf 'Rebuild Home Manager home: %s\n' "$rebuild_home"
 printf 'Commit message: "%s"\n' "$commit_msg"
 printf 'Commit type: "%s"\n' "$commit_type"
 printf 'Push Git repositories: %s\n' "$push_repositories"
+printf 'Local/offline mode: %s\n' "$local_mode"
 printf 'Power state change: "%s"\n' "$power_state"
-regular # Standard text
+regular
+
+_inhibit_start
 
 # Fetch synchronously before mutating git to avoid index.lock races and garbled output
-fetch_recurse || true
+if [ "$local_mode" = false ]; then
+  fetch_recurse || true
+fi
 if [ "$update_inputs" = true ]; then
-  update_subflake_inputs || exit # Update Nix Flake inputs synchronously
+  update_subflake_inputs || exit
 fi
 # Always edit and commit if commit message is not empty
 if [ -n "$commit_msg" ]; then
-  edit                     # Edit the configuration before commiting,
-  commit_all "$commit_msg" # Commit public and private flakes with commit msg
-else                       # Try amending changes if no explicit commit message
+  edit
+  commit_all "$commit_msg"
+else
   if [ "$update_inputs" = false ] && [ "$push_repositories" = false ]; then
-    edit # Edit the configuration if not doing other tasks
+    edit
   fi
-  amend_all # Amend or commit public and private flakes (pushes subflake only if modified)
+  amend_all
 fi
-if [ "$rebuild_system" = true ]; then # Rebuild system if explicitly set
-  rebuild_system_cmd || exit          # Don’t continue if the build failed
+if [ "$rebuild_system" = true ]; then
+  rebuild_system_cmd || exit
 fi
-if [ "$rebuild_home" = true ]; then # Only rebuild explicitly to encourage CI/CD builds
-  rebuild_home_cmd || exit          # Don’t continue if the build failed
+if [ "$rebuild_home" = true ]; then
+  rebuild_home_cmd || exit
 fi
-if [ "$push_repositories" = true ]; then # Push repositories if explicit argument
+if [ "$push_repositories" = true ]; then
   # Rebase interactively before pushing, if not doing any other operations
-  if [ "$rebuild_system" = false ] && [ "$home_changed" = false ] &&
+  if [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ] &&
     [ "$update_inputs" = false ] &&
     [ -z "$commit_msg" ] && [ -z "$power_state" ]; then
     rebase_all
@@ -399,9 +467,8 @@ if [ "$push_repositories" = true ]; then # Push repositories if explicit argumen
   regular
   git push
 fi
-if [ -n "$power_state" ]; then # Change power state after other operations
-  (
-    sleep 1
-    systemctl "$power_state"
-  ) & # Bypass systemd-inhibit to change power state
+if [ -n "$power_state" ]; then
+  # Release inhibitor cleanly before invoking systemctl (no sleep race)
+  _inhibit_stop
+  exec systemctl "$power_state"
 fi
