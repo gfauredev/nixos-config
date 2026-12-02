@@ -1,4 +1,4 @@
-{ ... }: # Secondary laptop Chimera
+{ ... }: # Secondary laptop: HP tent-like
 {
   imports = [
     ./. # Default home config

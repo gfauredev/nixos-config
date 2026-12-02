@@ -1,4 +1,12 @@
-{ ... }:
+{
+  lib,
+  pkgs,
+  config,
+  ...
+}:
+let
+  workspaces = import ./hyprland/workspace.nix { inherit pkgs config; };
+in
 {
   imports = [ ./default.nix ];
 
@@ -15,23 +23,11 @@
         }
       ];
       # See https://wiki.hyprland.org/Configuring/Workspace-Rules
-      workspace_rule = [
-        {
-          workspace = "name:int";
-          monitor = "eDP-1";
-          default = true;
-        }
-        {
-          workspace = "name:dpp";
-          monitor = "DP-1";
-          default = true;
-        }
-        {
-          workspace = "name:hdm";
-          monitor = "DP-3";
-          default = true;
-        }
-      ];
+      workspace_rule = lib.mapAttrsToList (_: ws: {
+        workspace = "name:${ws.name}";
+        inherit (ws) monitor;
+        default = true;
+      }) (lib.filterAttrs (_: ws: ws ? monitor) workspaces);
     };
   };
 }
