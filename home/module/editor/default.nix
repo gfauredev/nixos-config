@@ -7,7 +7,6 @@
 {
   imports = [
     ./helix
-    ./zed
   ];
 
   options.editor = with lib; {
@@ -22,8 +21,7 @@
         deno # Runtime for LSPs and formatters
         # Natural Language
         harper # Grammar/spell checker LSP (Rust, fast)
-        languagetool # On-demand LanguageTool server for ltex-ls-plus
-        ltex-ls-plus # Text grammar checker LSP using Languagetool (Java, slow)
+        ltex-ls-plus # Text grammar checker LSP using embedded LanguageTool (Java, slow)
         # markdown-oxide # PKM (links, tags, dates…)
         marksman # Wikilinks, ToC generation…
         # vale-ls # LSP Vale implementation
