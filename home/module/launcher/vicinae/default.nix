@@ -30,14 +30,19 @@ let
       builtins.replaceStrings [ "{searchTerms}" ] [ "{argument}" ] template
     else
       template + (if builtins.match ".*\\?.*" template != null then "&" else "?") + queryString;
-  shortcutsList = lib.mapAttrsToList (id: engine: {
-    id = "sct-${id}";
-    name = engine.name or id;
-    icon = "icon://favicon/${getDomain (builtins.head engine.urls).template}?fallback=icon://omnicast/image?fill%3Dprimary-text";
-    url = buildUrl (builtins.head engine.urls);
-    app = "${config.browser.entry}.desktop";
-    # openCount = 0; createdAt = 0; updatedAt = 0; lastUsedAt = 0;
-  }) validEngines;
+  shortcutsList = lib.mapAttrsToList (
+    id: engine:
+    {
+      id = "sct-${id}";
+      name = engine.name or id;
+      icon = "icon://favicon/${getDomain (builtins.head engine.urls).template}?fallback=icon://omnicast/image?fill%3Dprimary-text";
+      url = buildUrl (builtins.head engine.urls);
+      # openCount = 0; createdAt = 0; updatedAt = 0; lastUsedAt = 0;
+    }
+    // lib.optionalAttrs (config ? browser) {
+      app = "${config.browser.entry}.desktop";
+    }
+  ) validEngines;
   shortcutAliases = lib.mapAttrs' (
     id: engine:
     lib.nameValuePair "sct-${id}" {
@@ -122,7 +127,7 @@ in
       close_on_focus_loss = true;
       search_files_in_root = true;
       font.normal.size = 11;
-      telemetry.system_info = true; # Ease the team’s work
+      telemetry.system_info = false;
       launcher_window = {
         client_side_decorations.enabled = true;
         compact_mode.enabled = true;
