@@ -6,5 +6,6 @@
     mitmproxy # MITM
     sherlock # Search people on social media accounts
     sqlmap # SQL injections
+    social-engineer-toolkit
   ];
 }
