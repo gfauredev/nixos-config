@@ -20,7 +20,7 @@ for dev in $devs; do
     mountpoint=$(findmnt -n -o TARGET "/dev/$dev")
     udisksctl unmount -b "/dev/$dev" || continue
     if printf '%s' "$mountpoint" | grep -q back; then
-      parent=$(lsblk -no PKNAME "/dev/$dev" 2>/dev/null || true)
+      parent=$(lsblk -no PKNAME "/dev/$dev" 2>/dev/null | head -n1 || true)
       smart_dev="${parent:-$dev}"
       printf '%s seems to be a backup device, SMART health test on /dev/%s\n' "$dev" "$smart_dev"
       sudo smartctl -x "/dev/$smart_dev" || true
