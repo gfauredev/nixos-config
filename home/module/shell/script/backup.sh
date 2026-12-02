@@ -82,6 +82,10 @@ _prompt() {
   printf "\n%s (y/N, 25s timeout): " "$1"
   stty -icanon min 0 time 250
   res=$(dd bs=1 count=1 2>/dev/null)
+  if [ "$res" = "$(printf '\033')" ]; then
+    stty -icanon min 0 time 1
+    dd bs=16 count=1 >/dev/null 2>&1 || true
+  fi
   stty "$STTY_SAVE"
   echo
   case "$res" in [yY]*) return 0 ;; *) return 1 ;; esac
