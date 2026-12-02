@@ -145,7 +145,7 @@ def --env --wrapped usb [...arg] { # USB removable devices
     cd ~ # Leave ~/usb before unmounting
   }
   mount.usb ...$arg # Mount or unmount USB device
-  if ($usb_dir | path type) == "dir" {
+  if ($usb_dir | path exists) and (($usb_dir | path expand | path type) == "dir") {
     cd $usb_dir
   }
 }
