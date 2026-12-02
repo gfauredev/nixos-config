@@ -2,7 +2,7 @@
   pkgs,
   config,
   ...
-}: # My main laptop, a Framework Laptop 13
+}: # Main laptop: Framework Laptop 13 Intel 12
 let
   nvme0n1 = {
     p1 = "/dev/disk/by-uuid/1D92-247E"; # FAT 32

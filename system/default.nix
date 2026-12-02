@@ -129,14 +129,22 @@ in
       "kernel.unprivileged_bpf_disabled" = 1;
       "net.core.bpf_jit_harden" = 2;
       "kernel.kexec_load_disabled" = 1;
+      "fs.suid_dumpable" = 0;
       # Network stack hardening (rp_filter=2 loose mode for WireGuard/VPN compatibility)
       "net.ipv4.conf.all.rp_filter" = 2;
       "net.ipv4.conf.default.rp_filter" = 2;
       "net.ipv4.conf.all.accept_redirects" = 0;
+      "net.ipv4.conf.default.accept_redirects" = 0;
+      "net.ipv4.conf.all.secure_redirects" = 0;
+      "net.ipv4.conf.default.secure_redirects" = 0;
       "net.ipv6.conf.all.accept_redirects" = 0;
+      "net.ipv6.conf.default.accept_redirects" = 0;
       "net.ipv4.conf.all.send_redirects" = 0;
+      "net.ipv4.conf.default.send_redirects" = 0;
       "net.ipv4.conf.all.accept_source_route" = 0;
+      "net.ipv4.conf.default.accept_source_route" = 0;
       "net.ipv6.conf.all.accept_source_route" = 0;
+      "net.ipv6.conf.default.accept_source_route" = 0;
       "net.ipv4.tcp_syncookies" = 1;
       "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
     };
@@ -187,7 +195,7 @@ in
         ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
         upstreams = {
           strategy = "strict"; # In order: encrypted DoH first, AP/VPN DNS only when DoH is unreachable
-          timeout = "1200ms"; # 2 × 1.2s = 2.4s to reach captive-portal fallback well under glibc's 5s timeout
+          timeout = "1800ms"; # 2 × 1.8s = 3.6s to reach captive-portal fallback well under resolv.conf timeout:6
           init.strategy = "fast"; # Don’t block or fail boot when offline
           groups.default = dns.encrypted ++ dns.provided;
         };
@@ -210,15 +218,19 @@ in
               "ip6.arpa" = resolved;
             };
         };
-        # Resolve DoH/DoT upstreams hostnames, with pinned IPs (never the system resolver: loop)
+        # Resolve DoH/DoT upstreams hostnames across independent providers with pinned IPs (never system resolver: loop)
         bootstrapDns = [
           {
-            upstream = builtins.head (doh dns4eu.doh.normal);
-            ips = dns4eu.ip.normal;
+            upstream = builtins.head (doh dns4eu.doh.open);
+            ips = dns4eu.ip.open;
           }
           {
-            upstream = builtins.head (dot dns4eu.dot.hard);
-            ips = dns4eu.ip.hard;
+            upstream = builtins.head (doh mullvad.doh.open);
+            ips = mullvad.ip.open;
+          }
+          {
+            upstream = builtins.head (dot dns4eu.dot.open);
+            ips = dns4eu.ip.open;
           }
         ];
         caching = {
@@ -316,7 +328,6 @@ in
       sshfs # Mount ssh remote
       wakelan # Send magic packet to wake WoL devices
       # Network monitoring & Encryption
-      xh # User-friendly HTTP client similar to HTTPie/cURL
       gping # Ping with a graph
       tcpdump # Dump network packets
       dhcpdump # DHCP debugging
