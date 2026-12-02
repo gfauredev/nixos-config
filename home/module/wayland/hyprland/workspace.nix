@@ -24,8 +24,8 @@ rec {
   };
   b = {
     name = "web"; # weB Browsing
-    empty = config.browser.command; # Exec if workspace empty when focusing it
-    already = config.browser.alt.command; # Exec if $mod+attrName + WS focused
+    empty = if config ? browser then config.browser.command else config.launch.app; # Exec if workspace empty when focusing it
+    already = if config ? browser then config.browser.alt.command else config.launch.app; # Exec if $mod+attrName + WS focused
     icon = "";
   };
   d = {

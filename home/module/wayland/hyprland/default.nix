@@ -92,6 +92,9 @@ in
           (mkBind "SUPER + Delete" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + CONTROL + SHIFT + q" "hl.dsp.exit()" "Exit Hyprland (user session)")
           (mkExecBind "SUPER + comma" config.wayland.lock-session "Lock session and obfuscate display")
+          (mkExecBindOpts locked "SUPER + SHIFT + comma" "${pkgs.systemd}/bin/systemctl suspend"
+            "Suspend system (works while locked)"
+          )
           (mkExecBind "SUPER + j" mirror.default "Mirror output or region")
           (mkExecBind "SUPER + SHIFT + j" mirror.freeze "Freeze mirrored image")
           (mkExecBind "SUPER + CONTROL + j" mirror.region "Change mirrored output or region")
@@ -317,7 +320,7 @@ in
       lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${config.wayland.lock}";
       unlock_cmd = "${pkgs.procps}/bin/pkill -USR1 hyprlock";
       before_sleep_cmd = "${audio.play.pause}; ${config.wayland.lock-session}";
-      after_sleep_cmd = "hyprctl dispatch dpms on";
+      after_sleep_cmd = "${pkgs.hyprland}/bin/hyprctl dispatch dpms on";
       inhibit_sleep = 3; # Wait for hyprlock to lock before suspending
       ignore_dbus_inhibit = false;
       ignore_systemd_inhibit = false;

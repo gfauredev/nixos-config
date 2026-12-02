@@ -199,20 +199,20 @@ in
         min-height: 0;
         font-family:
           "${config.stylix.fonts.monospace.name}",
-          "FontAwesome", "Symbols Nerd Font";
+          "Symbols Nerd Font";
         font-size: 14px;
       }
       #battery.low:not(.charging),
       #battery.warning:not(.charging),
       #cpu.warning,
       #memory.warning {
-        color: red;
+        color: ${config.stylix.base16Scheme.base08};
       }
       #battery.critical:not(.charging),
       #temperature.critical,
       #cpu.critical,
       #memory.critical {
-        background-color: red;
+        background-color: ${config.stylix.base16Scheme.base08};
       }
       #workspaces button {
         padding-left: 0;
