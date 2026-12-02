@@ -6,8 +6,9 @@
 }:
 let
   workspaces = import ./hyprland/workspace.nix { inherit pkgs config; };
+  deskMonitor = "desc:Huawei Technologies Co. Inc. ZQE-CAA 0xC080F622";
   monitorOverrides = {
-    dpp = "DP-6"; # Top Left: Desk monitor, Hub… (sometimes DP-4?)
+    dpp = deskMonitor; # Stable across USB-C ports
   };
 in
 {
@@ -24,14 +25,14 @@ in
       # Griffin (Framework Laptop 13) monitors
       monitor = [
         {
-          output = "eDP-1"; # Griffin’s internal monitor, scale 1.333
+          output = "eDP-1"; # Griffin’s internal monitor, exact 4/3 scale (1692x1128 logical)
           mode = "2256x1504@60.00";
           position = "0x0";
-          scale = 1.333;
+          scale = 1.333333;
         }
-        # Center above internal display: (3440-(2256/1.333))/2≃873,78…
+        # Center above internal display: (3440-(2256/(4/3)))/2 = 874
         {
-          output = "desc:Huawei Technologies Co. Inc. ZQE-CAA 0xC080F622";
+          output = deskMonitor;
           mode = "3440x1440@59.97"; # Higher rates causes micro blanks
           position = "-874x-1440";
           scale = 1;
