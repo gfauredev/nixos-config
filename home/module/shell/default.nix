@@ -17,12 +17,16 @@
       # TODO make this script a package available in this flake’s nix shell (dev environment)
       configure = writeShellScriptBin "cfg" ''
         cd ${lib.escapeShellArg config.location} || exit 1
-        exec systemd-inhibit --what=shutdown:sleep --who=cfg --why=Configuring --mode=block \
-          ${writeScript "configure" (readFile ./script/configure.sh)} "$@"
+        exec ${writeScript "configure" (readFile ./script/configure.sh)} "$@"
       '';
       develop = writeShellScriptBin "dev" ''
-        nix flake init --template ${lib.escapeShellArg config.dev-templates}#"$1"
-        direnv allow
+        set -eu
+        if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+          printf 'Usage: dev <template>\n' >&2
+          exit 2
+        fi
+        nix flake init --template ${lib.escapeShellArg config.dev-templates}#"$1" &&
+          direnv allow
       '';
       date-edit = writeScriptBin "de" (readFile ./script/date-edit.sh);
       drive = writeScriptBin "drive" (readFile ./script/drive.sh);
@@ -57,7 +61,6 @@
       ripgrep-all # ripgrep for non-text files
       trash-cli # Manage a trash from CLI, used in scripts, not nush
       timezone # Set timezone according to IP geolocation
-      # inshellisense # Command line autocomplete
       # rust-script # Use Rust in single file scripts
       # teamtype # Local text file collaboration
     ];
@@ -77,7 +80,6 @@
     bat.enable = true; # Better cat with syntax highlighting
     fd.enable = true; # Better find
     ripgrep.enable = true; # Better grep
-    bottom.enable = true; # Better top
     carapace.enable = true; # Cross shell completions
     eza.enable = false; # Better ls
     gh.enable = true; # GitHub official CLI
