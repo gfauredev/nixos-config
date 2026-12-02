@@ -63,7 +63,8 @@ for n in "$@"; do
 
   # Create an isolated temporary folder in current directory
   tmp_dir=$(mktemp -d ./.extract_tmp_XXXXXX) || continue
-  trap 'rm -rf "$tmp_dir" 2>/dev/null; exit 130' INT TERM
+  trap 'rm -rf "$tmp_dir" 2>/dev/null' EXIT
+  trap 'rm -rf "$tmp_dir" 2>/dev/null; exit 130' INT TERM HUP
 
   extract_status=0
 
@@ -258,7 +259,7 @@ for n in "$@"; do
     if [ -e "$dest_name" ] || [ -L "$dest_name" ]; then
       echo "extract: collision error: target directory '$dest_name' already exists" >&2
       rm -rf -- "$tmp_dir"
-      trap - INT TERM
+      trap - EXIT INT TERM HUP
       continue
     fi
     mv -- "$tmp_dir" "$dest_name"
@@ -267,7 +268,7 @@ for n in "$@"; do
     if [ -e "$item_name" ] || [ -L "$item_name" ]; then
       echo "extract: collision error: target '$item_name' already exists" >&2
       rm -rf -- "$tmp_dir"
-      trap - INT TERM
+      trap - EXIT INT TERM HUP
       continue
     fi
     mv -- "$single_item" ./
@@ -275,7 +276,7 @@ for n in "$@"; do
   else
     rm -rf -- "$tmp_dir"
   fi
-  trap - INT TERM
+  trap - EXIT INT TERM HUP
 
   # Trash the archive if supported
   if [ -n "$TRASH_CMD" ]; then
