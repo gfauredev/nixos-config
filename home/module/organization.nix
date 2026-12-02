@@ -6,119 +6,167 @@
   ...
 }: # Email, Calendar, Task, Contact, Note, Organization
 {
-  home.packages = with pkgs-unstable; [
-    xournalpp # Handwriting notetaking
-    # rnote # Modern handwriten note taking app
-    # protonmail-desktop # Electron app worse than web app, no extensions
-  ];
-
-  programs = {
-    thunderbird = {
-      enable = false;
-      package = pkgs.thunderbird-bin;
-      profiles.default.isDefault = true;
-    };
-    anki.enable = true; # Best memorization
-    todoman.enable = false;
-    himalaya = {
-      enable = true;
-      settings = { }; # Required by HM module when no accounts are declared here
-    };
-    khal = {
-      enable = false;
-      settings.default = {
-        default_calendar = "perso-important";
-        timedelta = "7d";
-      };
-    };
-    khard.enable = false;
-    pimsync.enable = false;
-  };
-  accounts.calendar.basePath = ".calendar";
-
-  home.activation = {
-    # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
-    home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve
-      run mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
-      ${pkgs.bat}/bin/bat --paging=never ${./orga.md}
-    '';
-  };
-
-  # accounts.email.accounts = { Configured privately }
-  accounts.calendar.accounts =
+  options.organization =
     let
-      ics = {
-        type = "caldav";
-      };
+      inherit (lib) mkOption types;
     in
     {
-      changements-heure-fr = {
-        remote = ics // {
-          # TODO Check URL, might be outdated
-          url = "https://static.data.gouv.fr/resources/calendrier-des-jours-de-changements-dheure-dates-de-passage-a-lheure-dete-heure-dhiver/20241022-131447/calendrier-dates-de-changement-dheure-france.ics";
+      email = {
+        entry = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Default email client desktop entry (without .desktop)";
         };
-        khal.enable = true;
-      };
-      jours-feries-fr = {
-        remote = ics // {
-          # TODO Check URL, might be outdated
-          url = "https://etalab.github.io/jours-feries-france-data/ics/jours_feries_metropole.ics";
+        cmd = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Default email client command";
         };
-        khal.enable = true;
       };
-      vacances-scolaires-fr = {
-        remote = ics // {
-          # TODO Check URL, might be outdated
-          url = "https://fr.ftp.opendatasoft.com/openscol/fr-en-calendrier-scolaire/Zone-A-B-C-Corse.ics";
+      calendar = {
+        entry = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Default calendar client desktop entry (without .desktop)";
         };
-        khal.enable = true;
+        cmd = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Default calendar client command";
+        };
       };
-      # More configured privately
     };
-  # accounts.contact.accounts = { Configured privately }
 
-  services = {
-    activitywatch.enable = true; # TODO configure
-    etesync-dav.enable = false; # E2E PIM sync
-    syncthing.enable = true; # Efficient P2P Syncing
-    syncthing = {
-      overrideDevices = lib.mkDefault true; # No imperative config
-      overrideFolders = lib.mkDefault true; # No imperative config
-      settings = {
-        options.relaysEnabled = true;
-        options.localAnnounceEnabled = true;
-        folders =
-          let
-            default = {
-              type = "sendreceive";
-              devices = config.sync.default-devices;
-              versioning = {
-                type = "simple";
-                params.keep = "4";
-                params.cleanoutDays = "180";
+  config = {
+    home.packages = with pkgs-unstable; [
+      xournalpp # Handwriting notetaking
+      # rnote # Modern handwriten note taking app
+      # protonmail-desktop # Electron app worse than web app, no extensions
+    ];
+
+    programs = {
+      thunderbird = {
+        enable = false;
+        profiles.default.isDefault = true;
+      };
+      anki.enable = false; # Best memorization
+      todoman.enable = false;
+      himalaya = {
+        enable = true;
+        settings = { }; # Required by HM module when no accounts are declared here
+      };
+      khal = {
+        enable = false;
+        settings.default = {
+          default_calendar = "perso-important";
+          timedelta = "7d";
+        };
+      };
+      khard.enable = false;
+      pimsync.enable = false;
+    };
+    accounts.calendar.basePath = ".calendar";
+
+    home.activation = {
+      # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
+      home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        run mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve
+        run mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
+        ${pkgs.bat}/bin/bat --paging=never ${./orga.md}
+      '';
+    };
+
+    # accounts.email.accounts = { Configured privately }
+    accounts.calendar.accounts =
+      let
+        ics = {
+          type = "http";
+        };
+      in
+      {
+        changements-heure-fr = {
+          remote = ics // {
+            # TODO Check URL, might be outdated
+            url = "https://static.data.gouv.fr/resources/calendrier-des-jours-de-changements-dheure-dates-de-passage-a-lheure-dete-heure-dhiver/20241022-131447/calendrier-dates-de-changement-dheure-france.ics";
+          };
+          khal.enable = true;
+        };
+        jours-feries-fr = {
+          remote = ics // {
+            # TODO Check URL, might be outdated
+            url = "https://etalab.github.io/jours-feries-france-data/ics/jours_feries_metropole.ics";
+          };
+          khal.enable = true;
+        };
+        vacances-scolaires-fr = {
+          remote = ics // {
+            # TODO Check URL, might be outdated
+            url = "https://fr.ftp.opendatasoft.com/openscol/fr-en-calendrier-scolaire/Zone-A-B-C-Corse.ics";
+          };
+          khal.enable = true;
+        };
+        # More configured privately
+      };
+    # accounts.contact.accounts = { Configured privately }
+
+    services = {
+      activitywatch = {
+        enable = true;
+        package = pkgs.aw-server-rust; # Lightweight Rust backend (instead of Python aw-server)
+        settings = {
+          address = "127.0.0.1";
+          port = 5600;
+        };
+        watchers.awatcher = {
+          package = pkgs.awatcher; # Native Wayland/Hyprland active-window + idle tracker
+          executable = "awatcher";
+          settings = {
+            idle-timeout-seconds = 180;
+            poll-time-idle-seconds = 10;
+            poll-time-window-seconds = 5;
+          };
+        };
+      };
+      etesync-dav.enable = false; # E2E PIM sync
+      syncthing.enable = true; # Efficient P2P Syncing
+      syncthing = {
+        overrideDevices = lib.mkDefault true; # No imperative config
+        overrideFolders = lib.mkDefault true; # No imperative config
+        settings = {
+          options.relaysEnabled = true;
+          options.localAnnounceEnabled = true;
+          folders =
+            let
+              default = {
+                type = "sendreceive";
+                devices = config.sync.default-devices;
+                versioning = {
+                  type = "simple";
+                  params.keep = "4";
+                  params.cleanoutDays = "180";
+                };
+              };
+            in
+            {
+              author = default // {
+                path = "${config.user.home}/author";
+              };
+              collect = default // {
+                path = "${config.user.home}/collect";
+              };
+              camera = default // {
+                # Store picture when taken, synced with phone’s DCIM/Camera
+                path = "${config.home.sessionVariables.XDG_PICTURES_DIR}/camera";
+              };
+              screenshots = default // {
+                # Store screenshot when taken, synced with phone’s Pictures/Screenshots
+                path = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot";
+              };
+              shelve = default // {
+                path = "${config.user.home}/shelve";
               };
             };
-          in
-          {
-            author = default // {
-              path = "${config.user.home}/author";
-            };
-            collect = default // {
-              path = "${config.user.home}/collect";
-            };
-            camera = default // {
-              # Store picture when taken, synced with phone’s DCIM/Camera
-              path = "${config.home.sessionVariables.XDG_PICTURES_DIR}/camera";
-            };
-            screenshots = default // {
-              # Store screenshot when taken, synced with phone’s Pictures/Screenshots
-              path = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot";
-            };
-            shelve = default // {
-              path = "${config.user.home}/shelve";
-            };
-          };
+        };
       };
     };
   };
