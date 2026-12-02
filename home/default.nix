@@ -16,6 +16,7 @@
 
   imports = [
     ./options.nix # Homes default options
+    ./module/sandbox.nix # NixPak bubblewrap sandboxing helpers
     ./module/shell # Interactive POSIX shell(s)
     ./module/terminal # Terminal emulators
     ./module/editor # CLI and GUI text editors
@@ -34,7 +35,7 @@
       XDG_VIDEOS_DIR = "${config.user.home}/image";
       XDG_DOWNLOAD_DIR = "${config.user.home}"; # Consider ephemeral (RAM-backed) dir
       XDG_PUBLICSHARE_DIR = "${config.user.home}";
-      CARAPACE_BRIDGES = "inshellisense,fish,bash";
+      CARAPACE_BRIDGES = "fish,bash";
     };
     enableNixpkgsReleaseCheck = true; # May become annoying around releases
   };
@@ -103,8 +104,10 @@
         "x-scheme-handler/https" = "${config.browser.entry}.desktop";
         "x-scheme-handler/http" = "${config.browser.entry}.desktop";
       }
-      // lib.optionalAttrs (config ? organization) {
+      // lib.optionalAttrs (config ? organization && config.organization.email.entry != null) {
         "x-scheme-handler/mailto" = "${config.organization.email.entry}.desktop";
+      }
+      // lib.optionalAttrs (config ? organization && config.organization.calendar.entry != null) {
         "x-scheme-handler/webcal" = "${config.organization.calendar.entry}.desktop";
         "x-scheme-handler/webcals" = "${config.organization.calendar.entry}.desktop";
         "application/x-extension-ics" = "${config.organization.calendar.entry}.desktop";
@@ -160,13 +163,60 @@
       name = "Bibata-Modern-Ice";
       size = 22;
     };
-    opacity.terminal = 0.8;
     # Disabled due to upstream base16 treesitter styling and Firefox profile recursion
     targets.helix.enable = false;
     targets.firefox.enable = false;
   };
 
   home.packages =
+    let
+      inherit (config.lib.sandbox) mkGui;
+      bottles-sandboxed = mkGui (
+        { sloth, ... }:
+        {
+          app.package = pkgs.bottles;
+          flatpak.appId = "com.usebottles.bottles";
+          bubblewrap = {
+            shareIpc = true;
+            sockets.x11 = true; # Wine uses XWayland
+            bind.rw = [
+              (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/bottles"))
+              (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/bottles"))
+            ];
+          };
+        }
+      );
+      localsend-sandboxed = mkGui (
+        { sloth, ... }:
+        {
+          app.package = pkgs.localsend;
+          flatpak.appId = "org.localsend.localsend_app";
+          bubblewrap.bind.rw = [
+            (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/org.localsend.localsend_app"))
+            (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
+          ];
+        }
+      );
+      signal-sandboxed = mkGui (
+        { sloth, ... }:
+        {
+          app.package = pkgs-unstable.signal-desktop;
+          flatpak.appId = "org.signal.Signal";
+          dbus.policies."org.freedesktop.secrets" = "talk"; # Unlock Signal DB key via GNOME Keyring
+          bubblewrap = {
+            bind.dev = [
+              "/dev/video0"
+              "/dev/video1"
+              "/dev/video2"
+              "/dev/video3"
+            ];
+            bind.rw = [
+              (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Signal"))
+            ];
+          };
+        }
+      );
+    in
     with pkgs;
     [
       klick # Metronome
@@ -181,7 +231,7 @@
       commitlint-rs # Be consistent in commit messages
       android-tools # ADB and Fastboot
       worktrunk # Git worktree management
-      bottles # Easier wine management
+      bottles-sandboxed # Sandboxed wine management
       kalker # Calculator
     ] # Passwords & Secrets
     ++ [
@@ -202,44 +252,13 @@
       mediainfo # info about audio or video
       exiftool # Edit EXIF
       pkgs-unstable._7zz-rar
-      localsend # Share files on local network
+      localsend-sandboxed # Sandboxed LAN file sharing
       samba
       libguestfs-with-appliance
-    ] # NLP
-    ++ [
-      pkgs-unstable.opencode # Any LLM Open Source Agent CLI
-      # pkgs-unstable.goose-cli
-      # pkgs-unstable.openspec
-      pkgs-unstable.open-interpreter
-      pkgs-unstable.pi-coding-agent
-      # pkgs-unstable.whale
-      pkgs-unstable.llama-cpp
-      pkgs-unstable.whisper-cpp # STT
-    ] # Engineering & Electronics
-    ++ [
-      dfu-util # Device Firmware Upgrade USB utility
-      rpi-imager # Raspberry Pi OS imager
-      kicad # Electronics (EDA) software
-      ngspice # Electronic circuit simulator
-      qucs-s # Electronics simulations
-      # freecad-wayland # Popular parametric 3D CAD
-      pkgs-unstable.openscad-unstable # Code based 3D CAD
-      pkgs-unstable.orca-slicer # G-code generator for 3D printers…
-      pkgs-unstable.qFlipper # Flipper Zero Software
-      # pkgs-unstable.snapmaker-luban # SnapMaker Slicer INSECURE
-    ] # VPN
-    ++ [
-      pkgs-unstable.proton-vpn # Swiss VPN service (Python GUI)
-      pkgs-unstable.proton-vpn-cli # Swiss VPN service (CLI)
-      # pkgs-unstable.nym # Super-anonymous routing protocol FIXME lacks desktop apps
-      pkgs-unstable.mullvad-vpn # Anonymous VPN service (GUI)
     ] # Messaging & Social
     ++ [
       pkgs-unstable.signal-cli # Secure messaging
-      pkgs-unstable.signal-desktop # Secure messaging
-      sherlock # Search people on social media accounts
-      maigret # Search people on social media accounts
-      john # Ripper
+      signal-sandboxed # Sandboxed secure messaging GUI
     ];
 
   services = {
@@ -247,7 +266,7 @@
       enable = true;
       frequency = "weekly";
       timestamp = "-7 days";
-      store.cleanup = true;
+      store.cleanup = false; # System nix.gc sweeps expired HM roots in a single weekly pass
     };
     dunst.enable = true; # Notifications daemon
     gpg-agent.enable = true; # Keeps gpg key loaded
@@ -276,6 +295,7 @@
       enableJujutsuIntegration = true;
     };
     git = {
+      package = pkgs.gitFull; # Includes git-credential-libsecret from binary cache (no local rebuild)
       lfs.enable = true;
       ignores = [
         "*.ignore"
@@ -305,7 +325,7 @@
           recurse = true;
           fetchjobs = 8;
         };
-        credential.helper = "${pkgs.git.override { withLibsecret = true; }}/bin/git-credential-libsecret";
+        credential.helper = "${pkgs.gitFull}/bin/git-credential-libsecret";
         url."git@gitlab.com:gfauredev/".pushInsteadOf = "https://gitlab.com/gfauredev/";
         merge.conflictStyle = lib.mkForce "zdiff3";
       };
