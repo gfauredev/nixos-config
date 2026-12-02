@@ -50,10 +50,19 @@
       hyprlock.enable = true;
     };
 
+    home.activation.wayland-dirs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      run mkdir --mode=700 --parents ${lib.escapeShellArg "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot"}
+    '';
+
     services.hypridle.settings.listener = [
       {
         timeout = 90; # Lock session (blur and dim screen) after 1min 30
         on-timeout = config.wayland.lock-session;
+      }
+      {
+        timeout = 120; # Turn display off after 2 minutes
+        on-timeout = "${pkgs.hyprland}/bin/hyprctl dispatch dpms off";
+        on-resume = "${pkgs.hyprland}/bin/hyprctl dispatch dpms on";
       }
       {
         timeout = 180; # Put the computer to sleep after 3 minutes
