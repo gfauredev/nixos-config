@@ -41,8 +41,6 @@ let
     bt = "bluetoothctl";
     wi = "nmcli device wifi";
     wid = "nmcli device disconnect";
-    http = "xh";
-    https = "xh --https";
     # Media & Documents
     clic = "klick --auto-connect --interactive";
     clicmap = "klick --auto-connect --tempo-map";
