@@ -104,7 +104,7 @@
     name = "ChatGPT";
     urls = [
       {
-        template = "https://chat.openai.com/";
+        template = "https://chatgpt.com/";
         params = [
           {
             name = "q";
@@ -735,7 +735,7 @@
           }
           {
             name = "fetch";
-            value = true;
+            value = "true";
           }
         ];
       }
