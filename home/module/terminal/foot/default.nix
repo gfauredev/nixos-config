@@ -1,5 +1,8 @@
-_: {
-  programs.foot.enable = true;
-  # programs.foot.server.enable = true;
-  # programs.foot.settings = { };
+{ pkgs, ... }:
+{
+  programs.foot = {
+    enable = true;
+    # server.enable = true;
+    settings.main.shell = "${pkgs.nushell}/bin/nu";
+  };
 }
