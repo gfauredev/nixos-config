@@ -251,7 +251,6 @@ in
             language-servers = [
               "ty"
               "ruff"
-              "pylsp"
             ];
             auto-format = true;
           }
@@ -405,7 +404,7 @@ in
               # Uses ltex-ls-plus embedded LanguageTool on demand (system languagetool service is disabled)
               # Change language for the rest of the document with a comment like
               # LTeX: language=en-GB
-              language = "fr";
+              language = "auto";
               # completionEnable = true;
               # additionalRules = {
               #   enablePickyRules = true;
