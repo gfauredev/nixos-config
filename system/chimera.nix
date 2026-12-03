@@ -19,7 +19,6 @@ in
     ./module/secureboot.nix # Secure Boot (Lanzaboote)
     # ./module/virtualization.nix # Virtualization tools
     ./module/torrent.nix # On-demand qBittorrent + Autobrr
-    ./module/pentest.nix # Security auditing & packet analysis
     ./module/embedded.nix # Embedded dev & hardware udev rules
   ];
 

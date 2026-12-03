@@ -136,8 +136,8 @@
           default = pkgs.mkShell {
             packages = with pkgs; [
               bash-language-server # Bash, shell script LSP
-              cachix # CLI for Nix binary cache
               brightnessctl # Emergency brightness control
+              cachix # CLI for Nix binary cache
               home-manager.packages.${system}.default
               libinput # Input debugging
               keyd # Input debugging
@@ -155,6 +155,8 @@
               shfmt # Shell script formatter
               statix # Nix linter
               deadnix # Unused Nix binding detector
+              lynis # System security auditing TODO flake checks
+              vulnix # NixOS vulnerability scanner TODO flake checks
               taplo # TOML LSP
               ulid # Universally Unique Lexicographically Sortable Identifier generator
               vscode-langservers-extracted # HTML/CSS/JS(ON)

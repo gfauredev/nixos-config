@@ -23,7 +23,6 @@ in
     ./module/torrent.nix # On-demand qBittorrent + Autobrr
     ./module/finance.nix # On-demand Actual Budget + Caddy
     ./module/languagetool.nix # On-demand local LanguageTool server
-    ./module/pentest.nix # Security auditing & packet analysis
     ./module/embedded.nix # Embedded dev & hardware udev rules
   ];
 
