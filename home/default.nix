@@ -261,6 +261,9 @@
       pkgs-unstable.signal-cli # Secure messaging
       signal-sandboxed # Sandboxed secure messaging GUI
       pkgs-unstable.fluxer-bin # Discord FLOSS alternative TODO sandbox
+      # pkgs-unstable.discord TODO sandbox, allow unfree
+      # pkgs-unstable.whatsapp-electron TODO sandbox, allow unfree
+      # pkgs-unstable.teams-for-linux TODO sandbox, allow unfree
     ];
 
   services = {
