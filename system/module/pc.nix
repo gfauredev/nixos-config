@@ -1,14 +1,11 @@
 {
-  config,
   lib,
   pkgs,
-  pkgs-unstable,
   ...
 }: # Personal Computer
 {
   imports = [
     ./machine.nix # Config for actual machines, not VMs, ISOs…
-    ./secureboot.nix # Secure Boot (Lanzaboote)
     ./remap.nix # Remaps for PC usability
     ./print-scan.nix # Printing & scanning service
     ./i18n.nix # Internationalization
@@ -18,18 +15,13 @@
   environment.loginShellInit = builtins.readFile ./login-manager.sh;
 
   hardware = {
-    uinput.enable = true;
     graphics.enable = true;
     bluetooth.enable = lib.mkDefault true;
     bluetooth.powerOnBoot = lib.mkDefault false; # Save battery; enable on demand
-    flipperzero.enable = true;
   };
   # Run non native binaries seamlessly
   boot.binfmt.emulatedSystems = [
-    "aarch64-linux"
-    # "wasm32-wasi"
-    # "wasm64-wasi"
-    # "x86_64-windows"
+    "aarch64-linux" # "wasm32-wasi" # "wasm64-wasi" # "x86_64-windows"
   ];
   boot.kernel.sysctl = {
     "vm.dirty_background_bytes" = 67108864; # 64 MB (avoids long USB unmount stalls)
@@ -46,12 +38,6 @@
       hyprlock = { }; # Hyprland screen locker
     };
     loginLimits = [
-      # {
-      #   domain = "@audio";
-      #   item = "memlock";
-      #   type = "-";
-      #   value = "unlimited";
-      # }
       {
         domain = "@audio";
         item = "rtprio";
@@ -75,34 +61,25 @@
   users.groups = {
     plugdev = { };
     mtp = { };
-    uinput = { };
     wg = { };
   };
 
-  networking.firewall.enable = lib.mkDefault true;
+  networking.firewall = {
+    enable = lib.mkDefault true;
+    # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and LocalSend (53317)
+    allowedTCPPorts = [
+      22000
+      53317
+    ];
+    allowedUDPPorts = [
+      21027
+      22000
+      53317
+    ];
+  };
   networking.useDHCP = lib.mkDefault true;
   services = {
     flatpak.enable = true;
-    actual = {
-      enable = true; # Finances software (needs HTTPS for Bank Sync)
-      package = pkgs-unstable.actual-server;
-      settings = {
-        hostname = "127.0.0.1";
-        port = 3000;
-      };
-    };
-    caddy = {
-      enable = true; # Local HTTPS reverse proxy (Bank Sync)
-      globalConfig = ''
-        admin off
-        default_bind 127.0.0.1 ::1
-      '';
-      virtualHosts."actual.localhost".extraConfig = ''
-        bind 127.0.0.1 ::1
-        tls internal
-        reverse_proxy 127.0.0.1:${toString config.services.actual.settings.port}
-      '';
-    };
     fstrim.enable = lib.mkDefault true; # Trim SSDs (better lifespan)
     fwupd.enable = lib.mkDefault true; # Update firmwares
     udisks2.enable = true; # Mount USB without privileges
@@ -110,7 +87,15 @@
     gnome.gnome-keyring.enable = true; # Manage secrets for apps
     pipewire = {
       enable = true; # Enable modern audio system PipeWire
-      wireplumber.enable = true;
+      wireplumber = {
+        enable = true;
+        # Prevent WirePlumber's saved user selections from overriding declarative priorities
+        extraConfig."52-strict-priority-selection" = {
+          "wireplumber.settings" = {
+            "node.restore-default-targets" = false;
+          };
+        };
+      };
       alsa.enable = true; # Support kernel audio
       alsa.support32Bit = true; # Support kernel audio
       jack.enable = lib.mkForce true; # Support advanced audio FIX
@@ -125,35 +110,11 @@
     };
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
     gvfs.enable = lib.mkDefault true; # Samba client
-    ananicy = {
-      enable = true;
-      package = pkgs.ananicy-cpp;
-      rulesProvider = pkgs.ananicy-rules-cachyos; # Highly optimized CachyOS rule set
-    };
-    languagetool.enable = false; # Run on demand to avoid always-on JVM RAM usage
-    udev = {
-      packages = [
-        pkgs.openocd
-        # pkgs.android-udev-rules # Talk to Android devices
-      ];
-      extraRules = ''
-        KERNEL=="uinput", MODE="0660", GROUP="uinput", OPTIONS+="static_node=uinput"
-
-        KERNEL=="rtc0", GROUP="audio"
-        KERNEL=="hpet", GROUP="audio"
-        DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
-
-        SUBSYSTEM=="usb", ATTRS{manufacturer}=="NVIDIA Corp.", ATTRS{product}=="APX", GROUP="plugdev"
-        SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="3000", MODE="0660", GROUP="plugdev"
-        SUBSYSTEM=="usb", ATTRS{idVendor}=="0955", ATTRS{idProduct}=="7321", MODE="0660", GROUP="plugdev"
-
-        SUBSYSTEM=="usb", ATTR{idVendor}=="09fb", ATTR{idProduct}=="6001", MODE="0660", GROUP="plugdev"
-        SUBSYSTEM=="usb", ATTR{idVendor}=="09fb", ATTR{idProduct}=="6002", MODE="0660", GROUP="plugdev"
-        SUBSYSTEM=="usb", ATTR{idVendor}=="09fb", ATTR{idProduct}=="6003", MODE="0660", GROUP="plugdev"
-        SUBSYSTEM=="usb", ATTR{idVendor}=="09fb", ATTR{idProduct}=="6010", MODE="0660", GROUP="plugdev"
-        SUBSYSTEM=="usb", ATTR{idVendor}=="09fb", ATTR{idProduct}=="6810", MODE="0660", GROUP="plugdev"
-      '';
-    };
+    udev.extraRules = ''
+      KERNEL=="rtc0", GROUP="audio"
+      KERNEL=="hpet", GROUP="audio"
+      DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
+    '';
   };
   # Allow system Flatpaks to execute despite noexec on /
   fileSystems."/var/lib/flatpak" = {
@@ -169,16 +130,6 @@
       "nofail"
     ];
   };
-
-  # Remind to trust Caddy's local root CA in private config (NixOS sandbox prevents Caddy from auto-installing it)
-  system.activationScripts.caddy-ca-hint.text = ''
-    caddy_ca="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
-    if [ -f "$caddy_ca" ] && ! grep -q "Caddy Local Authority" /etc/ssl/certs/ca-bundle.crt 2>/dev/null; then
-      printf '\nINFO: Caddy internal CA is not yet trusted system-wide (needed for https://actual.localhost).\n' >&2
-      printf '  Add its root.crt to security.pki.certificates in system config flake:\n' >&2
-      printf '  sudo cat %s\n\n' "$caddy_ca" >&2
-    fi
-  '';
 
   location.provider = "geoclue2";
   systemd = {
@@ -223,37 +174,24 @@
     };
     xwayland.enable = true; # Consider xwayland-satellite instead
     dconf.enable = true; # Recommended by virtualization wiki
-    wireshark.enable = true; # Network analysis
-    ghidra.enable = true; # Reverse engineering tool
     openvpn3.enable = lib.mkDefault true;
     amnezia-vpn.enable = lib.mkDefault true; # DPI resistant WireGuard
     fuse.enable = true;
     appimage.enable = true; # Run AppImages (may be a better way)
     appimage.binfmt = true; # Run AppImages seamlessly
     nix-ld.enable = true; # Run binaries, see: https://nixos-and-flakes.thiscute.world/best-practices/run-downloaded-binaries-on-nixos
-    nix-ld.libraries = with pkgs; [
-      alsa-lib
-    ];
-    # niri.enable = true; # See https://github.com/YaLTeR/niri
+    nix-ld.libraries = with pkgs; [ alsa-lib ];
     fuse.userAllowOther = true;
   };
   environment.systemPackages = with pkgs; [
     man-pages # Documentation
     man-pages-posix # Documentation
     gitmoji-cli # Use emojis in commit messages
-    browsh # 6ixel CLI web browser
+    chawan # Modern terminal web browser TODO sandbox
     amneziawg-tools # CLI for Amnezia VPN
-    tshark # Wireshark CLI
-    termshark # Wireshark TUI
-    kismet # Wireless network sniffer
-    thc-hydra # Pentesting tool
-    lynis # System security auditing TEST me
-    vulnix # NixOS vulnerability scanner TEST me
     hydra-cli # CLI for Hydra CI
     hydra-check # Quickly check derivation status in Hydra
-    tio # Serial
     killall # Quickly kill corresponding names
-    # nsjail # Process isolation tool
     treecat # Dir structure <-> ASCII representation
     nss # Security tools
   ];
