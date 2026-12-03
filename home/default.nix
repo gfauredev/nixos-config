@@ -202,6 +202,7 @@
         {
           app.package = pkgs-unstable.signal-desktop;
           flatpak.appId = "org.signal.Signal";
+          # TODO Ensure it cannot read other secrets than its own
           dbus.policies."org.freedesktop.secrets" = "talk"; # Unlock Signal DB key via GNOME Keyring
           bubblewrap = {
             bind.dev = [

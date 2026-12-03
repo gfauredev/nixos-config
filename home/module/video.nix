@@ -26,9 +26,10 @@
   home.packages = with pkgs; [
     ffmpeg # media conversion
     yt-dlp # download videos from YouTube or other video site
+    losslesscut # Swiss army knife of lossless video/audio editing
+    # kdePackages.kdenlive # Free and open source video editor, based on MLT Framework and KDE Frameworks
     # mplayer # Video viewer
     # vlc # Video viewer
-    # losslesscut-bin # Basic lossless video edditing using ffmpeg
     # libsForQt5.kdenlive # simple video editor (works on nvidia)
     # glaxnimate # video editing library used by kdenlive
     # shotcut # video editor

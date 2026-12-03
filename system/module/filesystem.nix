@@ -23,7 +23,7 @@ in
       bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
     };
     resumeDevice = lib.mkDefault "/dev/mapper/${luksDev}"; # Use UUID=… instead
-    # WARN Set resume_offset in kernelParams to allow resuming from swapfile
+    # Set resume_offset kernelParams to resume after hibernating into swapfile
   };
 
   fileSystems = {
@@ -109,7 +109,7 @@ in
     fileSystems = lib.mkDefault [ "/" ];
   };
 
-  # Size intentionally omitted so NixOS never recreates /swap/swapfile and invalidates resume_offset
+  # Size omitted so NixOS don’t recreates /swap/swapfile invalidating resume_offset
   swapDevices = [
     {
       device = "/swap/swapfile"; # On the dedicated btrfs subvolume
@@ -121,7 +121,7 @@ in
       printf '\nWARNING: /swap/swapfile does not exist! Create it manually (do NOT use fallocate) with:\n' >&2
       printf '  sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile\n' >&2
       printf '  sudo swapon /swap/swapfile\n' >&2
-      printf '  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile  # set resume_offset=<value>\n\n' >&2
+      printf '  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # to set resume_offset kernel param\n\n' >&2
     fi
   '';
 }

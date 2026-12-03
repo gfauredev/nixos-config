@@ -1,7 +1,7 @@
 { pkgs, lib, ... }: # Live ISO to install NixOS
 {
   networking.hostName = "LiveNixOS";
-  imports = [ ./default.nix ];
+  imports = [ ./. ]; # Systems common defaults
   users.users = {
     root.password = lib.mkOverride 50 "root"; # Local TTY rescue login; SSH password auth disabled below
     nixos.isSystemUser = lib.mkForce false; # Normal user from installation-cd-minimal
@@ -26,7 +26,7 @@
     };
   };
   environment = {
-    # TODO ensure this flake is cloned inside the ISO
+    # TODO ensure this flake is entirely copied inside the ISO at creation
     # Consider making configure.sh able to install NixOS from live ISO, auto detect situation
     shellAliases.cfg = "cd ~/.nix-flake; nixos-install-helper";
     systemPackages = [

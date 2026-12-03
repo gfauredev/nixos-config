@@ -214,6 +214,7 @@ case "$1" in
     *) flags="--fast-list --drive-chunk-size 128M" ;;
     esac
     # shellcheck disable=SC2086
+    # TODO Consider pointing restic at the rclone backend directly
     _bg rclone sync --verbose --stats 30s $flags \
       "$local_repo" "$(_remote "$drive_dest" "$USER-restic")"
   done

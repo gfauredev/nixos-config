@@ -35,14 +35,12 @@
     consoleLogLevel = 3; # Quiet boot while still surfacing kernel errors
   };
 
-  # security.apparmor.enable = lib.mkDefault true; # To configure when available
-
   services = {
     power-profiles-daemon.enable = lib.mkDefault true; # Native HWP/EC power profiles (no polling)
     thermald.enable = lib.mkDefault true; # Keep CPU cool
     localtimed.enable = lib.mkDefault true;
     chrony.enable = lib.mkDefault true; # Handles laptop suspend/resume & roaming networks
-    usbguard.enable = true; # Rules configured in private flake; root-only IPC (use sudo usbunguard)
+    usbguard.enable = lib.mkDefault false; # Enabled along private allow rules WARN recommended
     smartd.enable = true; # SMART Hard drive monitoring
     logind.settings.Login = {
       HandlePowerKey = "suspend";

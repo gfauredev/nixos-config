@@ -156,6 +156,7 @@ in
   };
 
   console.keyMap = "fr-bepo";
+  time.hardwareClockInLocalTime = lib.mkDefault false; # True for compatibility with Window$
 
   users = {
     defaultUserShell = pkgs.dash; # Only allow dash shell, reduce attack surface
@@ -166,11 +167,6 @@ in
         password = null; # Disable root login
       };
     };
-  };
-
-  time = {
-    timeZone = lib.mkDefault "Europe/Paris";
-    hardwareClockInLocalTime = lib.mkDefault false; # True for compatibility with Window$
   };
 
   networking = {

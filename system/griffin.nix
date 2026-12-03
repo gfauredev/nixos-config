@@ -15,7 +15,7 @@ in
   networking.hostId = "bbfdd0e2";
 
   imports = [
-    ./. # Systems defaults
+    ./. # Systems common defaults
     ./module/laptop.nix # Laptops specifics
     ./module/secureboot.nix # Secure Boot (Lanzaboote)
     ./module/virtualization.nix # Virtualization tools
@@ -27,18 +27,12 @@ in
   ];
 
   boot = {
-    kernelModules = [
-      "kvm-intel"
-      "snd-seq" # TEST relevance, used by musnix
-      "snd-rawmidi" # TEST relevance, used by musnix
-    ];
-    kernelParams = [ "resume_offset=5776640" ];
+    kernelModules = [ "kvm-intel" ];
     initrd = {
       availableKernelModules = [
         "xhci_pci"
         "thunderbolt"
         "nvme"
-        # "usb_storage"
         "uas"
         "sd_mod"
       ];
@@ -184,6 +178,7 @@ in
           {
             matches = [
               {
+                # Consider making this more precise
                 "node.name" = "~alsa_input.*analog-stereo"; # "alsa_input.pci-0000_00_1f.3.analog-stereo"
               }
             ];
@@ -201,14 +196,12 @@ in
     wantedBy = [
       "sound.target"
       "multi-user.target"
-      "suspend.target"
-      "hibernate.target"
+      "post-resume.target"
     ];
     after = [
       "sound.target"
       "alsa-restore.service"
-      "suspend.target"
-      "hibernate.target"
+      "post-resume.target"
     ];
     unitConfig.ConditionPathExists = "/proc/asound/PCH";
     serviceConfig = {

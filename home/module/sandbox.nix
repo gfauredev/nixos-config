@@ -8,7 +8,6 @@ let
   mkNixPak = nixpak.lib.nixpak {
     inherit lib pkgs;
   };
-
   # Shared GUI base module (Wayland, PipeWire, GPU, fonts, locale, timezone, portals, isolated /tmp)
   guiBase =
     { sloth, ... }:
@@ -33,7 +32,7 @@ let
         dieWithParent = true;
         sockets = {
           wayland = true;
-          pipewire = true;
+          pipewire = true; # TODO Ensure explicit consent (portal?) is required for each access
           pulse = true;
         };
         tmpfs = [

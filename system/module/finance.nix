@@ -38,6 +38,7 @@ in
     };
     caddy = {
       enable = true; # Local HTTPS reverse proxy (Bank Sync)
+      enableReload = false; # Fully restart instead, reload needs admin API
       globalConfig = ''
         admin off
         default_bind 127.0.0.1 ::1

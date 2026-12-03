@@ -67,6 +67,7 @@
   networking.firewall = {
     enable = lib.mkDefault true;
     # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and LocalSend (53317)
+    # TODO Consider restricting to trusted networks in private config
     allowedTCPPorts = [
       22000
       53317

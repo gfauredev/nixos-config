@@ -142,7 +142,7 @@ offset never shifts), create it with:
 ```sh
 sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile
 sudo swapon /swap/swapfile
-sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # copy into resume_offset=<value>
+sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # to set resume_offset kernel param
 ```
 
 ### _2._ Other hardware configuration

@@ -1,7 +1,7 @@
 {
   description = "Guilhem Fauré’s NixOS and Home-manager Configurations";
   inputs = {
-    self.submodules = true; # Git submodules for Typst templates
+    # self.submodules = true; # Use Git submodules from flake
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05"; # NixOS Stable
     unstablepkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # NixOS Unstable
     home-manager.url = "github:nix-community/home-manager/release-26.05";
@@ -12,7 +12,7 @@
     hardware.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     nixpak.url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
     nixpak.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
-    # impermanence.url = "github:nix-community/impermanence"; # Amnesiac root
+    # impermanence.url = "github:nix-community/impermanence"; # Amnesiac root TODO configure
     # musnix.url = "github:musnix/musnix"; # Music production, audio perf
     stylix.url = "github:danth/stylix/release-26.05"; # Color themes & fonts
     stylix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
@@ -61,13 +61,21 @@
         "uasm" # Unfree RAR module
       ];
       user-def = import ./private/user.nix; # Common users configurations
-      # Machines configs
+      # Machines configs TODO Consider deduplicating config between systems, generate from a minimal set of values like stateversion, system, name, type…
       griffin = {
         stateVersion = "25.05";
         system = "x86_64-linux";
       };
+      chimera = {
+        stateVersion = "26.11";
+        system = "x86_64-linux";
+      };
+      cerberus = {
+        stateVersion = "26.11";
+        system = "x86_64-linux";
+      };
       live = {
-        stateVersion = "26.05"; # TODO Consider always latest
+        stateVersion = "26.11"; # TODO Consider always latest
         system = "x86_64-linux";
       };
     in
@@ -90,8 +98,33 @@
           specialArgs.pkgs-unstable = perSystem.${griffin.system}.pkgs-unstable;
         };
         # Laptop: Chimera, a flying creature
-        # Desktop: Muses, goddess of arts and music
+        chimera = system {
+          modules = [
+            {
+              system.stateVersion = chimera.stateVersion;
+              nixpkgs.pkgs = perSystem.${chimera.system}.pkgs;
+            }
+            { user-def = nixpkgs.lib.mkDefault user-def; } # Example, overridden by private flake
+            ./private/system # Example, overridden by private flake
+            ./system/chimera.nix
+            lanzaboote.nixosModules.lanzaboote # Secure boot
+          ];
+          specialArgs.pkgs-unstable = perSystem.${chimera.system}.pkgs-unstable;
+        };
         # Server: Cerberus, a powerful creature with multiple heads
+        cerberus = system {
+          modules = [
+            {
+              system.stateVersion = cerberus.stateVersion;
+              nixpkgs.pkgs = perSystem.${cerberus.system}.pkgs;
+            }
+            { user-def = nixpkgs.lib.mkDefault user-def; } # Example, overridden by private flake
+            ./private/system # Example, overridden by private flake
+            ./system/cerberus.nix
+            lanzaboote.nixosModules.lanzaboote # Secure boot
+          ];
+          specialArgs.pkgs-unstable = perSystem.${cerberus.system}.pkgs-unstable;
+        };
         # NixOS live (install) ISO image, build with `nix build` thanks to default package
         live = system {
           modules = [
@@ -109,6 +142,7 @@
       };
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
       # home-manager config, enable: `home-manager --flake .#username@hostname`
+      # TODO Add all the users to all the systems by default
       homeConfigurations = nixpkgs.lib.mapAttrs' (
         _: u:
         nixpkgs.lib.nameValuePair "${u.name}@griffin" (home {

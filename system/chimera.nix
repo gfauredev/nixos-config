@@ -14,7 +14,7 @@ in
   networking.hostId = "cacabaca";
 
   imports = [
-    ./. # Systems defaults
+    ./. # Systems common defaults
     ./module/laptop.nix # Laptops specifics
     ./module/secureboot.nix # Secure Boot (Lanzaboote)
     # ./module/virtualization.nix # Virtualization tools
@@ -26,7 +26,6 @@ in
     kernelModules = [
       "kvm-intel"
     ];
-    kernelParams = [ "resume_offset=TODO" ];
     initrd = {
       availableKernelModules = [
         "xhci_pci"
@@ -168,22 +167,6 @@ in
               { "node.nick" = "Laptop Camera"; }
             ];
             actions.update-props."priority.session" = baseConfiguredPriority + 4;
-          }
-        ];
-      };
-      "51-framework-mic" = {
-        "monitor.alsa.rules" = [
-          {
-            matches = [
-              {
-                "node.name" = "~alsa_input.*analog-stereo"; # "alsa_input.pci-0000_00_1f.3.analog-stereo"
-              }
-            ];
-            actions = {
-              update-props = {
-                "api.alsa.soft-mixer" = true;
-              };
-            };
           }
         ];
       };

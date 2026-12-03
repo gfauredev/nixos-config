@@ -38,6 +38,7 @@ in
             HostHeaderValidation = true;
             LocalHostAuth = true;
           };
+          # TODO Tie exclusively to proton VPN if possible
         };
       };
     };

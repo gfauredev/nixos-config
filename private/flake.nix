@@ -3,13 +3,12 @@
   inputs = {
     self.submodules = true; # Force usage of git submodules sub flakes
     public.url = ./public; # Most of the config in this public Git repository
-    sops.url = "github:Mic92/sops-nix"; # Encrypted secrets management
+    # sops.url = "github:Mic92/sops-nix"; # Encrypted secrets management
   };
   outputs =
     {
       self,
       public,
-      sops,
     }:
     let
       user-def = import ./user.nix; # Common users configurations
