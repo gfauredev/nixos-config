@@ -5,7 +5,10 @@
   nix = {
     daemonCPUSchedPolicy = "idle";
     daemonIOSchedClass = "idle";
-    optimise.automatic = lib.mkDefault true; # Scheduled hard-link dedup (avoids per-write fsync)
+    optimise = {
+      automatic = lib.mkDefault true; # Scheduled hard-link dedup (avoids per-write fsync)
+      dates = lib.mkDefault [ "weekly" ];
+    };
     gc = {
       automatic = lib.mkDefault true;
       dates = lib.mkDefault "weekly";
@@ -41,10 +44,8 @@
     chrony.enable = lib.mkDefault true; # Handles laptop suspend/resume & roaming networks
     usbguard.enable = true; # Rules configured in private flake; root-only IPC (use sudo usbunguard)
     smartd.enable = true; # SMART Hard drive monitoring
-    qbittorrent.enable = true;
-    autobrr.enable = true;
     logind.settings.Login = {
-      HandlePowerKey = "hibernate";
+      HandlePowerKey = "suspend";
       HandlePowerKeyLongPress = "reboot";
       HandleLidSwitch = "suspend";
     };
@@ -52,31 +53,11 @@
       autodetect = true;
       notifications.systembus-notify.enable = true;
     };
-    qbittorrent = {
-      webuiPort = 7575;
-      serverConfig = {
-        LegalNotice.Accepted = true;
-        Preferences = {
-          WebUI = {
-            Address = "127.0.0.1";
-            AuthSubnetWhitelistEnabled = true;
-            AuthSubnetWhitelist = "127.0.0.1/32,::1/128";
-            LocalHostAuth = false;
-          };
-        };
-      };
-    };
-    autobrr = {
-      secretFile = "/var/lib/autobrr-session-secret";
-      settings = {
-        host = "127.0.0.1";
-        port = 7474;
-        checkForUpdates = false;
-      };
-    };
   };
 
   environment.systemPackages = with pkgs; [
     bubblewrap # Unprivileged sandboxing
+    wireshark-cli # Wireshark CLI
+    kismet # Wireless network sniffer
   ];
 }
