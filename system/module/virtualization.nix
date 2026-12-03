@@ -1,4 +1,9 @@
-{ pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   virtualisation = {
     libvirtd.enable = true; # KVM/QEMU daemon
@@ -37,23 +42,17 @@
     allowedTCPPorts = [ 53 ];
   };
 
-  # Allow rootful Podman container overlays to execute binaries despite noexec on /
-  # fileSystems."/var/lib/containers" = {
-  #   depends = [ "/" ];
-  #   device = "/var/lib/containers";
-  #   fsType = "none";
-  #   options = [
-  #     "bind"
-  #     "exec"
-  #     "nodev"
-  #     "nosuid"
-  #     "noatime"
-  #     "nofail"
-  #   ];
-  # };
+  # Authorize @wheel for libvirt via polkit prompt (cached per session) instead of passwordless libvirtd group
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (action.id == "org.libvirt.unix.manage" && subject.isInGroup("wheel")) {
+        return polkit.Result.AUTH_ADMIN_KEEP;
+      }
+    });
+  '';
+  # Rootful Podman is intentionally unsupported (no /var/lib/containers exec bind mount); use rootless Podman
 
   systemd.tmpfiles.rules = [
-    # "d /var/lib/containers 0755 root root -"
     "d /var/lib/libvirt 0755 root root -"
     "h /var/lib/libvirt - - - - +C"
     "d /var/lib/libvirt/images 0711 root root -"
@@ -61,7 +60,7 @@
   ];
 
   boot = {
-    kernelParams = [
+    kernelParams = lib.optionals config.hardware.cpu.intel.updateMicrocode [
       "intel_iommu=on"
       "iommu=pt"
     ];
@@ -71,9 +70,6 @@
   };
 
   environment.systemPackages = with pkgs; [
-    # gvisor # Sandbox runtime for containers
-    # gvproxy
-    # cloud-init # Cloud instance initialization tool
-    podman-compose # YAML files defining container(s)
+    podman-compose # YAML files defining containers combinations
   ];
 }
