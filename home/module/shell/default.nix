@@ -61,8 +61,6 @@
       ripgrep-all # ripgrep for non-text files
       trash-cli # Manage a trash from CLI, used in scripts, not nush
       timezone # Set timezone according to IP geolocation
-      # rust-script # Use Rust in single file scripts
-      # teamtype # Local text file collaboration
     ];
 
   home = {

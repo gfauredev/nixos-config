@@ -34,7 +34,7 @@
         pkgs-unstable.nixfmt # Formatter
         pkgs-unstable.nixfmt-tree # Format a whole directory of nix files
         openscad-lsp # Code based 3D CAD LSP
-        rust-analyzer # Globally for rust-script
+        rust-analyzer # For eventual Rust code in config
         shellcheck # Shell script analysis
         shfmt # Shell script formatter
         taplo # TOML LSP
