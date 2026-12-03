@@ -1,5 +1,4 @@
-{ pkgs, ... }:
-{
+_: {
   services = {
     keyd.enable = true; # A key remapping daemon for Linux, see man keyd(1)
     kanata.enable = false; # Modern advanced keyboard remapping, see https://github.com/jtroo/kanata/tree/main/docs TEST
@@ -54,9 +53,6 @@
                 f = "C-end"; # Go to the document’s end (e)
               }
               // exit;
-              "meta+shift" = {
-                "g" = "command(${pkgs.systemd}/bin/systemctl suspend)";
-              };
               control = {
                 mute = "micmute";
                 volumeup = "f14";
