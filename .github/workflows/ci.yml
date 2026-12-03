@@ -1,0 +1,59 @@
+name: Nix Flake CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-build:
+    name: Check, build & push to Cachix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space for Nix builds
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Configure Cachix (read-only during build)
+        uses: cachix/cachix-action@v16
+        with:
+          name: gfauredev
+          skipPush: true
+
+      - name: Run flake checks (nixfmt, statix, deadnix, shellcheck, gitleaks, evals)
+        run: nix flake check --show-trace
+
+      - name: Build all NixOS, Home Manager, Live ISO, and DevShell outputs
+        run: |
+          nix build --no-link --print-out-paths \
+            .#nixosConfigurations.griffin.config.system.build.toplevel \
+            .#nixosConfigurations.chimera.config.system.build.toplevel \
+            .#nixosConfigurations.cerberus.config.system.build.toplevel \
+            .#packages.x86_64-linux.default \
+            .#homeConfigurations."gf@griffin".activationPackage \
+            .#homeConfigurations."gf@chimera".activationPackage \
+            .#homeConfigurations."gf@cerberus".activationPackage \
+            .#devShells.x86_64-linux.default \
+            > /tmp/built-paths.txt
+
+      - name: Push verified build outputs to Cachix
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CACHIX_AUTH_TOKEN != ''
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: cachix push gfauredev < /tmp/built-paths.txt
