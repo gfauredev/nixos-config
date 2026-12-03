@@ -51,31 +51,33 @@ let
     # Git
     ginit = "git init";
     clone = "git clone --verbose";
-    status = "git status --short --branch";
     fetch = "git fetch --verbose";
     pull = "git pull --recurse-submodules --jobs=8";
-    remote = "git remote --verbose";
-    checkout = "git checkout";
-    gadd = "git add --verbose";
-    commit = "git commit --verbose"; # Smarter function
-    amend = "git commit --amend"; # Smarter function
-    push = "git push --verbose";
-    merge = "git merge";
-    rebase = "git rebase";
-    switch = "git switch";
-    branch = "git branch";
-    revert = "git revert";
-    clean = "git clean --interactive -dx";
-    stash = "git stash";
-    giff = "git diff";
-    worktree = "git worktree";
+    status = "git status --short --branch";
     logg = "git log --oneline";
+    showg = "git show";
+    giff = "git diff";
     graph = "git log --graph --oneline --all --decorate";
-    geset = "git reset";
-    unamend = "git reset --soft HEAD@{1}";
+    remote = "git remote --verbose";
+    check = "git checkout";
+    branch = "git branch";
+    switch = "git switch";
+    worktree = "git worktree";
+    submod = "git submodule";
+    gadd = "git add --verbose";
     unstage = "git restore --staged";
     untrack = "git rm -r --cached";
+    commit = "git commit --verbose";
+    amend = "git commit --amend";
+    unamend = "git reset --soft HEAD@{1}";
+    merge = "git merge";
+    rebase = "git rebase";
+    revert = "git revert";
+    stash = "git stash";
+    clean = "git clean --interactive -dx";
+    geset = "git reset";
     leak = "gitleaks dir --max-target-megabytes 1 --verbose";
+    push = "git push --verbose";
   };
 in
 {
