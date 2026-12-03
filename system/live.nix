@@ -2,9 +2,9 @@
 {
   networking.hostName = "LiveNixOS";
   imports = [ ./default.nix ];
-  users = {
-    extraUsers.root.password = lib.mkOverride 50 "root"; # Local TTY rescue login; SSH password auth disabled below
-    users.nixos.isSystemUser = lib.mkForce false; # Normal user from installation-cd-minimal
+  users.users = {
+    root.password = lib.mkOverride 50 "root"; # Local TTY rescue login; SSH password auth disabled below
+    nixos.isSystemUser = lib.mkForce false; # Normal user from installation-cd-minimal
   };
   systemd = {
     services.sshd.wantedBy = pkgs.lib.mkForce [ "multi-user.target" ];
