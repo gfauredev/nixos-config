@@ -20,6 +20,7 @@ in
     initrd.luks.devices.${luksDev} = {
       device = lib.mkDefault "/dev/nvme0n1p2";
       allowDiscards = true;
+      bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
     };
     resumeDevice = lib.mkDefault "/dev/mapper/${luksDev}"; # Use UUID=… instead
     # WARN Set resume_offset in kernelParams to allow resuming from swapfile
