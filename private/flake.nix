@@ -25,7 +25,7 @@
           modules = [
             ./system
             { inherit user-def; }
-            { environment.etc.config-flake.source = self; } # Include this repo
+            { environment.etc.nix-flake.source = self; } # Include this repo
           ];
         };
       };

@@ -26,9 +26,8 @@
     };
   };
   environment = {
-    # TODO ensure this flake is entirely copied inside the ISO at creation
     # Consider making configure.sh able to install NixOS from live ISO, auto detect situation
-    shellAliases.cfg = "cd ~/.nix-flake; nixos-install-helper";
+    shellAliases.cfg = "cd /etc/nix-flake; nixos-install-helper";
     systemPackages = [
       (pkgs.writeShellScriptBin "nixos-install-helper" ''
         grep '### _1._' -A 42 public/README.md
