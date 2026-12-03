@@ -28,7 +28,9 @@ let
             [ -f "$f" ] && substituteInPlace "$f" --replace-quiet "${pkg}" "$out"
           done
         fi
-        wrapProgram "$out/bin/${prog}" ${lib.concatMapStringsSep " " (f: "--add-flags ${lib.escapeShellArg f}") flags}
+        wrapProgram "$out/bin/${prog}" ${
+          lib.concatMapStringsSep " " (f: "--add-flags ${lib.escapeShellArg f}") flags
+        }
       '';
       meta = (pkg.meta or { }) // {
         mainProgram = prog;

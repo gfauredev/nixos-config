@@ -246,7 +246,10 @@
                   {
                     name = "eval-nixos-${hostName}";
                     value = pkgs.runCommand "eval-nixos-${hostName}" { } ''
-                      printf '%s\n' ${builtins.unsafeDiscardStringContext self.nixosConfigurations.${hostName}.config.system.build.toplevel.drvPath} > $out
+                      printf '%s\n' ${
+                        builtins.unsafeDiscardStringContext
+                          self.nixosConfigurations.${hostName}.config.system.build.toplevel.drvPath
+                      } > $out
                     '';
                   }
                   {
