@@ -4,6 +4,9 @@
   config,
   ...
 }:
+let
+  readScript = path: lib.removePrefix "#!/bin/sh\n" (builtins.readFile path);
+in
 {
   imports = [
     ./alias.nix
@@ -11,40 +14,141 @@
   ];
   home.packages =
     with pkgs;
-    with lib;
     let
-      backup = writeScriptBin "back" (readFile ./script/backup.sh);
+      backup = writeShellApplication {
+        name = "back";
+        runtimeInputs = [
+          coreutils
+          findutils
+          gnused
+          rclone
+          restic
+          rsync
+          systemd
+          trash-cli
+        ];
+        text = readScript ./script/backup.sh;
+      };
       # TODO make this script a package available in this flake’s nix shell (dev environment)
-      configure = writeShellScriptBin "cfg" ''
-        cd ${lib.escapeShellArg config.location} || exit 1
-        exec ${writeScript "configure" (readFile ./script/configure.sh)} "$@"
-      '';
-      develop = writeShellScriptBin "dev" ''
-        set -eu
-        if [ "$#" -ne 1 ] || [ -z "$1" ]; then
-          printf 'Usage: dev <template>\n' >&2
-          exit 2
-        fi
-        nix flake init --template ${lib.escapeShellArg config.dev-templates}#"$1" &&
-          direnv allow
-      '';
-      date-edit = writeScriptBin "de" (readFile ./script/date-edit.sh);
-      drive = writeScriptBin "drive" (readFile ./script/drive.sh);
-      extract = writeScriptBin "ex" (readFile ./script/extract.sh);
-      inhibit = writeScriptBin "inhib" (readFile ../launcher/vicinae/script/inhib.sh);
-      smart-commit = writeScriptBin "cmt" (readFile ./script/smart-commit.sh);
-      smart-terminal = writeShellScriptBin "t" ''
-        TERM_EXEC=${lib.escapeShellArg config.term.exec} \
-          exec ${writeScript "smart-terminal" (readFile ./script/smart-terminal.sh)} "$@"
-      '';
-      typst-compile = writeScriptBin "typ" (readFile ./script/typ.sh);
-      usb-mount = writeScriptBin "mount.usb" (readFile ./script/usb.sh);
-      timezone = writeShellScriptBin "tz" ''
-        tz=$(${pkgs.curl}/bin/curl -fsS https://ipapi.co/timezone) &&
-          [ -n "$tz" ] &&
-          timedatectl list-timezones | grep -Fxq "$tz" &&
-          timedatectl set-timezone "$tz"
-      '';
+      configure = writeShellApplication {
+        name = "cfg";
+        runtimeInputs = [
+          coreutils
+          git
+          gnused
+          nix
+          openssh
+          systemd
+        ];
+        text = ''
+          cd ${lib.escapeShellArg config.location} || exit 1
+          ${readScript ./script/configure.sh}
+        '';
+      };
+      develop = writeShellApplication {
+        name = "dev";
+        runtimeInputs = [
+          direnv
+          nix
+        ];
+        text = ''
+          if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+            printf 'Usage: dev <template>\n' >&2
+            exit 2
+          fi
+          nix flake init --template ${lib.escapeShellArg config.dev-templates}#"$1" &&
+            direnv allow
+        '';
+      };
+      date-edit = writeShellApplication {
+        name = "de";
+        runtimeInputs = [ coreutils ];
+        text = readScript ./script/date-edit.sh;
+      };
+      drive = writeShellApplication {
+        name = "drive";
+        runtimeInputs = [
+          coreutils
+          rclone
+        ];
+        text = readScript ./script/drive.sh;
+      };
+      extract = writeShellApplication {
+        name = "ex";
+        runtimeInputs = [
+          brotli
+          bzip2
+          coreutils
+          gzip
+          libarchive
+          lz4
+          squashfsTools
+          trash-cli
+          xz
+          zstd
+        ];
+        text = readScript ./script/extract.sh;
+      };
+      inhibit = writeShellApplication {
+        name = "inhib";
+        runtimeInputs = [
+          coreutils
+          gnused
+          libnotify
+          procps
+          systemd
+        ];
+        text = readScript ../launcher/vicinae/script/inhib.sh;
+      };
+      smart-commit = writeShellApplication {
+        name = "cmt";
+        runtimeInputs = [
+          git
+          gitmoji-cli
+        ];
+        text = readScript ./script/smart-commit.sh;
+      };
+      smart-terminal = writeShellApplication {
+        name = "t";
+        runtimeEnv = lib.optionalAttrs (config ? term) {
+          TERM_EXEC = config.term.exec;
+        };
+        text = readScript ./script/smart-terminal.sh;
+      };
+      typst-compile = writeShellApplication {
+        name = "typ";
+        runtimeInputs = [
+          coreutils
+          findutils
+          typst
+        ];
+        text = readScript ./script/typ.sh;
+      };
+      usb-mount = writeShellApplication {
+        name = "mount.usb";
+        runtimeInputs = [
+          coreutils
+          gnugrep
+          smartmontools
+          udisks
+          util-linux
+        ];
+        text = readScript ./script/usb.sh;
+      };
+      timezone = writeShellApplication {
+        name = "tz";
+        runtimeInputs = [
+          curl
+          gnugrep
+          systemd
+        ];
+        text = ''
+          tz=$(curl -fsS https://ipapi.co/timezone) &&
+            [ -n "$tz" ] &&
+            timedatectl list-timezones | grep -Fxq "$tz" &&
+            timedatectl set-timezone "$tz"
+        '';
+      };
     in
     [
       backup # Backup with restic or rsync

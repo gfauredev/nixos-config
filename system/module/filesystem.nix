@@ -1,32 +1,35 @@
-{ lib, ... }: # Default filesystems
+{ config, lib, ... }: # Default filesystems
 let
   luksDev = "cryptroot";
-in
-{
-  fileSystems."/boot" = {
-    device = lib.mkDefault "/dev/nvme0n1p1"; # WARN Replace by actual part UUID
-    fsType = "vfat";
+  execHomes = map (u: u.home) (builtins.attrValues config.user-def.users);
+  execBind = path: {
+    depends = [ "/home" ];
+    device = path;
+    fsType = "none"; # Bind mount
     options = [
-      "noexec" # Security hardening
+      "bind" # Mount the directory on itself
+      "exec" # Overrides 'noexec' from /home
       "nodev" # Security hardening
       "nosuid" # Security hardening
-      "uid=0" # Ensure everything in the partition belongs to root
-      "gid=0" # Ensure everything in the partition belongs to root
-      "umask=077" # Make root the only one able to read or write into it
+      "noatime" # Reduce writes (preserve SSDs)
+      "nofail" # Don't fail if not present
     ];
   };
-
-  boot = {
-    initrd.luks.devices.${luksDev} = {
-      device = lib.mkDefault "/dev/nvme0n1p2";
-      allowDiscards = true;
-      bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
-    };
-    resumeDevice = lib.mkDefault "/dev/mapper/${luksDev}"; # Use UUID=… instead
-    # Set resume_offset kernelParams to resume after hibernating into swapfile
-  };
-
+in
+{
   fileSystems = {
+    "/boot" = {
+      device = lib.mkDefault "/dev/nvme0n1p1"; # WARN Replace by actual part UUID
+      fsType = "vfat";
+      options = [
+        "noexec" # Security hardening
+        "nodev" # Security hardening
+        "nosuid" # Security hardening
+        "uid=0" # Ensure everything in the partition belongs to root
+        "gid=0" # Ensure everything in the partition belongs to root
+        "umask=077" # Make root the only one able to read or write into it
+      ];
+    };
     "/" = {
       device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
       fsType = "btrfs";
@@ -97,6 +100,25 @@ in
         "size=6G"
       ];
     };
+  }
+  // (builtins.listToAttrs (
+    builtins.concatMap (
+      home:
+      map (dir: {
+        name = "${home}/${dir}";
+        value = execBind "${home}/${dir}";
+      }) config.filesystem.execHomeDirs
+    ) execHomes
+  ));
+
+  boot = {
+    initrd.luks.devices.${luksDev} = {
+      device = lib.mkDefault "/dev/nvme0n1p2";
+      allowDiscards = true;
+      bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
+    };
+    resumeDevice = lib.mkDefault "/dev/mapper/${luksDev}"; # Use UUID=… instead
+    # Set resume_offset kernelParams to resume after hibernating into swapfile
   };
 
   # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd

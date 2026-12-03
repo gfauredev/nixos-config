@@ -1,5 +1,12 @@
 { lib, ... }:
 {
+  imports = [ ./machine.nix ];
+
+  isServer = lib.mkDefault true;
+
+  # Cross-build ARM images on servers too
+  boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
+
   services = {
     nfs.server.enable = lib.mkDefault false;
     openssh = {

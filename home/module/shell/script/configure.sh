@@ -14,6 +14,7 @@ commit_msg=''  # Message to be constructed with remaining arguments
 commit_type='' # Type of commit, new feature, bugfix…
 has_subflake=false
 INHIBIT_PID=""
+SUDO_KEEPALIVE_PID=""
 STTY_SAVE=""
 
 _inhibit_start() {
@@ -32,8 +33,30 @@ _inhibit_stop() {
   fi
 }
 
+_sudo_keepalive_start() {
+  if [ -z "$SUDO_KEEPALIVE_PID" ]; then
+    sudo -v
+    (
+      while kill -0 "$$" 2>/dev/null; do
+        sleep 60
+        sudo -n -v 2>/dev/null || exit 0
+      done
+    ) >/dev/null 2>&1 </dev/null &
+    SUDO_KEEPALIVE_PID=$!
+  fi
+}
+
+_sudo_keepalive_stop() {
+  if [ -n "$SUDO_KEEPALIVE_PID" ]; then
+    kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+    wait "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+    SUDO_KEEPALIVE_PID=""
+  fi
+}
+
 _cleanup() {
-  [ -n "$STTY_SAVE" ] && stty "$STTY_SAVE" 2>/dev/null || true
+  if [ -n "$STTY_SAVE" ]; then stty "$STTY_SAVE" 2>/dev/null || true; fi
+  _sudo_keepalive_stop
   _inhibit_stop
   return 0
 }
@@ -43,20 +66,20 @@ trap 'exit 130' INT TERM HUP
 
 show_help() {
   echo "Default: edit the configuration, amend or commit the changes, rebuild."
-  echo "The following arguments can be passed in any order."
+  echo "Defined arguments can be passed in any order before a commit message."
   echo
   echo "- c[d]:       Open the default shell ($SHELL) in the flake config dir."
   echo "- l[og]:      Display Git logs and status of the configuration’s repo."
-  echo "- p[ush]:     Push the Git repositories after sucessful rebuild."
+  echo "- p[ush]:     Push the Git repositories after successful rebuild."
   echo
-  echo "- re[build]:  Force home config rebuild even if no edits."
+  echo "- re[build]:  Rebuild home config without opening the editor."
   echo "- s[ystem]:   Rebuild the NixOS system with nixos-rebuild (asks sudo)."
   echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
   echo "- loc[al]:    Evaluate local ./public tree without pushing (auto-enabled offline)."
   echo
   echo "- [--]h[elp]: Show this help message (and exit)."
   echo
-  echo "Power state change (last argument superseedes if several):"
+  echo "Power state change (last argument supersedes if several):"
   echo "  - [power]off: Turn computer off after all actions."
   echo "  - [re]boot:   Reboot computer after all actions."
   echo "  - sleep|sus:  Suspend computer after all actions."
@@ -154,13 +177,21 @@ update_subflake_inputs() {
     printf '%s: Update flake inputs\n' "$SUBFLAKE"
     regular
     nix flake update --flake "./$SUBFLAKE" --commit-lock-file || return
-    git -C "$SUBFLAKE" push || return
-    update_toplevel_inputs || return
-    emph
-    printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
-    regular
-    git add "$SUBFLAKE" flake.lock
-    git commit --message "flake.lock: update inputs"
+    if [ "$local_mode" = false ]; then
+      git -C "$SUBFLAKE" push || return
+      update_toplevel_inputs || return
+    else
+      emph
+      printf 'Local mode: skipping %s push and top-level lock update\n' "$SUBFLAKE"
+      regular
+    fi
+    if has_repo_changed . "$SUBFLAKE" flake.lock; then
+      emph
+      printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
+      regular
+      git add "$SUBFLAKE" flake.lock
+      git commit --message "flake.lock: update inputs"
+    fi
   else
     update_toplevel_inputs || return
     if has_repo_changed . flake.lock; then
@@ -302,6 +333,7 @@ rebuild_system_cmd() {
     regular
     return 1
   fi
+  _sudo_keepalive_stop
 }
 
 rebuild_home_cmd() {
@@ -388,7 +420,7 @@ while [ "$#" -gt 0 ]; do
     update_inputs=true
     ;;
   s | sy | sys | system | os)
-    sudo echo 'Asked sudo now for later'
+    _sudo_keepalive_start
     rebuild_system=true
     ;;
   r | re | rebuild)
@@ -444,7 +476,8 @@ if [ -n "$commit_msg" ]; then
   edit
   commit_all "$commit_msg"
 else
-  if [ "$update_inputs" = false ] && [ "$push_repositories" = false ]; then
+  if [ "$update_inputs" = false ] && [ "$push_repositories" = false ] &&
+    [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ]; then
     edit
   fi
   amend_all
@@ -456,16 +489,22 @@ if [ "$rebuild_home" = true ]; then
   rebuild_home_cmd || exit
 fi
 if [ "$push_repositories" = true ]; then
-  # Rebase interactively before pushing, if not doing any other operations
-  if [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ] &&
-    [ "$update_inputs" = false ] &&
-    [ -z "$commit_msg" ] && [ -z "$power_state" ]; then
-    rebase_all
+  if [ "$local_mode" = true ]; then
+    emph
+    printf 'Local mode: skipping git push\n'
+    regular
+  else
+    # Rebase interactively before pushing, if not doing any other operations
+    if [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ] &&
+      [ "$update_inputs" = false ] &&
+      [ -z "$commit_msg" ] && [ -z "$power_state" ]; then
+      rebase_all
+    fi
+    emph
+    printf 'top-level: Push flake repository (pushes submodules too)\n'
+    regular
+    git push
   fi
-  emph
-  printf 'top-level: Push flake repository (pushes submodules too)\n'
-  regular
-  git push
 fi
 if [ -n "$power_state" ]; then
   # Release inhibitor cleanly before invoking systemctl (no sleep race)

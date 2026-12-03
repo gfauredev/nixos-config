@@ -1,4 +1,5 @@
 #!/bin/sh
+set -eu
 
 # Detect available trash command
 TRASH_CMD=""
@@ -25,7 +26,16 @@ require_cmd() {
   return 0
 }
 
-if [ -z "$1" ]; then
+tmp_dir=""
+_cleanup_tmp() {
+  if [ -n "$tmp_dir" ]; then
+    rm -rf -- "$tmp_dir" 2>/dev/null || true
+    tmp_dir=""
+  fi
+  trap - EXIT INT TERM HUP
+}
+
+if [ -z "${1:-}" ]; then
   echo "Usage: extract <path/file_name>.<ext>"
   echo "       extract <path/file_name_1.ext> [path/file_name_2.ext] ..."
   exit 1
@@ -63,8 +73,8 @@ for n in "$@"; do
 
   # Create an isolated temporary folder in current directory
   tmp_dir=$(mktemp -d ./.extract_tmp_XXXXXX) || continue
-  trap 'rm -rf "$tmp_dir" 2>/dev/null' EXIT
-  trap 'rm -rf "$tmp_dir" 2>/dev/null; exit 130' INT TERM HUP
+  trap '_cleanup_tmp' EXIT
+  trap '_cleanup_tmp; exit 130' INT TERM HUP
 
   extract_status=0
 
@@ -84,11 +94,10 @@ for n in "$@"; do
     *.xar | *.pkg | \
     *.lha | *.lzh)
     require_cmd bsdtar "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    (cd "$tmp_dir" && bsdtar -xvf "$abs_archive")
-    extract_status=$?
+    (cd "$tmp_dir" && bsdtar -xvf "$abs_archive") || extract_status=$?
     ;;
 
   # ==========================================
@@ -96,62 +105,54 @@ for n in "$@"; do
   # ==========================================
   *.cbr | *.rar)
     if command -v unrar >/dev/null 2>&1; then
-      (cd "$tmp_dir" && unrar x "$abs_archive")
-      extract_status=$?
+      (cd "$tmp_dir" && unrar x "$abs_archive") || extract_status=$?
     elif [ -n "$SEVENZ_CMD" ]; then
-      (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive")
-      extract_status=$?
+      (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive") || extract_status=$?
     else
       echo "extract: 'unrar' or '7zz'/'7z' is required to extract '$n' (bsdtar has limited RAR5 support)" >&2
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     fi
     ;;
   *.cba | *.ace)
     require_cmd unace "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    (cd "$tmp_dir" && unace x "$abs_archive")
-    extract_status=$?
+    (cd "$tmp_dir" && unace x "$abs_archive") || extract_status=$?
     ;;
   *.arj)
     if [ -n "$SEVENZ_CMD" ]; then
-      (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive")
-      extract_status=$?
+      (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive") || extract_status=$?
     else
       require_cmd arj "$n" || {
-        rm -rf "$tmp_dir"
+        _cleanup_tmp
         continue
       }
-      (cd "$tmp_dir" && arj x -y "$abs_archive")
-      extract_status=$?
+      (cd "$tmp_dir" && arj x -y "$abs_archive") || extract_status=$?
     fi
     ;;
   *.chm | *.dmg | *.exe | *.msi | *.wim)
     if [ -z "$SEVENZ_CMD" ]; then
       echo "extract: '7zz' or '7z' is required to extract '$n' but is not installed" >&2
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     fi
-    (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive")
-    extract_status=$?
+    (cd "$tmp_dir" && "$SEVENZ_CMD" x "$abs_archive") || extract_status=$?
     ;;
   *.squashfs | *.sfs)
     require_cmd unsquashfs "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    (cd "$tmp_dir" && unsquashfs -d . "$abs_archive")
-    extract_status=$?
+    (cd "$tmp_dir" && unsquashfs -f -d . "$abs_archive") || extract_status=$?
     ;;
   *.zpaq)
     require_cmd zpaq "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    (cd "$tmp_dir" && zpaq x "$abs_archive")
-    extract_status=$?
+    (cd "$tmp_dir" && zpaq x "$abs_archive") || extract_status=$?
     ;;
 
   # ==========================================
@@ -159,88 +160,78 @@ for n in "$@"; do
   # ==========================================
   *.gz)
     require_cmd gzip "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    gzip -dc "$abs_archive" >"$tmp_dir/$dest_name"
-    extract_status=$?
+    gzip -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     ;;
   *.bz2)
     require_cmd bzip2 "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    bzip2 -dc "$abs_archive" >"$tmp_dir/$dest_name"
-    extract_status=$?
+    bzip2 -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     ;;
   *.xz)
     require_cmd xz "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    xz -dc "$abs_archive" >"$tmp_dir/$dest_name"
-    extract_status=$?
+    xz -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     ;;
   *.lzma)
     if command -v unlzma >/dev/null 2>&1; then
-      unlzma -c "$abs_archive" >"$tmp_dir/$dest_name"
-      extract_status=$?
+      unlzma -c "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     else
       require_cmd xz "$n" || {
-        rm -rf "$tmp_dir"
+        _cleanup_tmp
         continue
       }
-      xz --format=lzma -dc "$abs_archive" >"$tmp_dir/$dest_name"
-      extract_status=$?
+      xz --format=lzma -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     fi
     ;;
   *.zst | *.zstd)
     require_cmd zstd "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    zstd -dc "$abs_archive" >"$tmp_dir/$dest_name"
-    extract_status=$?
+    zstd -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     ;;
   *.lz4)
     require_cmd lz4 "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    lz4 -dc "$abs_archive" >"$tmp_dir/$dest_name"
-    extract_status=$?
+    lz4 -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     ;;
   *.br)
     require_cmd brotli "$n" || {
-      rm -rf "$tmp_dir"
+      _cleanup_tmp
       continue
     }
-    brotli -dc "$abs_archive" >"$tmp_dir/$dest_name"
-    extract_status=$?
+    brotli -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     ;;
   *.z)
     if command -v uncompress >/dev/null 2>&1; then
-      uncompress -c "$abs_archive" >"$tmp_dir/$dest_name"
-      extract_status=$?
+      uncompress -c "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     else
       require_cmd gzip "$n" || {
-        rm -rf "$tmp_dir"
+        _cleanup_tmp
         continue
       }
-      gzip -dc "$abs_archive" >"$tmp_dir/$dest_name"
-      extract_status=$?
+      gzip -dc "$abs_archive" >"$tmp_dir/$dest_name" || extract_status=$?
     fi
     ;;
   *)
     echo "extract: '$n' - unknown archive method" >&2
-    rm -rf "$tmp_dir"
+    _cleanup_tmp
     continue
     ;;
   esac
 
-  if [ $extract_status -ne 0 ]; then
+  if [ "$extract_status" -ne 0 ]; then
     echo "extract: extraction failed for '$n'" >&2
-    rm -rf "$tmp_dir"
+    _cleanup_tmp
     continue
   fi
 
@@ -258,25 +249,24 @@ for n in "$@"; do
   if [ "$count" -gt 1 ]; then
     if [ -e "$dest_name" ] || [ -L "$dest_name" ]; then
       echo "extract: collision error: target directory '$dest_name' already exists" >&2
-      rm -rf -- "$tmp_dir"
-      trap - EXIT INT TERM HUP
+      _cleanup_tmp
       continue
     fi
     mv -- "$tmp_dir" "$dest_name"
+    tmp_dir=""
+    trap - EXIT INT TERM HUP
   elif [ "$count" -eq 1 ]; then
     item_name="$(basename -- "$single_item")"
     if [ -e "$item_name" ] || [ -L "$item_name" ]; then
       echo "extract: collision error: target '$item_name' already exists" >&2
-      rm -rf -- "$tmp_dir"
-      trap - EXIT INT TERM HUP
+      _cleanup_tmp
       continue
     fi
     mv -- "$single_item" ./
-    rm -rf -- "$tmp_dir"
+    _cleanup_tmp
   else
-    rm -rf -- "$tmp_dir"
+    _cleanup_tmp
   fi
-  trap - EXIT INT TERM HUP
 
   # Trash the archive if supported
   if [ -n "$TRASH_CMD" ]; then

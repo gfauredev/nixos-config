@@ -17,7 +17,7 @@ esac
 
 if [ "$#" -eq 0 ]; then
   # By default: compile the most recently modified Typst file
-  latest=$(find . -maxdepth 1 -name '*.typ' -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
+  latest=$(find . -maxdepth 1 -name '*.typ' -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2- || true)
   if [ -z "$latest" ]; then
     echo "typ: no .typ files found in current directory" >&2
     exit 1

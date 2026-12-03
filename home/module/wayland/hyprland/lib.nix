@@ -12,6 +12,17 @@ let
   mkExecBindOpts =
     opts: key: cmd: description:
     mkBindOpts opts key "hl.dsp.exec_cmd([=[${cmd}]=])" description;
+
+  # Fall back to config.launch.app if the workspace's target executable is not installed on this host
+  withAppFallback =
+    cmd:
+    let
+      bin = builtins.head (lib.splitString " " cmd);
+    in
+    if cmd == config.launch.app then
+      cmd
+    else
+      "sh -c 'if command -v \"$1\" >/dev/null 2>&1; then exec sh -c \"$2\"; else exec sh -c \"$3\"; fi' _ ${lib.escapeShellArg bin} ${lib.escapeShellArg cmd} ${lib.escapeShellArg config.launch.app}";
 in
 {
   inherit mkBindOpts mkExecBindOpts;
@@ -24,8 +35,8 @@ in
       lib.mapAttrsToList (
         key: ws:
         let
-          already = ws.already or config.launch.app;
-          empty = ws.empty or config.launch.app;
+          already = withAppFallback (ws.already or config.launch.app);
+          empty = withAppFallback (ws.empty or config.launch.app);
           alreadyRule = lib.optionalString (ws ? alreadyRule) "; ${ws.alreadyRule}";
           emptyRule = lib.optionalString (ws ? emptyRule) "; ${ws.emptyRule}";
         in

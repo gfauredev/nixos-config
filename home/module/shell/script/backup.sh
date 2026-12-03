@@ -21,17 +21,17 @@ Usage: $(basename "$0") <destination> [cloud_destinations...]
 
   *drive* <remote>...        rclone sync IMPORTANT, copy ARCHIVE to each remote
   *back* <repo> [remote]...  restic backup IMPORTANT + ARCHIVE to <repo>,
-                             then rclone sync the repo to each remote
+                             then restic copy to each remote via restic's rclone backend
   <path>                     rsync IMPORTANT to <path>
 EOF
 }
 
 _cleanup() {
-  [ -n "$STTY_SAVE" ] && stty "$STTY_SAVE" 2>/dev/null
-  [ -n "$INHIBIT_PID" ] && kill "$INHIBIT_PID" 2>/dev/null
-  [ -n "$DU_EXCLUDE" ] && rm -f "$DU_EXCLUDE" 2>/dev/null
+  if [ -n "$STTY_SAVE" ]; then stty "$STTY_SAVE" 2>/dev/null || true; fi
+  if [ -n "$INHIBIT_PID" ]; then kill "$INHIBIT_PID" 2>/dev/null || true; fi
+  if [ -n "$DU_EXCLUDE" ]; then rm -f "$DU_EXCLUDE" 2>/dev/null || true; fi
   for log in $BG_LOGS; do
-    rm -f "$log" 2>/dev/null
+    rm -f "$log" 2>/dev/null || true
   done
   return 0
 }
@@ -39,10 +39,12 @@ _cleanup() {
 # Hold one inhibitor lock for the whole script lifetime
 # tail --pid makes it release itself even if this script gets SIGKILLed
 _inhibit_start() {
-  systemd-inhibit --what="shutdown:sleep:handle-lid-switch" --who="backup.sh" \
-    --why="Backup started at $(date +%R) in progress" \
-    tail --pid=$$ -f /dev/null &
-  INHIBIT_PID=$!
+  if command -v systemd-inhibit >/dev/null 2>&1; then
+    systemd-inhibit --what="shutdown:sleep:handle-lid-switch" --who="backup.sh" \
+      --why="Backup started at $(date +%R) in progress" \
+      tail --pid=$$ -f /dev/null &
+    INHIBIT_PID=$!
+  fi
 }
 
 _rsync() {
@@ -52,7 +54,7 @@ _rsync() {
 
 _restic_run() {
   if [ -n "${_RESTIC_PW:-}" ]; then
-    RESTIC_PASSWORD="$_RESTIC_PW" restic "$@"
+    RESTIC_PASSWORD="$_RESTIC_PW" RESTIC_FROM_PASSWORD="$_RESTIC_PW" restic "$@"
   else
     restic "$@"
   fi
@@ -64,6 +66,29 @@ _restic() {
   LAST_RESTIC_REPO="$repo"
   _restic_run --repo "$repo" --verbose --pack-size=128 backup --exclude-caches \
     --exclude-file="$EXCLUDE_COMMON" "$@"
+}
+
+# Copy local restic snapshots to a cloud remote via restic's native rclone backend
+_restic_copy_remote() {
+  local_repo="$1"
+  drive_dest="$2"
+  remote_repo="rclone:$(_remote "$drive_dest" "$USER-restic")"
+  case "$drive_dest" in
+  *proton* | *pdrive*)
+    rclone_args="serve restic --stdio --transfers 1 --checkers 1 --tpslimit 1 --retries 20 --low-level-retries 10 --protondrive-replace-existing-draft"
+    ;;
+  *)
+    rclone_args="serve restic --stdio --fast-list --drive-chunk-size 128M"
+    ;;
+  esac
+
+  if ! _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" cat config >/dev/null 2>&1; then
+    printf "Initializing remote restic repo at %s\n" "$remote_repo"
+    _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
+      init --from-repo "$local_repo" --copy-chunker-params
+  fi
+  _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
+    --verbose copy --from-repo "$local_repo"
 }
 
 # Ask restic password once, reuse only for restic calls (never export to rclone/inhibit)
@@ -81,7 +106,7 @@ _prompt() {
   [ -t 0 ] || return 1 # Non-interactive: default to No
   printf "\n%s (y/N, 25s timeout): " "$1"
   stty -icanon min 0 time 250
-  res=$(dd bs=1 count=1 2>/dev/null)
+  res=$(dd bs=1 count=1 2>/dev/null || true)
   if [ "$res" = "$(printf '\033')" ]; then
     stty -icanon min 0 time 1
     dd bs=16 count=1 >/dev/null 2>&1 || true
@@ -164,27 +189,32 @@ case "$1" in
 *back*)
   local_repo="$1"
   shift
-  # Build GNU du compatible patterns (strip leading **/ and trailing /**)
-  DU_EXCLUDE=$(mktemp "${TMPDIR:-/tmp}/backup-du-exclude-XXXXXX")
-  sed 's#^\*\*/##; s#/\*\*$##; /^$/d' "$EXCLUDE_COMMON" | sort -u >"$DU_EXCLUDE"
-  # Values in KiB; restic deduplicates so this is a pessimistic estimate
-  avail=$(df -k --output=avail "$(_existing "$local_repo")" | tail -n1 | tr -d ' ')
-  # shellcheck disable=SC2086
-  used=$(du -skc --exclude-from="$DU_EXCLUDE" $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
-  printf "Available: %s MiB, Needed (max): %s MiB\n" \
-    "$((avail / 1024))" "$((used / 1024))"
-
   low_space=""
-  if [ "$avail" -le "$used" ]; then
-    low_space=1
+
+  # Only compare full uncompressed source size against free space on initial backup
+  # (existing repos are incremental/deduplicated and would falsely trip low_space above 50% disk usage)
+  if [ ! -f "$local_repo/config" ]; then
+    # Build GNU du compatible patterns (strip leading **/ and trailing /**)
+    DU_EXCLUDE=$(mktemp "${TMPDIR:-/tmp}/backup-du-exclude-XXXXXX")
+    sed 's#^\*\*/##; s#/\*\*$##; /^$/d' "$EXCLUDE_COMMON" | sort -u >"$DU_EXCLUDE"
+    # Values in KiB; restic deduplicates so this is a pessimistic estimate
+    avail=$(df -k --output=avail "$(_existing "$local_repo")" | tail -n1 | tr -d ' ')
     # shellcheck disable=SC2086
-    used=$(du -skc --exclude-from="$DU_EXCLUDE" --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null | tail -n1 | cut -f1)
-    printf "Space low on %s, excluding *.large (needed (max): %s MiB)\n" \
-      "$local_repo" "$((used / 1024))"
-    if [ "$avail" -le "$used" ] &&
-      ! _prompt "Still possibly not enough space (dedup may save it), continue?"; then
-      printf "Aborting\n"
-      exit 1
+    used=$({ du -skc --exclude-from="$DU_EXCLUDE" $IMPORTANT $ARCHIVE 2>/dev/null || true; } | tail -n1 | cut -f1)
+    printf "Available: %s MiB, Needed (max initial): %s MiB\n" \
+      "$((avail / 1024))" "$((used / 1024))"
+
+    if [ "$avail" -le "$used" ]; then
+      low_space=1
+      # shellcheck disable=SC2086
+      used=$({ du -skc --exclude-from="$DU_EXCLUDE" --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null || true; } | tail -n1 | cut -f1)
+      printf "Space low on %s, excluding *.large (needed (max): %s MiB)\n" \
+        "$local_repo" "$((used / 1024))"
+      if [ "$avail" -le "$used" ] &&
+        ! _prompt "Still possibly not enough space (dedup may save it), continue?"; then
+        printf "Aborting\n"
+        exit 1
+      fi
     fi
   fi
 
@@ -208,17 +238,10 @@ case "$1" in
     ARCHIVE_BACKED_UP=1
   fi
   for drive_dest in "$@"; do
-    printf "Syncing restic repo to %s\n" "$drive_dest"
-    case "$drive_dest" in
-    *proton* | *pdrive*) flags="--transfers 1 --checkers 1 --tpslimit 1 --retries 20 --low-level-retries 10 --protondrive-replace-existing-draft" ;;
-    *) flags="--fast-list --drive-chunk-size 128M" ;;
-    esac
-    # shellcheck disable=SC2086
-    # TODO Consider pointing restic at the rclone backend directly
-    _bg rclone sync --verbose --stats 30s $flags \
-      "$local_repo" "$(_remote "$drive_dest" "$USER-restic")"
+    printf "Copying restic snapshots to %s (via restic rclone backend)\n" "$drive_dest"
+    _bg _restic_copy_remote "$local_repo" "$drive_dest"
   done
-  [ -n "$BG_PIDS" ] && printf "Cloud syncs backgrounded.\n"
+  [ -n "$BG_PIDS" ] && printf "Cloud copies backgrounded.\n"
   ;;
 *)
   printf "Backing up %s to %s\n" "$IMPORTANT" "$1"
@@ -227,7 +250,7 @@ case "$1" in
   ;;
 esac
 
-# Check runs while cloud syncs are still going (restic check is read-only)
+# Check runs while cloud copies are still going (restic check is read-only)
 if [ -n "$LAST_RESTIC_REPO" ]; then
   if _prompt "Run restic check to verify integrity?"; then
     _restic_run --repo "$LAST_RESTIC_REPO" check --read-data-subset=2% ||

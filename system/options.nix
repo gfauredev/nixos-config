@@ -4,6 +4,11 @@ let
 in
 {
   options = {
+    isServer = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Whether this host is a headless server (disables GUI-tied on-demand wrappers)";
+    };
     user-def = mkOption {
       type = types.submodule {
         freeformType = types.attrsOf types.anything;
@@ -29,6 +34,37 @@ in
         };
       };
       description = "System user(s) definition(s)";
+    };
+    filesystem.execHomeDirs = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "Relative directories inside each user's home bind-mounted with exec over noexec /home";
+    };
+    trusted-networks = {
+      ssids = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "HomeWiFi" ];
+        description = "Trusted Wi-Fi SSIDs (used for Syncthing gating on battery)";
+      };
+      subnets = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [
+          "192.168.1.0/24"
+          "fd00::/8"
+        ];
+        description = "Trusted IPv4/IPv6 CIDR subnets allowed to reach local LAN sharing ports (Syncthing, LocalSend)";
+      };
+      interfaces = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [
+          "wg0"
+          "enp*"
+        ];
+        description = "Trusted network interface patterns allowed to reach local LAN sharing ports";
+      };
     };
   };
 }

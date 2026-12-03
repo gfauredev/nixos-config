@@ -25,7 +25,7 @@
         # dbus # Communicate with D-BUS
         # units # Convert between units
         gstat # Git status
-        polars # Work with polars dataframes
+        # polars # Work with polars dataframes (heavy; use via devShell when needed)
         formats # Convert eml, ics, ini, vcf to Nushell tables
         # highlight # Syntax highlighting (like bat)
       ];

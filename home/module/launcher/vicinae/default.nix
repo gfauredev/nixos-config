@@ -181,10 +181,8 @@ in
   };
 
   xdg.dataFile = {
-    "vicinae/scripts".source =
-      config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/script";
+    "vicinae/scripts".source = ./script;
     "vicinae/shortcuts/shortcuts.json".text = builtins.toJSON shortcutsList;
-    "vicinae/snippets".source =
-      config.lib.file.mkOutOfStoreSymlink "${config.location}/public/home/module/launcher/vicinae/snippet";
+    "vicinae/snippets".source = ./snippet;
   };
 }

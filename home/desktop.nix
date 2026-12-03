@@ -1,0 +1,277 @@
+{
+  config,
+  pkgs,
+  pkgs-unstable,
+  lib,
+  ...
+}: # Desktop GUI Home Manager layer (imported by PCs/laptops)
+let
+  inherit (config.lib.sandbox) mkGui wrapFlags;
+
+  bottles-sandboxed = mkGui (
+    { sloth, ... }:
+    {
+      app.package = pkgs.bottles;
+      flatpak.appId = "com.usebottles.bottles";
+      bubblewrap = {
+        shareIpc = true;
+        sockets = {
+          x11 = true; # Wine uses XWayland
+          pipewire = true;
+        };
+        bind.rw = [
+          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/bottles"))
+          (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/bottles"))
+        ];
+      };
+    }
+  );
+
+  localsend-sandboxed = mkGui (
+    { sloth, ... }:
+    {
+      app.package = pkgs.localsend;
+      flatpak.appId = "org.localsend.localsend_app";
+      bubblewrap.bind.rw = [
+        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/org.localsend.localsend_app"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
+      ];
+    }
+  );
+
+  signal-sandboxed = mkGui (
+    { sloth, ... }:
+    {
+      # Keep Signal's SQLCipher key inside its isolated config dir (on LUKS2 FDE)
+      # rather than granting unrestricted org.freedesktop.secrets access to GNOME Keyring
+      app.package = wrapFlags pkgs-unstable.signal-desktop [ "--password-store=basic" ];
+      flatpak.appId = "org.signal.Signal";
+      bubblewrap = {
+        sockets.pipewire = true;
+        bind.dev = [
+          "/dev/video0"
+          "/dev/video1"
+          "/dev/video2"
+          "/dev/video3"
+        ];
+        bind.rw = [
+          (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Signal"))
+        ];
+      };
+    }
+  );
+
+  fluxer-sandboxed = mkGui (
+    { sloth, ... }:
+    {
+      app.package = wrapFlags pkgs-unstable.fluxer-bin [ "--password-store=basic" ];
+      flatpak.appId = "app.fluxer.FluxerDesktop";
+      bubblewrap = {
+        sockets.pipewire = true;
+        bind.rw = [
+          (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/fluxer"))
+          (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Fluxer"))
+          (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/fluxer"))
+        ];
+      };
+    }
+  );
+
+  proton-pass-sandboxed = mkGui (
+    { sloth, ... }:
+    {
+      # Proton Pass encrypts its vault with Proton account keys; avoid exposing full GNOME Keyring
+      app.package = wrapFlags pkgs-unstable.proton-pass [ "--password-store=basic" ];
+      flatpak.appId = "me.proton.Pass";
+      bubblewrap.bind.rw = [
+        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Proton Pass"))
+        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/Proton Pass"))
+      ];
+    }
+  );
+
+  proton-authenticator-sandboxed = mkGui (
+    { sloth, ... }:
+    {
+      app.package = pkgs-unstable.proton-authenticator;
+      flatpak.appId = "me.proton.Authenticator";
+      bubblewrap.bind.rw = [
+        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/proton-authenticator"))
+        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-authenticator"))
+        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/proton-authenticator"))
+      ];
+    }
+  );
+in
+{
+  imports = [
+    ./. # Headless base home
+    ./module/terminal # Terminal emulators
+    ./module/remap # Ergonomy
+    ./module/launcher # Quick keyboard launcher(s)
+  ];
+
+  xdg = {
+    mime.enable = true;
+    mimeApps.enable = true;
+    mimeApps.defaultApplications =
+      let
+        video = "mpv";
+        image = "swayimg";
+        audio = "mpv";
+      in
+      {
+        # Text & Code
+        "text/plain" = "${config.editor.desktop}.desktop";
+        "text/markdown" = "${config.editor.desktop}.desktop";
+        # "inode/directory" = "${term}.desktop"; # Use broot ?
+        # Document
+        "application/msword" = "onlyoffice-desktopeditors.desktop";
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" =
+          "onlyoffice-desktopeditors.desktop";
+        "application/vnd.ms-excel" = "onlyoffice-desktopeditors.desktop";
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" =
+          "onlyoffice-desktopeditors.desktop";
+        "application/vnd.ms-powerpoint" = "onlyoffice-desktopeditors.desktop";
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" =
+          "onlyoffice-desktopeditors.desktop";
+        # Image
+        "image/avif" = "${image}.desktop";
+        "image/webp" = "${image}.desktop";
+        "image/png" = "${image}.desktop";
+        "image/jpeg" = "${image}.desktop";
+        "image/bmp" = "${image}.desktop";
+        "image/x-icon" = "${image}.desktop";
+        "image/gif" = "${image}.desktop";
+        # Audio
+        "audio/flac" = "${audio}.desktop";
+        "audio/ogg" = "${audio}.desktop";
+        "audio/wav" = "${audio}.desktop";
+        "audio/mpeg" = "${audio}.desktop";
+        # Video
+        "video/x-matroska" = "${video}.desktop";
+        "video/mp4" = "${video}.desktop";
+        "video/x-msvideo" = "${video}.desktop";
+        # App Specific
+        "application/x-colpkg" = "anki.desktop";
+        "application/x-apkg" = "anki.desktop";
+        "application/x-ankiaddon" = "anki.desktop";
+      }
+      // lib.optionalAttrs (config ? browser) {
+        "application/pdf" = "${config.browser.entry}.desktop";
+        "x-scheme-handler/https" = "${config.browser.entry}.desktop";
+        "x-scheme-handler/http" = "${config.browser.entry}.desktop";
+      }
+      // lib.optionalAttrs (config ? organization && config.organization.email.entry != null) {
+        "x-scheme-handler/mailto" = "${config.organization.email.entry}.desktop";
+      }
+      // lib.optionalAttrs (config ? organization && config.organization.calendar.entry != null) {
+        "x-scheme-handler/webcal" = "${config.organization.calendar.entry}.desktop";
+        "x-scheme-handler/webcals" = "${config.organization.calendar.entry}.desktop";
+        "application/x-extension-ics" = "${config.organization.calendar.entry}.desktop";
+        "text/calendar" = "${config.organization.calendar.entry}.desktop";
+      };
+  };
+
+  stylix = {
+    enable = true; # Manage all things style & appearance
+    polarity = "dark";
+    # Based on Catppuccin Mocha, but with pitch black #000 background for OLED, https://catppuccin.com/palette
+    base16Scheme = {
+      base00 = "#000000"; # base00 = "#1e1e2e"; # pitch black, default background
+      base01 = "#181825"; # mantle, alternate background
+      base02 = "#313244"; # surface0, selection background
+      base03 = "#45475a"; # surface1
+      base04 = "#585b70"; # surface2, alternate text
+      base05 = "#cdd6f4"; # text, default text
+      base06 = "#f5e0dc"; # rosewater
+      base07 = "#b4befe"; # lavender
+      base08 = "#f38ba8"; # red, error
+      base09 = "#fab387"; # peach, urgent
+      base0A = "#f9e2af"; # yellow, warning
+      base0B = "#a6e3a1"; # green
+      base0C = "#94e2d5"; # teal
+      base0D = "#89b4fa"; # blue
+      base0E = "#cba6f7"; # mauve
+      base0F = "#f2cdcd"; # flamingo
+      # Added based on Helix’s Catppuccin Mocha theme
+      base10 = "#f5c2e7"; # pink
+      base11 = "#eba0ac"; # maroon
+      base12 = "#89dceb"; # sky
+      base13 = "#74c7ec"; # sapphire
+      base14 = "#bac2de"; # subtext1
+      base15 = "#a6adc8"; # subtext0
+      base16 = "#9399b2"; # overlay2
+      base17 = "#7f849c"; # overlay1
+      base18 = "#6c7086"; # overlay0
+      base19 = "#11111b"; # crust
+      # Additional
+      base1A = "#2a2b3c"; # cursorline
+      base1B = "#b5a6a8"; # secondary_cursor
+      base1C = "#878ec0"; # secondary_cursor_normal
+      base1D = "#7ea87f"; # secondary_cursor_insert
+    };
+    cursor = {
+      package = pkgs.bibata-cursors;
+      name = "Bibata-Modern-Ice";
+      size = 22;
+    };
+    # Disabled due to upstream base16 treesitter styling and Firefox profile recursion
+    targets.helix.enable = false;
+    targets.firefox.enable = false;
+  };
+
+  home.packages =
+    with pkgs;
+    [
+      klick # Metronome
+      cheese # Webcam capture
+      adwaita-icon-theme # Icons for GTK
+      android-tools # ADB and Fastboot
+      android-file-transfer # Media Transfer Protocol (Android…)
+      # Audio & media controls required by Wayland/Hyprland bindings on every PC
+      playerctl
+      qpwgraph # PipeWire router
+      pkgs-unstable.pwvucontrol # GUI PipeWire volume control
+      bottles-sandboxed # Sandboxed wine management
+      localsend-sandboxed # Sandboxed LAN file sharing
+    ] # Passwords & Secrets
+    ++ [
+      proton-pass-sandboxed # Sandboxed Proton password manager
+      proton-authenticator-sandboxed # Sandboxed Proton 2FA
+    ] # Messaging & Social
+    ++ [
+      signal-sandboxed # Sandboxed secure messaging GUI
+      fluxer-sandboxed # Sandboxed Discord FLOSS alternative
+      # pkgs-unstable.discord # TODO sandbox, allow unfree
+      # pkgs-unstable.whatsapp-electron # TODO sandbox, allow unfree
+      # pkgs-unstable.teams-for-linux # TODO sandbox, allow unfree
+    ];
+
+  services = {
+    dunst = {
+      enable = true; # Notifications daemon
+      settings.global = {
+        timeout = "6s";
+        origin = "bottom-right";
+        offset = "0x-28"; # Lowered to align with status bar
+        frame_width = 0; # No borders
+        corner_radius = 12; # Rounded corners
+      };
+    };
+    gpg-agent.pinentry.package = pkgs.pinentry-qt; # pkgs.pinentry-gnome3;
+    playerctld.enable = true;
+    mpris-proxy.enable = true;
+  };
+
+  programs.git.settings.credential.helper = "${pkgs.gitFull}/bin/git-credential-libsecret";
+
+  gtk = {
+    enable = true; # Remove this from $HOME
+    gtk2.configLocation = "${config.xdg.configHome}/gtk-2.0/settings";
+    gtk2.extraConfig = "gtk-application-prefer-dark-theme = 1";
+    gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
+    gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
+  };
+  qt.enable = true;
+}

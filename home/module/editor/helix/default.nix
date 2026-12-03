@@ -5,24 +5,49 @@
   ...
 }:
 let
-  hx-blame = pkgs.writeShellScriptBin "hx-blame" ''
-    line="$1"
-    file="$2"
-    hash=$(${pkgs.git}/bin/git blame -p -L"$line",+1 -- "$file" 2>/dev/null | head -n1 | cut -d' ' -f1)
-    case "$hash" in
-    "" | 00000000*) printf 'Not committed yet\n' ;;
-    *) ${pkgs.git}/bin/git show --no-patch --format='%h (%an: %ar): %s' "$hash" ;;
-    esac
-  '';
-  hx-open-latest-pdf = pkgs.writeShellScriptBin "hx-open-latest-pdf" ''
-    latest=$(find . -maxdepth 1 -name '*.pdf' -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
-    if [ -n "$latest" ]; then
-      exec ${pkgs.xdg-utils}/bin/xdg-open "$latest"
-    else
-      printf 'No PDF file found in current directory\n' >&2
-      exit 1
-    fi
-  '';
+  hx-blame = pkgs.writeShellApplication {
+    name = "hx-blame";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.git
+    ];
+    text = ''
+      line="''${1:-}"
+      if [ "''${2:-}" = "-" ]; then
+        IFS= read -r file || file=""
+      else
+        file="''${2:-}"
+      fi
+      case "$line" in
+      "" | *[!0-9]*)
+        printf 'Invalid line number\n' >&2
+        exit 2
+        ;;
+      esac
+      hash=$(git blame -p -L"$line",+1 -- "$file" 2>/dev/null | head -n1 | cut -d' ' -f1 || true)
+      case "$hash" in
+      "" | 00000000*) printf 'Not committed yet\n' ;;
+      *) git show --no-patch --format='%h (%an: %ar): %s' "$hash" ;;
+      esac
+    '';
+  };
+  hx-open-latest-pdf = pkgs.writeShellApplication {
+    name = "hx-open-latest-pdf";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.xdg-utils
+    ];
+    text = ''
+      latest=$(find . -maxdepth 1 -name '*.pdf' -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2- || true)
+      if [ -n "$latest" ]; then
+        exec xdg-open "$latest"
+      else
+        printf 'No PDF file found in current directory\n' >&2
+        exit 1
+      fi
+    '';
+  };
 in
 {
   programs.helix = {
@@ -132,8 +157,8 @@ in
               h = "hover"; # Show Help
               space = "command_palette"; # Show all the commands
               w = window;
-              # Print current line git blame
-              B = ":echo %sh{hx-blame %{cursor_line} '%{buffer_name}'}";
+              # Print current line git blame (pass filename via quoted heredoc to avoid shell injection)
+              B = ":echo %sh{hx-blame %{cursor_line} - <<'__HX_BLAME_EOF__'\n%{buffer_name}\n__HX_BLAME_EOF__\n}";
             };
             g = {
               # GO TO
@@ -256,20 +281,23 @@ in
           }
           {
             name = "typst";
+            # ltex-ls-plus is installed globally and configured below, but omitted here to avoid
+            # JVM autostart on every file; opt in per project via .helix/languages.toml when needed.
             language-servers = [
               "tinymist"
-              "ltex"
+              "harper"
             ];
             formatter = typstyle;
             auto-format = true;
           }
           {
             name = "markdown";
+            # ltex-ls-plus is available on demand via project .helix/languages.toml
             language-servers = [
               "marksman"
               # "markdown-oxide"
               # "rumdl"
-              "ltex"
+              "harper"
             ];
             formatter = deno-fmt;
             auto-format = true;

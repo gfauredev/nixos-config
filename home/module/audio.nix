@@ -1,15 +1,9 @@
 {
   pkgs,
-  pkgs-unstable,
   config,
   ...
 }: # Audio and Music production and consumption
 {
-  services = {
-    playerctld.enable = true;
-    mpris-proxy.enable = true;
-  };
-
   home.sessionVariables = {
     CLAP_PATH = "${config.user.home}/.nix-profile/lib/clap";
     DSSI_PATH = "${config.user.home}/.nix-profile/lib/dssi";
@@ -23,8 +17,6 @@
   home.packages = with pkgs; [
     pipewire.jack # PipeWire JACK CLI tools
     wiremix # TUI mixer
-    qpwgraph # PipeWire router
-    pkgs-unstable.pwvucontrol # GUI PipeWire volume control
     coppwr # TEST
     ardour # Full fledged digital audio workstation
     # bespokesynth # Software modular synth, controllers support

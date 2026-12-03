@@ -29,28 +29,12 @@
       stylix,
     }:
     let
+      inherit (nixpkgs) lib;
       systems = [
         "x86_64-linux" # 64-bit Intel/AMD Linux
         # "riscv64-linux" # 64-bit RISC-V Linux
         # "aarch64-linux" # 64-bit ARM Linux
       ];
-      perSystem = nixpkgs.lib.genAttrs systems (
-        system:
-        let
-          unfreeConfig.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) unfreepkgs;
-        in
-        {
-          inherit system;
-          pkgs = import nixpkgs { inherit system; };
-          pkgs-unstable = import unstablepkgs {
-            inherit system;
-            config = unfreeConfig;
-          };
-        }
-      );
-      pkgsFor = f: nixpkgs.lib.genAttrs systems (system: f perSystem.${system});
-      system = nixpkgs.lib.nixosSystem;
-      home = home-manager.lib.homeManagerConfiguration;
       unfreepkgs = [
         "gitbutler" # Functional Source License, Version 1.1, MIT Future License
         "steam" # Gaming
@@ -60,172 +44,241 @@
         "7zz" # Unfree RAR module
         "uasm" # Unfree RAR module
       ];
+      perSystem = lib.genAttrs systems (
+        system:
+        let
+          unfreeConfig.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreepkgs;
+        in
+        {
+          inherit system;
+          pkgs = import nixpkgs {
+            inherit system;
+            config = unfreeConfig;
+          };
+          pkgs-unstable = import unstablepkgs {
+            inherit system;
+            config = unfreeConfig;
+          };
+        }
+      );
+      pkgsFor = f: lib.genAttrs systems (system: f perSystem.${system});
       user-def = import ./private/user.nix; # Common users configurations
-      # Machines configs TODO Consider deduplicating config between systems, generate from a minimal set of values like stateversion, system, name, type…
-      griffin = {
-        stateVersion = "25.05";
-        system = "x86_64-linux";
-      };
-      chimera = {
-        stateVersion = "26.11";
-        system = "x86_64-linux";
-      };
-      cerberus = {
-        stateVersion = "26.11";
-        system = "x86_64-linux";
-      };
-      live = {
-        stateVersion = "26.11"; # TODO Consider always latest
-        system = "x86_64-linux";
-      };
-    in
-    {
-      # NixOS config, enable: `nixos-rebuild --flake .#hostname` as root
-      nixosConfigurations = {
+      readScript = path: lib.removePrefix "#!/bin/sh\n" (builtins.readFile path);
+
+      # Host inventory (generates both nixosConfigurations and homeConfigurations)
+      hosts = {
         # Laptop: Griffin, a powerful flying creature
-        griffin = system {
-          modules = [
-            {
-              system.stateVersion = griffin.stateVersion;
-              nixpkgs.pkgs = perSystem.${griffin.system}.pkgs;
-            }
-            { user-def = nixpkgs.lib.mkDefault user-def; } # Example, overridden by private flake
-            ./private/system # Example, overridden by private flake
+        griffin = {
+          stateVersion = "25.05";
+          system = "x86_64-linux";
+          nixosModules = [
             ./system/griffin.nix
             lanzaboote.nixosModules.lanzaboote # Secure boot
             hardware.nixosModules.framework-12th-gen-intel # The laptop
           ];
-          specialArgs.pkgs-unstable = perSystem.${griffin.system}.pkgs-unstable;
+          homeModule = ./home/griffin.nix;
+          desktop = true;
         };
         # Laptop: Chimera, a flying creature
-        chimera = system {
-          modules = [
-            {
-              system.stateVersion = chimera.stateVersion;
-              nixpkgs.pkgs = perSystem.${chimera.system}.pkgs;
-            }
-            { user-def = nixpkgs.lib.mkDefault user-def; } # Example, overridden by private flake
-            ./private/system # Example, overridden by private flake
+        chimera = {
+          stateVersion = "26.11";
+          system = "x86_64-linux";
+          nixosModules = [
             ./system/chimera.nix
             lanzaboote.nixosModules.lanzaboote # Secure boot
           ];
-          specialArgs.pkgs-unstable = perSystem.${chimera.system}.pkgs-unstable;
+          homeModule = ./home/chimera.nix;
+          desktop = true;
         };
         # Server: Cerberus, a powerful creature with multiple heads
-        cerberus = system {
-          modules = [
-            {
-              system.stateVersion = cerberus.stateVersion;
-              nixpkgs.pkgs = perSystem.${cerberus.system}.pkgs;
-            }
-            { user-def = nixpkgs.lib.mkDefault user-def; } # Example, overridden by private flake
-            ./private/system # Example, overridden by private flake
+        cerberus = {
+          stateVersion = "26.11";
+          system = "x86_64-linux";
+          nixosModules = [
             ./system/cerberus.nix
             lanzaboote.nixosModules.lanzaboote # Secure boot
           ];
-          specialArgs.pkgs-unstable = perSystem.${cerberus.system}.pkgs-unstable;
-        };
-        # NixOS live (install) ISO image, build with `nix build` thanks to default package
-        live = system {
-          modules = [
-            {
-              system.stateVersion = live.stateVersion;
-              nixpkgs.pkgs = perSystem.${live.system}.pkgs;
-            }
-            { user-def = nixpkgs.lib.mkDefault user-def; } # Example, overridden by private flake
-            ./private/system # Example, overridable by private flake
-            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
-            ./system/live.nix
-          ];
-          specialArgs.pkgs-unstable = perSystem.${live.system}.pkgs-unstable;
+          homeModule = ./home/cerberus.nix;
+          desktop = false;
         };
       };
-      packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
-      # home-manager config, enable: `home-manager --flake .#username@hostname`
-      # TODO Add all the users to all the systems by default
-      homeConfigurations = nixpkgs.lib.mapAttrs' (
-        _: u:
-        nixpkgs.lib.nameValuePair "${u.name}@griffin" (home {
-          inherit (perSystem.${griffin.system}) pkgs;
+      live = {
+        stateVersion = lib.trivial.release; # Dynamically follows active nixpkgs release
+        system = "x86_64-linux";
+      };
+
+      mkSystem =
+        host:
+        lib.nixosSystem {
+          modules = [
+            {
+              system.stateVersion = host.stateVersion;
+              nixpkgs.pkgs = perSystem.${host.system}.pkgs;
+            }
+            { user-def = lib.mkDefault user-def; } # Example, overridden by private flake
+            ./private/system # Example, overridden by private flake
+          ]
+          ++ host.nixosModules;
+          specialArgs.pkgs-unstable = perSystem.${host.system}.pkgs-unstable;
+        };
+
+      mkHome =
+        host: u:
+        home-manager.lib.homeManagerConfiguration {
+          inherit (perSystem.${host.system}) pkgs;
           extraSpecialArgs = {
-            inherit (perSystem.${griffin.system}) pkgs-unstable;
+            inherit (perSystem.${host.system}) pkgs-unstable;
             inherit nixpak;
           };
           modules = [
-            { user = nixpkgs.lib.mkDefault u; }
-            { home.stateVersion = griffin.stateVersion; }
-            ./home/griffin.nix
-            stylix.homeModules.stylix # Colors & Fonts
+            { user = lib.mkDefault u; }
+            { home.stateVersion = host.stateVersion; }
+            host.homeModule
+          ]
+          ++ lib.optional host.desktop stylix.homeModules.stylix; # Colors & Fonts on desktops
+        };
+
+      typstSubmodules = [
+        "cv"
+        "letter"
+        "lib"
+        "polytech"
+        "report"
+        "slide"
+      ];
+      findPruneTypstSubmodules = lib.concatMapStringsSep " -o " (
+        dir: "-path '${self}/home/module/typst/${dir}'"
+      ) typstSubmodules;
+      statixIgnoreTypstSubmodules = lib.concatMapStringsSep " " (
+        dir: "--ignore ${self}/home/module/typst/${dir}"
+      ) typstSubmodules;
+    in
+    {
+      # NixOS config, enable: `nixos-rebuild --flake .#hostname` as root
+      nixosConfigurations = (lib.mapAttrs (_: mkSystem) hosts) // {
+        # NixOS live (install) ISO image, build with `nix build` thanks to default package
+        live = mkSystem {
+          inherit (live) stateVersion system;
+          nixosModules = [
+            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+            ./system/live.nix
           ];
-        })
-      ) user-def.users-extended;
-      # This configuration’s development shell, preferably enabled with direnv
+        };
+      };
+      packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
+
+      # home-manager config, enable: `home-manager --flake .#username@hostname`
+      homeConfigurations = builtins.listToAttrs (
+        lib.concatLists (
+          lib.mapAttrsToList (
+            hostName: host:
+            map (u: {
+              name = "${u.name}@${hostName}";
+              value = mkHome host u;
+            }) (builtins.attrValues user-def.users-extended)
+          ) hosts
+        )
+      );
+
+      # This configuration’s development shell (editor LSPs/formatters live in home/module/editor)
       devShells = pkgsFor (
         {
           system,
           pkgs,
-          pkgs-unstable,
+          ...
         }:
         {
           default = pkgs.mkShell {
             packages = with pkgs; [
-              bash-language-server # Bash, shell script LSP
               brightnessctl # Emergency brightness control
               cachix # CLI for Nix binary cache
               home-manager.packages.${system}.default
               libinput # Input debugging
               keyd # Input debugging
               lpac # Manage eSIMs in a chip (eUICC LPA)
-              marksman # Wikilinks, ToC generation…
-              pkgs-unstable.nixd # "Official" Nix LSP
-              nix-update # Easily update whole flake, including FOD’s hashes
-              nurl # Get FOD’s hashes without rebuilding everything
-              pkgs-unstable.nixfmt # Formatter
-              pkgs-unstable.nixfmt-tree # Format a whole directory of nix files
-              nufmt # Nushell formatter
               nvme-cli # NVMe utilities
               sbctl # SecureBoot key manager, used for install with Lanzaboote
-              shellcheck # Shell script analysis
-              shfmt # Shell script formatter
               statix # Nix linter
               deadnix # Unused Nix binding detector
               lynis # System security auditing TODO flake checks
               vulnix # NixOS vulnerability scanner TODO flake checks
-              taplo # TOML LSP
               ulid # Universally Unique Lexicographically Sortable Identifier generator
-              vscode-langservers-extracted # HTML/CSS/JS(ON)
               wev # Evaluate inputs sent to wayland to debug
-              yaml-language-server # YAML LSP
               # "Configuration" scripts
-              (writeScriptBin "fingerprints-enroll" (pkgs.lib.readFile ./script/fingerprints-enroll.sh))
-              (writeScriptBin "hyprunlock" (pkgs.lib.readFile ./script/hyprunlock.sh))
-              (writeScriptBin "usbunguard" (pkgs.lib.readFile ./script/usbunguard.sh))
+              (writeShellApplication {
+                name = "fingerprints-enroll";
+                runtimeInputs = [
+                  coreutils
+                  fprintd
+                ];
+                text = readScript ./script/fingerprints-enroll.sh;
+              })
+              (writeShellApplication {
+                name = "hyprunlock";
+                runtimeInputs = [ hyprland ];
+                text = readScript ./script/hyprunlock.sh;
+              })
+              (writeShellApplication {
+                name = "usbunguard";
+                runtimeInputs = [
+                  coreutils
+                  usbguard
+                ];
+                text = readScript ./script/usbunguard.sh;
+              })
             ];
           };
         }
       );
+
       checks = pkgsFor (
         {
           system,
           pkgs,
           pkgs-unstable,
         }:
+        let
+          hostEvals = builtins.listToAttrs (
+            lib.concatLists (
+              lib.mapAttrsToList (
+                hostName: host:
+                lib.optionals (system == host.system) [
+                  {
+                    name = "eval-nixos-${hostName}";
+                    value = pkgs.runCommand "eval-nixos-${hostName}" { } ''
+                      printf '%s\n' ${builtins.unsafeDiscardStringContext self.nixosConfigurations.${hostName}.config.system.build.toplevel.drvPath} > $out
+                    '';
+                  }
+                  {
+                    name = "eval-home-${hostName}";
+                    value = pkgs.runCommand "eval-home-${hostName}" { } ''
+                      printf '%s\n' ${
+                        builtins.unsafeDiscardStringContext
+                          self.homeConfigurations."${user-def.users.gf.name}@${hostName}".activationPackage.drvPath
+                      } > $out
+                    '';
+                  }
+                ]
+              ) hosts
+            )
+          );
+        in
         {
           formatting = pkgs.runCommand "check-nixfmt" { nativeBuildInputs = [ pkgs-unstable.nixfmt ]; } ''
-            find ${self} -path '${self}/home/module/typst' -prune -o -name '*.nix' -exec nixfmt --check {} +
+            find ${self} \( ${findPruneTypstSubmodules} \) -prune -o -name '*.nix' -exec nixfmt --check {} +
             touch $out
           '';
           shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-            find ${self} -path '${self}/home/module/typst' -prune -o -name '*.sh' -print0 \
+            find ${self} \( ${findPruneTypstSubmodules} \) -prune -o -name '*.sh' -print0 \
               | xargs -0 -r shellcheck -s sh
             touch $out
           '';
           statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
-            statix check --ignore ${self}/home/module/typst ${self}
+            statix check ${statixIgnoreTypstSubmodules} ${self}
             touch $out
           '';
           deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
-            find ${self} -path '${self}/home/module/typst' -prune -o -name '*.nix' -exec deadnix --fail {} +
+            find ${self} \( ${findPruneTypstSubmodules} \) -prune -o -name '*.nix' -exec deadnix --fail {} +
             touch $out
           '';
           gitleaks = pkgs.runCommand "check-gitleaks" { nativeBuildInputs = [ pkgs.gitleaks ]; } ''
@@ -233,18 +286,8 @@
             touch $out
           '';
         }
-        // pkgs.lib.optionalAttrs (system == griffin.system) {
-          eval-nixos-griffin = pkgs.runCommand "eval-nixos-griffin" { } ''
-            printf '%s\n' ${builtins.unsafeDiscardStringContext self.nixosConfigurations.griffin.config.system.build.toplevel.drvPath} > $out
-          '';
-          eval-home-griffin = pkgs.runCommand "eval-home-griffin" { } ''
-            printf '%s\n' ${
-              builtins.unsafeDiscardStringContext
-                self.homeConfigurations."${user-def.users.gf.name}@griffin".activationPackage.drvPath
-            } > $out
-          '';
-        }
-        // pkgs.lib.optionalAttrs (system == live.system) {
+        // hostEvals
+        // lib.optionalAttrs (system == live.system) {
           eval-nixos-live = pkgs.runCommand "eval-nixos-live" { } ''
             printf '%s\n' ${builtins.unsafeDiscardStringContext self.nixosConfigurations.live.config.system.build.toplevel.drvPath} > $out
           '';

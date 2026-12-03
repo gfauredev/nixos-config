@@ -52,12 +52,16 @@
   '';
   # Rootful Podman is intentionally unsupported (no /var/lib/containers exec bind mount); use rootless Podman
 
-  systemd.tmpfiles.rules = [
-    "d /var/lib/libvirt 0755 root root -"
-    "h /var/lib/libvirt - - - - +C"
-    "d /var/lib/libvirt/images 0711 root root -"
-    "h /var/lib/libvirt/images - - - - +C"
-  ];
+  systemd = {
+    # Socket-activate libvirtd (libvirtd.socket is enabled by default; daemon exits after 120s idle)
+    services.libvirtd.wantedBy = lib.mkForce [ ];
+    tmpfiles.rules = [
+      "d /var/lib/libvirt 0755 root root -"
+      "h /var/lib/libvirt - - - - +C"
+      "d /var/lib/libvirt/images 0711 root root -"
+      "h /var/lib/libvirt/images - - - - +C"
+    ];
+  };
 
   boot = {
     kernelParams = lib.optionals config.hardware.cpu.intel.updateMicrocode [

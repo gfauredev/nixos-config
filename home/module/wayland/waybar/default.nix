@@ -70,6 +70,7 @@ in
         };
 
         temperature = {
+          interval = 5;
           critical-threshold = 75;
           format = "{icon} {temperatureC}";
           format-icons = [
@@ -84,6 +85,7 @@ in
         };
 
         cpu = {
+          interval = 3;
           states = {
             warning = 60;
             critical = 80;
@@ -95,6 +97,7 @@ in
         };
 
         memory = {
+          interval = 5;
           states = {
             warning = 60;
             critical = 80;
@@ -105,6 +108,7 @@ in
         };
 
         network = {
+          interval = 10;
           format = "󰈂 {ifname}";
           format-wifi = "{icon} {ipaddr}/{cidr}";
           format-icons = [

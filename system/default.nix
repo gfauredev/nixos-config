@@ -115,13 +115,15 @@ in
     build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
     netrc-file = "/etc/nix/netrc"; # TODO Verify security, currently owned by root:root, mode 600
   };
-  systemd.tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
+  systemd = {
+    tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
+    services.nix-daemon.serviceConfig.MemoryHigh = lib.mkDefault "75%";
+  };
 
   boot = {
     # Enable SysRq keys (reboot/off:128, remount-ro:32, sync:16)
     kernel.sysctl = {
       "kernel.sysrq" = 176; # sync, remount read-only, reboot/poweroff (no kill/unraw)
-      "vm.swappiness" = 80; # Favor compressed zswap RAM cache over disk thrashing
       # Kernel hardening
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
@@ -130,6 +132,8 @@ in
       "net.core.bpf_jit_harden" = 2;
       "kernel.kexec_load_disabled" = 1;
       "fs.suid_dumpable" = 0;
+      "fs.protected_fifos" = 2;
+      "fs.protected_regular" = 2;
       # Network stack hardening (rp_filter=2 loose mode for WireGuard/VPN compatibility)
       "net.ipv4.conf.all.rp_filter" = 2;
       "net.ipv4.conf.default.rp_filter" = 2;
@@ -148,6 +152,28 @@ in
       "net.ipv4.tcp_syncookies" = 1;
       "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
     };
+    # Blacklist rarely used, historically vulnerable network protocols & legacy filesystems
+    blacklistedKernelModules = [
+      "dccp"
+      "sctp"
+      "rds"
+      "tipc"
+      "ax25"
+      "netrom"
+      "x25"
+      "rose"
+      "decnet"
+      "econet"
+      "af_802154"
+      "ipx"
+      "appletalk"
+      "atm"
+      "cramfs"
+      "freevxfs"
+      "jffs2"
+      "hfs"
+      "hfsplus"
+    ];
     supportedFilesystems = [
       "btrfs" # To try: "bcachefs" "zfs"
     ];

@@ -29,9 +29,13 @@
     # Consider making configure.sh able to install NixOS from live ISO, auto detect situation
     shellAliases.cfg = "cd /etc/nix-flake; nixos-install-helper";
     systemPackages = [
-      (pkgs.writeShellScriptBin "nixos-install-helper" ''
-        grep '### _1._' -A 42 public/README.md
-      '')
+      (pkgs.writeShellApplication {
+        name = "nixos-install-helper";
+        runtimeInputs = [ pkgs.gawk ];
+        text = ''
+          awk '/^### _1\._/ { p = 1 } /^## / { p = 0 } p' ${../README.md}
+        '';
+      })
       # git clone https://gitlab.com/gfauredev/nixos-config.git
     ];
   };

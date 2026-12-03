@@ -3,7 +3,9 @@
 - **author**: Deliberately created or modified, potentially indirectly
   - Gathering: Reason of the creation, pursued goal that led to it
     - Non-authored can be referenced in a references register (e.g. `bib.md`)
-  - In filesystem, **author** is the only directory with `exec` permission
+  - In filesystem, **author** is the only data directory with `exec` permission
+    (alongside dedicated tool/runtime dirs like `.local/bin`, `.cargo`, `.npm`,
+    etc., while **collect** and **shelve** remain `noexec`)
 - **collect**: Obtained from other people or systems, unmodified
   - Gathering: Origin, entity considered author/creator or containing it, entity
     type or group, or if unknown, channel or entity from which it was obtained

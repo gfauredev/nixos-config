@@ -1,7 +1,7 @@
 { ... }: # Main laptop Griffin
 {
   imports = [
-    ./. # Default home
+    ./desktop.nix # Desktop home (includes headless base)
     ./module/wayland/griffin.nix # Windows, Colors, Futile stuff
     ./module/web # Browsers
     ./module/organization.nix # Email, Calendar, Task, Contact, Note

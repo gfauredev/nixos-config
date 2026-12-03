@@ -6,92 +6,120 @@
   ...
 }: # On-demand local Actual Budget + Caddy HTTPS proxy (start with `finance`, auto-stops on logout)
 let
-  finance-cmd = pkgs.writeShellScriptBin "finance" ''
-    set -eu
-    case "''${1:-on}" in
-    on | start)
-      exec ${pkgs.systemd}/bin/systemctl --user start finance-session.service
-      ;;
-    off | stop)
-      exec ${pkgs.systemd}/bin/systemctl --user stop finance-session.service
-      ;;
-    status)
-      ${pkgs.systemd}/bin/systemctl --user is-active finance-session.service || true
-      ${pkgs.systemd}/bin/systemctl is-active actual.service caddy.service || true
-      ;;
-    *)
-      printf 'Usage: finance [on|off|status]\n' >&2
-      exit 2
-      ;;
-    esac
-  '';
+  mkOnDemandService = import ../lib/on-demand.nix { inherit lib pkgs; };
+  caDir = "/var/lib/caddy/local-ca";
+  caCert = "${caDir}/root.crt";
+  caKey = "${caDir}/root.key";
 in
-{
-  services = {
-    actual = {
-      enable = true; # Finances software (needs HTTPS for Bank Sync)
-      package = pkgs-unstable.actual-server;
-      settings = {
-        hostname = "127.0.0.1";
-        port = 3000;
-      };
-    };
-    caddy = {
-      enable = true; # Local HTTPS reverse proxy (Bank Sync)
-      enableReload = false; # Fully restart instead, reload needs admin API
-      globalConfig = ''
-        admin off
-        default_bind 127.0.0.1 ::1
-      '';
-      virtualHosts."actual.localhost".extraConfig = ''
-        bind 127.0.0.1 ::1
-        tls internal
-        reverse_proxy 127.0.0.1:${toString config.services.actual.settings.port}
-      '';
-    };
-  };
-
-  # Do not start at boot; activate on demand via `finance` until logout
-  systemd = {
+lib.mkMerge [
+  {
     services = {
-      actual.wantedBy = lib.mkForce [ ];
-      caddy.wantedBy = lib.mkForce [ ];
-    };
-    user.services.finance-session = {
-      description = "Run Actual Budget and Caddy reverse proxy until logout";
-      partOf = [ "graphical-session.target" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = "${pkgs.systemd}/bin/systemctl start actual.service caddy.service";
-        ExecStop = "${pkgs.systemd}/bin/systemctl stop actual.service caddy.service";
+      actual = {
+        enable = true; # Finances software (needs HTTPS for Bank Sync)
+        package = pkgs-unstable.actual-server;
+        settings = {
+          hostname = "127.0.0.1";
+          port = 3000;
+        };
+      };
+      caddy = {
+        enable = true; # Local HTTPS reverse proxy (Bank Sync)
+        enableReload = false; # Fully restart instead, reload needs admin API
+        globalConfig = ''
+          admin off
+          default_bind 127.0.0.1 ::1
+          skip_install_trust
+          pki {
+            ca local {
+              root {
+                cert ${caCert}
+                key ${caKey}
+              }
+            }
+          }
+        '';
+        virtualHosts."actual.localhost".extraConfig = ''
+          bind 127.0.0.1 ::1
+          tls internal
+          reverse_proxy 127.0.0.1:${toString config.services.actual.settings.port}
+        '';
       };
     };
-  };
 
-  security.polkit.extraConfig = ''
-    polkit.addRule(function(action, subject) {
-      if (
-        action.id == "org.freedesktop.systemd1.manage-units" &&
-        (action.lookup("unit") == "actual.service" || action.lookup("unit") == "caddy.service") &&
-        subject.isInGroup("wheel")
-      ) {
-        if (action.lookup("verb") == "stop" || (subject.active && subject.local)) {
-          return polkit.Result.YES;
-        }
-      }
-    });
-  '';
+    systemd.services = {
+      # Generate a Name-Constrained root CA restricted strictly to localhost / *.localhost
+      caddy-init-local-ca = {
+        description = "Generate Name-Constrained localhost root CA for Caddy";
+        before = [ "caddy.service" ];
+        requiredBy = [ "caddy.service" ];
+        unitConfig.ConditionPathExists = "!${caCert}";
+        serviceConfig = {
+          Type = "oneshot";
+          User = config.services.caddy.user;
+          Group = config.services.caddy.group;
+          StateDirectory = "caddy";
+          StateDirectoryMode = "0700";
+          UMask = "0077";
+          ExecStart = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "caddy-init-local-ca";
+              runtimeInputs = [
+                pkgs.coreutils
+                pkgs.openssl
+              ];
+              text = ''
+                mkdir -p "${caDir}"
+                chmod 0700 "${caDir}"
+                tmp_key=$(mktemp "${caDir}/root.key.XXXXXX")
+                tmp_crt=$(mktemp "${caDir}/root.crt.XXXXXX")
+                trap 'rm -f "$tmp_key" "$tmp_crt"' EXIT
+                openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+                  -keyout "$tmp_key" -out "$tmp_crt" -days 3650 \
+                  -subj "/CN=Caddy Localhost Root CA" \
+                  -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+                  -addext "keyUsage=critical,keyCertSign,cRLSign" \
+                  -addext "nameConstraints=critical,permitted;DNS:localhost,permitted;DNS:.localhost"
+                chmod 0600 "$tmp_key"
+                chmod 0644 "$tmp_crt"
+                mv -f "$tmp_key" "${caKey}"
+                mv -f "$tmp_crt" "${caCert}"
+                trap - EXIT
+              '';
+            }
+          );
+        };
+      };
 
-  # Remind to trust Caddy's local root CA in private config (NixOS sandbox prevents Caddy from auto-installing it)
-  system.activationScripts.caddy-ca-hint.text = ''
-    caddy_ca="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
-    if [ -f "$caddy_ca" ] && ! grep -q "Caddy Local Authority" /etc/ssl/certs/ca-bundle.crt 2>/dev/null; then
-      printf '\nINFO: Caddy internal CA is not yet trusted system-wide (needed for https://actual.localhost).\n' >&2
-      printf '  Add its root.crt to security.pki.certificates in system config flake:\n' >&2
-      printf '  sudo cat %s\n\n' "$caddy_ca" >&2
-    fi
-  '';
+      caddy.serviceConfig = {
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictNamespaces = true;
+        RestrictSUIDSGID = true;
+        LockPersonality = true;
+        StateDirectoryMode = "0700";
+      };
+    };
 
-  environment.systemPackages = [ finance-cmd ];
-}
+    # Remind to trust Caddy's Name-Constrained local root CA in private config
+    system.activationScripts.caddy-ca-hint.text = ''
+      if [ -f "${caCert}" ] && ! grep -q "Caddy Localhost Root CA" /etc/ssl/certs/ca-bundle.crt 2>/dev/null; then
+        printf '\nINFO: Caddy Name-Constrained localhost CA is not yet trusted system-wide (needed for https://actual.localhost).\n' >&2
+        printf '  Add its root.crt to security.pki.certificates in system config flake:\n' >&2
+        printf '  sudo cat %s\n\n' "${caCert}" >&2
+      fi
+    '';
+  }
+  (mkOnDemandService {
+    name = "finance";
+    units = [
+      "actual.service"
+      "caddy.service"
+    ];
+    description = "Run Actual Budget and Caddy reverse proxy until logout";
+    onDemand = !config.isServer;
+  })
+]

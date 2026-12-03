@@ -5,7 +5,7 @@
   ...
 }:
 let
-  inherit (config.lib.sandbox) mkGui;
+  inherit (config.lib.sandbox) mkGui wrapFlags;
 
   firefox-sandboxed = mkGui (
     { sloth, ... }:
@@ -18,12 +18,7 @@ let
         "org.mozilla.firefox.*" = "own";
       };
       bubblewrap = {
-        bind.dev = [
-          "/dev/video0"
-          "/dev/video1"
-          "/dev/video2"
-          "/dev/video3"
-        ];
+        sockets.pipewire = true; # Audio & PipeWire Camera Portal (no raw /dev/video*)
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/mozilla"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/mozilla"))
@@ -36,19 +31,16 @@ let
   chromium-sandboxed = mkGui (
     { sloth, ... }:
     {
-      app.package = pkgs.ungoogled-chromium;
+      app.package = wrapFlags pkgs.ungoogled-chromium [
+        "--enable-features=WebRTCPipeWireCapturer"
+      ];
       flatpak.appId = "io.github.ungoogled_software.ungoogled_chromium";
       dbus.policies = {
         "org.freedesktop.ScreenSaver" = "talk";
         "org.mpris.MediaPlayer2.chromium.*" = "own";
       };
       bubblewrap = {
-        bind.dev = [
-          "/dev/video0"
-          "/dev/video1"
-          "/dev/video2"
-          "/dev/video3"
-        ];
+        sockets.pipewire = true; # Audio & PipeWire screen/camera capture (no raw /dev/video*)
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/chromium"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/chromium"))
@@ -66,7 +58,7 @@ in
     {
       command = mkOption {
         type = str;
-        default = lib.getExe firefox-sandboxed;
+        default = "firefox"; # Resolves via $PATH to hiPrio firefox-sandboxed (avoids stale store path in $BROWSER)
         description = "Main web browser command";
       };
       entry = mkOption {
@@ -77,7 +69,7 @@ in
       alt = {
         command = mkOption {
           type = str;
-          default = lib.getExe config.programs.chromium.package;
+          default = "chromium";
           description = "Alternative web browser command";
         };
         entry = mkOption {
@@ -131,6 +123,10 @@ in
           DisplayMenuBar = false;
           DontCheckDefaultBrowser = true;
           ExtensionSettings = {
+            # Block all ad-hoc extension installs not explicitly declared below
+            "*" = {
+              installation_mode = "blocked";
+            };
             "78272b6fa58f4a1abaac99321d503a20@proton.me" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/proton-pass/latest.xpi";
               installation_mode = "force_installed";
@@ -144,47 +140,47 @@ in
             "harper@writewithharper.com" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/private-grammar-checker-harper/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "French-GC@grammalecte.net" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/grammalecte-fr/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "addon@darkreader.org" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/darkreader/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "firefox@vicinae.com" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/vicinae/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "simple-translate@sienori" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/simple-translate/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "{e58d3966-3d76-4cd9-8552-1582fbc800c1}" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/buster-captcha-solver/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "faststream@andrews" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/faststream/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "{5384767E-00D9-40E9-B72F-9CC39D655D6F}" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/epubreader/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "{26ef8318-6349-483c-affa-6c6db6d30517}" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/automa/latest.xpi";
               installation_mode = "normal_installed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "languagetool-webextension@languagetool.org" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/languagetool/latest.xpi";
@@ -194,22 +190,22 @@ in
             "adnauseam@rednoise.org" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/adnauseam/latest.xpi";
               installation_mode = "allowed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "firefoxpwa@filips.si" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/pwas-for-firefox/latest.xpi";
               installation_mode = "allowed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "firefox-extension@deepl.com" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/deepl-translate/latest.xpi";
               installation_mode = "allowed";
-              private_browsing = true;
+              private_browsing = false;
             };
             "ATBC@EasonWong" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/adaptive-tab-bar-colour/latest.xpi";
               installation_mode = "allowed";
-              private_browsing = true;
+              private_browsing = false;
             };
           };
           ImportEnterpriseRoots = true;
@@ -224,6 +220,7 @@ in
             "browser.download.useDownloadDir" = false; # Always prompt where to save
             # "browser.download.dir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
             # "browser.download.lastDir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
+            "media.webrtc.camera.allow-pipewire" = true; # Use PipeWire Camera Portal instead of raw /dev/video*
             "sidebar.revamp" = true;
             "sidebar.verticalTabs" = true;
             "sidebar.visibility" = "always-show";

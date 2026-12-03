@@ -6,6 +6,7 @@ let
       app.package = pkgs.onlyoffice-desktopeditors;
       flatpak.appId = "org.onlyoffice.desktopeditors";
       bubblewrap = {
+        network = false; # Offline office suite: prevent document exfiltration from ~/author & ~/collect
         sockets.x11 = true; # Qt/XWayland fallback
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/onlyoffice"))

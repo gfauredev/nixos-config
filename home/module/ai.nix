@@ -4,11 +4,12 @@
   ...
 }: # Local LLM inference, STT & NixPak-sandboxed coding agents
 let
-  inherit (config.lib.sandbox) mkCli;
-  # Sandboxed coding agents: only see $PWD + their own config/state dirs (no ~/.ssh, ~/.gnupg, passwords, or ~/.nix-flake)
-  # TODO Block agents access to certain files/dirs: .git/, .env, .envrc…
-  # TODO Refuse to start if current working directory is not under ~ plus at least one directory (~/projects/app ok, ~/projects not ok…)
-  opencode-sandboxed = mkCli (
+  inherit (config.lib.sandbox) mkAgent;
+  # Sandboxed coding agents (via mkAgent):
+  # - Refuse $HOME, top-level ~/*, and ~/.nix-flake
+  # - Only see $PWD + their own config/state dirs (no ~/.ssh, ~/.gnupg, passwords)
+  # - .git/hooks & .git/config mounted read-only; .env/.env.local/.envrc masked with /dev/null
+  opencode-sandboxed = mkAgent (
     { sloth, ... }:
     {
       app.package = pkgs-unstable.opencode;
@@ -21,7 +22,7 @@ let
       ];
     }
   );
-  pi-sandboxed = mkCli (
+  pi-sandboxed = mkAgent (
     { sloth, ... }:
     {
       app.package = pkgs-unstable.pi-coding-agent;

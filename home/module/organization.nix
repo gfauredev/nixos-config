@@ -70,8 +70,7 @@
     home.activation = {
       # lib.hm.dag.entryAfter ensures it runs after necessary setup steps
       home-folders = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        run mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve
-        run mkdir --mode=700 --parents --verbose ~/image/camera ~/image/screenshot
+        run mkdir --mode=700 --parents --verbose ~/author ~/collect ~/shelve ~/image/camera
         ${pkgs.bat}/bin/bat --paging=never ${./orga.md}
       '';
     };
@@ -122,13 +121,13 @@
           executable = "awatcher";
           settings = {
             idle-timeout-seconds = 180;
-            poll-time-idle-seconds = 10;
-            poll-time-window-seconds = 5;
+            poll-time-idle-seconds = 30;
+            poll-time-window-seconds = 30;
           };
         };
       };
       etesync-dav.enable = false; # E2E PIM sync
-      syncthing.enable = true; # Efficient P2P Syncing
+      syncthing.enable = true; # Efficient P2P Syncing (started/stopped by system syncthing-gate)
       syncthing = {
         overrideDevices = lib.mkDefault true; # No imperative config
         overrideFolders = lib.mkDefault true; # No imperative config
@@ -169,5 +168,8 @@
         };
       };
     };
+
+    # Managed by system-level syncthing-gate (runs only on AC power or trusted networks)
+    systemd.user.services.syncthing.Install.WantedBy = lib.mkForce [ ];
   };
 }

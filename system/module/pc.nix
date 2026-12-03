@@ -1,8 +1,96 @@
 {
+  config,
   lib,
   pkgs,
   ...
 }: # Personal Computer
+let
+  trusted = config.trusted-networks;
+  ipv4Subnets = builtins.filter (s: !(lib.hasInfix ":" s)) trusted.subnets;
+  ipv6Subnets = builtins.filter (lib.hasInfix ":") trusted.subnets;
+  lanPortsTcp = "{ 22000, 53317 }"; # Syncthing sync, LocalSend
+  lanPortsUdp = "{ 21027, 22000, 53317 }"; # Syncthing discovery & sync, LocalSend
+
+  trustedSsidsFile = pkgs.writeText "trusted-ssids" (lib.concatStringsSep "\n" trusted.ssids + "\n");
+  trustedSubnetsFile = pkgs.writeText "trusted-subnets" (
+    lib.concatStringsSep "\n" trusted.subnets + "\n"
+  );
+
+  # Event-driven gate: run user syncthing.service only on AC power or a trusted network
+  syncthingGate = pkgs.writeShellApplication {
+    name = "syncthing-gate";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.iproute2
+      pkgs.networkmanager
+      pkgs.systemd
+    ];
+    text = ''
+      is_ac_online() {
+        for ps in /sys/class/power_supply/*; do
+          if [ ! -r "$ps/type" ] || [ ! -r "$ps/online" ]; then
+            continue
+          fi
+          if [ "$(cat "$ps/type")" = "Mains" ] && [ "$(cat "$ps/online")" = "1" ]; then
+            return 0
+          fi
+        done
+        return 1
+      }
+
+      is_trusted_network() {
+        ${lib.optionalString (trusted.ssids != [ ]) ''
+          active_ssids=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' || true)
+          if [ -n "$active_ssids" ] && printf '%s\n' "$active_ssids" | grep -Fxqf "${trustedSsidsFile}"; then
+            return 0
+          fi
+        ''}
+        ${lib.optionalString (trusted.interfaces != [ ]) ''
+          active_devs=$(nmcli -t -f DEVICE,STATE dev status 2>/dev/null | awk -F: '$2 == "connected" { print $1 }' || true)
+          for dev in $active_devs; do
+            case "$dev" in
+              ${lib.concatStringsSep " | " trusted.interfaces}) return 0 ;;
+            esac
+          done
+        ''}
+        ${lib.optionalString (trusted.subnets != [ ]) ''
+          routes=$(
+            {
+              ip -4 -o route show 2>/dev/null || true
+              ip -6 -o route show 2>/dev/null || true
+            } | awk '{ print $1 }'
+          )
+          if [ -n "$routes" ] && printf '%s\n' "$routes" | grep -Fxqf "${trustedSubnetsFile}"; then
+            return 0
+          fi
+        ''}
+        return 1
+      }
+
+      action="stop"
+      if is_ac_online || is_trusted_network; then
+        action="start"
+      fi
+
+      if [ "''${1:-}" = "--current-user" ]; then
+        if systemctl --user cat syncthing.service >/dev/null 2>&1; then
+          systemctl --user "$action" syncthing.service || true
+        fi
+        exit 0
+      fi
+
+      users=$(loginctl list-users --no-legend 2>/dev/null | awk '{ print $2 }' || true)
+      for user in $users; do
+        if systemctl --machine="''${user}@.host" --user cat syncthing.service >/dev/null 2>&1; then
+          systemctl --machine="''${user}@.host" --user "$action" syncthing.service || true
+        fi
+      done
+    '';
+  };
+in
 {
   imports = [
     ./machine.nix # Config for actual machines, not VMs, ISOs…
@@ -13,6 +101,20 @@
 
   # Start window managers at login on first TTYs (dash login shell reads /etc/profile)
   environment.loginShellInit = builtins.readFile ./login-manager.sh;
+
+  filesystem.execHomeDirs = lib.mkDefault [
+    "author"
+    ".arduino15"
+    ".arduinoIDE"
+    ".bun"
+    ".cargo"
+    ".npm"
+    ".local/bin"
+    ".local/share/bottles"
+    ".local/share/containers" # Rootless Podman container overlays
+    ".local/share/Steam"
+    ".local/share/flatpak"
+  ];
 
   hardware = {
     graphics.enable = true;
@@ -64,25 +166,49 @@
     wg = { };
   };
 
-  networking.firewall = {
-    enable = lib.mkDefault true;
-    # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and LocalSend (53317)
-    # TODO Consider restricting to trusted networks in private config
-    allowedTCPPorts = [
-      22000
-      53317
+  # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and LocalSend (53317)
+  # Restricted strictly to networks declared in `trusted-networks` (closed by default on untrusted Wi-Fi)
+  networking = {
+    firewall = {
+      enable = lib.mkDefault true;
+      extraInputRules = lib.concatStringsSep "\n" (
+        lib.optionals (ipv4Subnets != [ ]) [
+          "ip saddr { ${lib.concatStringsSep ", " ipv4Subnets} } tcp dport ${lanPortsTcp} accept"
+          "ip saddr { ${lib.concatStringsSep ", " ipv4Subnets} } udp dport ${lanPortsUdp} accept"
+        ]
+        ++ lib.optionals (ipv6Subnets != [ ]) [
+          "ip6 saddr { ${lib.concatStringsSep ", " ipv6Subnets} } tcp dport ${lanPortsTcp} accept"
+          "ip6 saddr { ${lib.concatStringsSep ", " ipv6Subnets} } udp dport ${lanPortsUdp} accept"
+        ]
+        ++ lib.concatMap (iface: [
+          ''iifname "${iface}" tcp dport ${lanPortsTcp} accept''
+          ''iifname "${iface}" udp dport ${lanPortsUdp} accept''
+        ]) trusted.interfaces
+      );
+    };
+    networkmanager.dispatcherScripts = [
+      {
+        source = pkgs.writeShellScript "90-syncthing-gate" ''
+          case "$2" in
+            up|down|connectivity-change|vpn-up|vpn-down)
+              ${lib.getExe syncthingGate} || true
+              ;;
+          esac
+        '';
+        type = "basic";
+      }
     ];
-    allowedUDPPorts = [
-      21027
-      22000
-      53317
-    ];
+    useDHCP = lib.mkDefault true;
   };
-  networking.useDHCP = lib.mkDefault true;
   services = {
     flatpak.enable = true;
     fstrim.enable = lib.mkDefault true; # Trim SSDs (better lifespan)
     fwupd.enable = lib.mkDefault true; # Update firmwares
+    localtimed.enable = lib.mkDefault true;
+    logind.settings.Login = {
+      HandlePowerKey = "suspend";
+      HandlePowerKeyLongPress = "reboot";
+    };
     udisks2.enable = true; # Mount USB without privileges
     libinput.enable = true; # Enable touchpad support
     gnome.gnome-keyring.enable = true; # Manage secrets for apps
@@ -115,6 +241,7 @@
       KERNEL=="rtc0", GROUP="audio"
       KERNEL=="hpet", GROUP="audio"
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
+      ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", TAG+="systemd", ENV{SYSTEMD_WANTS}="syncthing-gate.service"
     '';
   };
   # Allow system Flatpaks to execute despite noexec on /
@@ -135,6 +262,23 @@
   location.provider = "geoclue2";
   systemd = {
     tmpfiles.rules = [ "d /var/lib/flatpak 0755 root root -" ];
+    services.syncthing-gate = {
+      description = "Start/stop user Syncthing based on AC power or trusted networks";
+      after = [ "network-online.target" ];
+      wantedBy = [ "post-resume.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe syncthingGate;
+      };
+    };
+    user.services.syncthing-gate-login = {
+      description = "Evaluate Syncthing power/network gate on user login";
+      wantedBy = [ "default.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe syncthingGate} --current-user";
+      };
+    };
     oomd = {
       enable = true;
       enableRootSlice = true;
@@ -178,8 +322,8 @@
     openvpn3.enable = lib.mkDefault true;
     amnezia-vpn.enable = lib.mkDefault true; # DPI resistant WireGuard
     fuse.enable = true;
-    appimage.enable = true; # Run AppImages (may be a better way)
-    appimage.binfmt = true; # Run AppImages seamlessly
+    appimage.enable = true; # Run AppImages explicitly via `appimage-run`
+    appimage.binfmt = false; # Avoid seamless execution of downloaded AppImages
     nix-ld.enable = true; # Run binaries, see: https://nixos-and-flakes.thiscute.world/best-practices/run-downloaded-binaries-on-nixos
     nix-ld.libraries = with pkgs; [ alsa-lib ];
     fuse.userAllowOther = true;
@@ -188,7 +332,6 @@
     man-pages # Documentation
     man-pages-posix # Documentation
     gitmoji-cli # Use emojis in commit messages
-    chawan # Modern terminal web browser TODO sandbox
     amneziawg-tools # CLI for Amnezia VPN
     hydra-cli # CLI for Hydra CI
     hydra-check # Quickly check derivation status in Hydra

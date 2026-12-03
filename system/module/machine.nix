@@ -1,4 +1,9 @@
-{ pkgs, lib, ... }: # Configuration for actual machines, not VMs or live ISOs
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}: # Configuration for actual machines, not VMs or live ISOs
 {
   imports = [ ./filesystem.nix ];
 
@@ -25,6 +30,7 @@
   boot = {
     loader.systemd-boot.enable = lib.mkDefault true; # Lightweight boot manager
     # loader.efi.canTouchEfiVariables = lib.mkDefault true; # Ok for proper UEFI
+    kernel.sysctl."vm.swappiness" = 80; # Favor compressed zswap RAM cache over disk thrashing
     kernelParams = [
       "zswap.enabled=1" # Compressed RAM cache for swap pages
       "zswap.compressor=lz4" # Low-latency compression for interactive swap-in/out
@@ -35,19 +41,15 @@
     consoleLogLevel = 3; # Quiet boot while still surfacing kernel errors
   };
 
+  networking.firewall.enable = lib.mkDefault true;
+
   services = {
     power-profiles-daemon.enable = lib.mkDefault true; # Native HWP/EC power profiles (no polling)
-    thermald.enable = lib.mkDefault true; # Keep CPU cool
-    localtimed.enable = lib.mkDefault true;
-    chrony.enable = lib.mkDefault true; # Handles laptop suspend/resume & roaming networks
+    thermald.enable = lib.mkDefault config.hardware.cpu.intel.updateMicrocode; # Intel DPTF/RAPL thermal management
+    chrony.enable = lib.mkDefault true; # Handles suspend/resume & roaming networks
     usbguard.enable = lib.mkDefault false; # Enabled along private allow rules WARN recommended
-    smartd.enable = true; # SMART Hard drive monitoring
-    logind.settings.Login = {
-      HandlePowerKey = "suspend";
-      HandlePowerKeyLongPress = "reboot";
-      HandleLidSwitch = "suspend";
-    };
     smartd = {
+      enable = true; # SMART Hard drive monitoring
       autodetect = true;
       notifications.systembus-notify.enable = true;
     };

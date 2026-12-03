@@ -31,10 +31,10 @@ let
       LOWER = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-";
     };
     play = {
-      toggle = "playerctl play-pause";
-      pause = "playerctl pause";
-      next = "playerctl next";
-      previous = "playerctl previous";
+      toggle = "${pkgs.playerctl}/bin/playerctl play-pause";
+      pause = "${pkgs.playerctl}/bin/playerctl pause";
+      next = "${pkgs.playerctl}/bin/playerctl next";
+      previous = "${pkgs.playerctl}/bin/playerctl previous";
     };
   };
   mirror = {
