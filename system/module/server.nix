@@ -1,7 +1,7 @@
 { lib, ... }:
 {
   services = {
-    nfs.server.enable = lib.mkDefault true;
+    nfs.server.enable = lib.mkDefault false;
     openssh = {
       enable = lib.mkDefault false; # Do not enable the OpenSSH daemon by default
       settings = {
