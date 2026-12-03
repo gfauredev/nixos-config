@@ -232,7 +232,7 @@
       android-tools # ADB and Fastboot
       worktrunk # Git worktree management
       bottles-sandboxed # Sandboxed wine management
-      kalker # Calculator
+      # kalker # Calculator
     ] # Passwords & Secrets
     ++ [
       pkgs-unstable.proton-pass # Proton password manager
@@ -259,6 +259,7 @@
     ++ [
       pkgs-unstable.signal-cli # Secure messaging
       signal-sandboxed # Sandboxed secure messaging GUI
+      pkgs-unstable.fluxer-bin # Discord FLOSS alternative TODO sandbox
     ];
 
   services = {

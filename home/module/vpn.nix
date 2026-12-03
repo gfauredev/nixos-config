@@ -5,7 +5,7 @@
     proton-vpn # Swiss VPN service (Python GUI)
     proton-vpn-cli # Swiss VPN service (CLI)
     tor # Onion router
-    tor-browser # Onion browser
+    tor-browser # Onion browser TODO sandbox
     # i2p # Invisible web browser
     # nym # Super-anonymous routing protocol FIXME lacks desktop apps
   ];
