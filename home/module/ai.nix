@@ -2,38 +2,30 @@
   config,
   pkgs-unstable,
   ...
-}: # Local LLM inference, STT & NixPak-sandboxed coding agents
+}: # Local LLM inference, STT & Bubblewrap-sandboxed coding agents
 let
   inherit (config.lib.sandbox) mkAgent;
   # Sandboxed coding agents (via mkAgent):
-  # - Refuse $HOME, top-level ~/*, and ~/.nix-flake
-  # - Only see $PWD + their own config/state dirs (no ~/.ssh, ~/.gnupg, passwords)
-  # - .git/hooks & .git/config mounted read-only; .env/.env.local/.envrc masked with /dev/null
-  opencode-sandboxed = mkAgent (
-    { sloth, ... }:
-    {
-      app.package = pkgs-unstable.opencode;
-      flatpak.appId = "ai.opencode.OpenCode";
-      bubblewrap.bind.rw = [
-        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/opencode"))
-        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/opencode"))
-        (sloth.mkdir (sloth.concat' sloth.xdgStateHome "/opencode"))
-        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/opencode"))
-      ];
-    }
-  );
-  pi-sandboxed = mkAgent (
-    { sloth, ... }:
-    {
-      app.package = pkgs-unstable.pi-coding-agent;
-      flatpak.appId = "dev.pi.CodingAgent";
-      bubblewrap.bind.rw = [
-        (sloth.mkdir (sloth.concat' sloth.homeDir "/.pi"))
-        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/pi"))
-        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/pi"))
-      ];
-    }
-  );
+  # - Refuse launch unless $PWD is >= 2 levels under $HOME with NO hidden path component
+  # - Shadow ALL hidden files and directories inside $PWD (read-only empty dir or /dev/null)
+  # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
+  opencode-sandboxed = mkAgent {
+    package = pkgs-unstable.opencode;
+    stateDirs = [
+      ''"$XDG_CONFIG_HOME/opencode"''
+      ''"$XDG_DATA_HOME/opencode"''
+      ''"$XDG_STATE_HOME/opencode"''
+      ''"$XDG_CACHE_HOME/opencode"''
+    ];
+  };
+  pi-sandboxed = mkAgent {
+    package = pkgs-unstable.pi-coding-agent;
+    stateDirs = [
+      ''"$home_real/.pi"''
+      ''"$XDG_CONFIG_HOME/pi"''
+      ''"$XDG_CACHE_HOME/pi"''
+    ];
+  };
 in
 {
   home.packages = [

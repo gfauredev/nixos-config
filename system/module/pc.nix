@@ -241,7 +241,7 @@ in
       KERNEL=="rtc0", GROUP="audio"
       KERNEL=="hpet", GROUP="audio"
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
-      ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", TAG+="systemd", ENV{SYSTEMD_WANTS}="syncthing-gate.service"
+      ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", RUN+="${pkgs.systemd}/bin/systemctl start --no-block syncthing-gate.service"
     '';
   };
   # Allow system Flatpaks to execute despite noexec on /

@@ -55,6 +55,16 @@ _rsync() {
 _restic_run() {
   if [ -n "${_RESTIC_PW:-}" ]; then
     RESTIC_PASSWORD="$_RESTIC_PW" RESTIC_FROM_PASSWORD="$_RESTIC_PW" restic "$@"
+  elif [ -z "${RESTIC_FROM_PASSWORD:-}${RESTIC_FROM_PASSWORD_FILE:-}${RESTIC_FROM_PASSWORD_COMMAND:-}" ]; then
+    if [ -n "${RESTIC_PASSWORD:-}" ]; then
+      RESTIC_FROM_PASSWORD="$RESTIC_PASSWORD" restic "$@"
+    elif [ -n "${RESTIC_PASSWORD_FILE:-}" ]; then
+      RESTIC_FROM_PASSWORD_FILE="$RESTIC_PASSWORD_FILE" restic "$@"
+    elif [ -n "${RESTIC_PASSWORD_COMMAND:-}" ]; then
+      RESTIC_FROM_PASSWORD_COMMAND="$RESTIC_PASSWORD_COMMAND" restic "$@"
+    else
+      restic "$@"
+    fi
   else
     restic "$@"
   fi
@@ -82,10 +92,15 @@ _restic_copy_remote() {
     ;;
   esac
 
-  if ! _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" cat config >/dev/null 2>&1; then
+  cat_rc=0
+  _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" cat config >/dev/null 2>&1 || cat_rc=$?
+  if [ "$cat_rc" -eq 10 ]; then
     printf "Initializing remote restic repo at %s\n" "$remote_repo"
     _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
       init --from-repo "$local_repo" --copy-chunker-params
+  elif [ "$cat_rc" -ne 0 ]; then
+    printf "Error checking remote restic repo %s (exit %s); aborting copy\n" "$remote_repo" "$cat_rc" >&2
+    return "$cat_rc"
   fi
   _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
     --verbose copy --from-repo "$local_repo"

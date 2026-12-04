@@ -83,6 +83,8 @@ lib.mkMerge [
                 chmod 0644 "$tmp_crt"
                 mv -f "$tmp_key" "${caKey}"
                 mv -f "$tmp_crt" "${caCert}"
+                # Clear any legacy Caddy-generated intermediate certs so Caddy re-issues under the new root CA
+                rm -rf /var/lib/caddy/.local/share/caddy/pki/authorities/local
                 trap - EXIT
               '';
             }

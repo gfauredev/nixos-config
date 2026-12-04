@@ -37,22 +37,33 @@ lib.mkMerge [
       };
     };
 
-    # Kernel-level VPN killswitch: block all outbound traffic from qbittorrent outside loopback & VPN tunnels
+    # Kernel-level VPN killswitch: block all outbound traffic from qbittorrent outside VPN tunnels
+    # Also block loopback port 53 so qbittorrent cannot bounce tracker DNS through local Blocky when VPN is down
     networking.nftables.tables.qbittorrent-killswitch = {
       family = "inet";
       content = ''
         chain output {
           type filter hook output priority filter; policy accept;
+          meta skuid "${qbtUser}" oifname "lo" meta l4proto { tcp, udp } th dport 53 drop
           meta skuid "${qbtUser}" oifname "lo" accept
           meta skuid "${qbtUser}" oifname "wg*" accept
           meta skuid "${qbtUser}" oifname "proton*" accept
           meta skuid "${qbtUser}" oifname "tun*" accept
           meta skuid "${qbtUser}" oifname "awg*" accept
+          meta skuid "${qbtUser}" oifname "amn*" accept
           meta skuid "${qbtUser}" oifname "mullvad*" accept
           meta skuid "${qbtUser}" drop
         }
       '';
     };
+
+    # Force qbittorrent DNS queries directly out the VPN tunnel (bypassing local Blocky on 127.0.0.1:53)
+    systemd.services.qbittorrent.serviceConfig.BindReadOnlyPaths = [
+      "${pkgs.writeText "qbittorrent-resolv.conf" ''
+        nameserver 194.242.2.2
+        nameserver 86.54.11.100
+      ''}:/etc/resolv.conf"
+    ];
 
     systemd.services.autobrr-init-secret = {
       description = "Generate Autobrr session secret if missing";

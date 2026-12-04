@@ -95,10 +95,12 @@ let
     {
       app.package = pkgs-unstable.proton-authenticator;
       flatpak.appId = "me.proton.Authenticator";
+      # Tauri keyring crate stores the local 2FA vault encryption key via Secret Service
+      dbus.policies."org.freedesktop.secrets" = "talk";
       bubblewrap.bind.rw = [
-        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/proton-authenticator"))
-        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-authenticator"))
-        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/proton-authenticator"))
+        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/me.proton.authenticator"))
+        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/me.proton.authenticator"))
+        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/me.proton.authenticator"))
       ];
     }
   );
