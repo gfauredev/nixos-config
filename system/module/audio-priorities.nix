@@ -6,6 +6,13 @@ in
   services.pipewire.wireplumber.extraConfig."50-device-priorities" = {
     "monitor.alsa.rules" = [
       # Audio/Sink (Speakers/Headphones)
+      # Focusrite Scarlett 2i2
+      {
+        matches = [
+          { "node.name" = "alsa_output.usb-Focusrite_Scarlett_2i2_USB_Y84CZH5190B6BB-00.pro-output-0"; }
+        ];
+        actions.update-props."priority.session" = baseConfiguredPriority + 16;
+      }
       # AfterShokz Loop 100
       {
         matches = [
@@ -28,6 +35,13 @@ in
         actions.update-props."priority.session" = baseConfiguredPriority + 2;
       }
       # Audio/Source (Microphones)
+      # Focusrite Scarlett 2i2
+      {
+        matches = [
+          { "node.name" = "alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y84CZH5190B6BB-00.pro-input-0"; }
+        ];
+        actions.update-props."priority.session" = baseConfiguredPriority + 16;
+      }
       # AfterShokz Loop 100
       {
         matches = [
