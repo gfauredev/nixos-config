@@ -1,5 +1,32 @@
 repos:
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.29.1
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # v8.30.1
     hooks:
       - id: gitleaks
+  - repo: local
+    hooks:
+      - id: nixfmt
+        name: nixfmt
+        entry: nixfmt --check
+        language: system
+        files: '\.nix$'
+        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+      - id: statix
+        name: statix
+        entry: statix check --ignore home/module/typst/cv --ignore home/module/typst/letter --ignore home/module/typst/lib --ignore home/module/typst/polytech --ignore home/module/typst/report --ignore home/module/typst/slide .
+        language: system
+        files: '\.nix$'
+        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+        pass_filenames: false
+      - id: deadnix
+        name: deadnix
+        entry: deadnix --fail
+        language: system
+        files: '\.nix$'
+        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck -s sh
+        language: system
+        files: '\.sh$'
+        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'

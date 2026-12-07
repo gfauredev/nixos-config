@@ -63,7 +63,7 @@
       );
       pkgsFor = f: lib.genAttrs systems (system: f perSystem.${system});
       user-def = import ./private/user.nix; # Common users configurations
-      readScript = path: lib.removePrefix "#!/bin/sh\n" (builtins.readFile path);
+      inherit (import ./lib { inherit lib; }) readScript;
 
       # Host inventory (generates both nixosConfigurations and homeConfigurations)
       hosts = {
@@ -146,14 +146,94 @@
         "report"
         "slide"
       ];
-      findPruneTypstSubmodules = lib.concatMapStringsSep " -o " (
-        dir: "-path '${self}/home/module/typst/${dir}'"
-      ) typstSubmodules;
-      statixIgnoreTypstSubmodules = lib.concatMapStringsSep " " (
-        dir: "--ignore ${self}/home/module/typst/${dir}"
-      ) typstSubmodules;
+
+      # Reusable flake check generator (shared by public flake and private wrapper flake)
+      mkChecks =
+        {
+          root,
+          nixosConfigurations,
+          homeConfigurations,
+          prunePaths ? map (dir: "home/module/typst/${dir}") typstSubmodules,
+          gitleaksConfig ? ./.gitleaks.toml,
+        }:
+        let
+          fs = lib.fileset;
+          pruneSet = fs.unions (map (rel: fs.maybeMissing (root + "/${rel}")) prunePaths);
+          allFiles = fs.difference root pruneSet;
+          nixSrc = fs.toSource {
+            inherit root;
+            fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "nix") root);
+          };
+          shSrc = fs.toSource {
+            inherit root;
+            fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "sh") root);
+          };
+          allSrc = fs.toSource {
+            inherit root;
+            fileset = allFiles;
+          };
+        in
+        pkgsFor (
+          {
+            system,
+            pkgs,
+            pkgs-unstable,
+          }:
+          let
+            nixosEvals = lib.mapAttrs' (
+              hostName: cfg:
+              lib.nameValuePair "eval-nixos-${hostName}" (
+                pkgs.runCommand "eval-nixos-${hostName}" { } ''
+                  printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath} > $out
+                ''
+              )
+            ) (lib.filterAttrs (_: cfg: cfg.pkgs.stdenv.hostPlatform.system == system) nixosConfigurations);
+
+            homeEvals = lib.mapAttrs' (
+              homeName: cfg:
+              let
+                safeName = builtins.replaceStrings [ "@" ] [ "-" ] homeName;
+              in
+              lib.nameValuePair "eval-home-${safeName}" (
+                pkgs.runCommand "eval-home-${safeName}" { } ''
+                  printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.activationPackage.drvPath} > $out
+                ''
+              )
+            ) (lib.filterAttrs (_: cfg: cfg.pkgs.stdenv.hostPlatform.system == system) homeConfigurations);
+          in
+          {
+            formatting = pkgs.runCommand "check-nixfmt" { nativeBuildInputs = [ pkgs-unstable.nixfmt ]; } ''
+              find ${nixSrc} -name '*.nix' -exec nixfmt --check {} +
+              touch $out
+            '';
+            shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+              find ${shSrc} -name '*.sh' -print0 | xargs -0 -r shellcheck -s sh
+              touch $out
+            '';
+            statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
+              statix check ${nixSrc}
+              touch $out
+            '';
+            deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
+              find ${nixSrc} -name '*.nix' -exec deadnix --fail {} +
+              touch $out
+            '';
+            gitleaks = pkgs.runCommand "check-gitleaks" { nativeBuildInputs = [ pkgs.gitleaks ]; } ''
+              gitleaks dir --no-banner --config ${gitleaksConfig} ${allSrc}
+              touch $out
+            '';
+          }
+          // nixosEvals
+          // homeEvals
+        );
     in
     {
+      # Helpers exported for private wrapper flakes
+      lib = {
+        inherit mkChecks;
+        mkHomeForHost = hostName: u: mkHome hosts.${hostName} u;
+      };
+
       # NixOS config, enable: `nixos-rebuild --flake .#hostname` as root
       nixosConfigurations = (lib.mapAttrs (_: mkSystem) hosts) // {
         # NixOS live (install) ISO image, build with `nix build` thanks to default package
@@ -232,71 +312,10 @@
         }
       );
 
-      checks = pkgsFor (
-        {
-          system,
-          pkgs,
-          pkgs-unstable,
-        }:
-        let
-          hostEvals = builtins.listToAttrs (
-            lib.concatLists (
-              lib.mapAttrsToList (
-                hostName: host:
-                lib.optionals (system == host.system) [
-                  {
-                    name = "eval-nixos-${hostName}";
-                    value = pkgs.runCommand "eval-nixos-${hostName}" { } ''
-                      printf '%s\n' ${
-                        builtins.unsafeDiscardStringContext
-                          self.nixosConfigurations.${hostName}.config.system.build.toplevel.drvPath
-                      } > $out
-                    '';
-                  }
-                  {
-                    name = "eval-home-${hostName}";
-                    value = pkgs.runCommand "eval-home-${hostName}" { } ''
-                      printf '%s\n' ${
-                        builtins.unsafeDiscardStringContext
-                          self.homeConfigurations."${user-def.users.gf.name}@${hostName}".activationPackage.drvPath
-                      } > $out
-                    '';
-                  }
-                ]
-              ) hosts
-            )
-          );
-        in
-        {
-          formatting = pkgs.runCommand "check-nixfmt" { nativeBuildInputs = [ pkgs-unstable.nixfmt ]; } ''
-            find ${self} \( ${findPruneTypstSubmodules} \) -prune -o -name '*.nix' -exec nixfmt --check {} +
-            touch $out
-          '';
-          shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-            find ${self} \( ${findPruneTypstSubmodules} \) -prune -o -name '*.sh' -print0 \
-              | xargs -0 -r shellcheck -s sh
-            touch $out
-          '';
-          statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
-            statix check ${statixIgnoreTypstSubmodules} ${self}
-            touch $out
-          '';
-          deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
-            find ${self} \( ${findPruneTypstSubmodules} \) -prune -o -name '*.nix' -exec deadnix --fail {} +
-            touch $out
-          '';
-          gitleaks = pkgs.runCommand "check-gitleaks" { nativeBuildInputs = [ pkgs.gitleaks ]; } ''
-            gitleaks dir --no-banner --config ${self}/.gitleaks.toml ${self}
-            touch $out
-          '';
-        }
-        // hostEvals
-        // lib.optionalAttrs (system == live.system) {
-          eval-nixos-live = pkgs.runCommand "eval-nixos-live" { } ''
-            printf '%s\n' ${builtins.unsafeDiscardStringContext self.nixosConfigurations.live.config.system.build.toplevel.drvPath} > $out
-          '';
-        }
-      );
+      checks = mkChecks {
+        root = ./.;
+        inherit (self) nixosConfigurations homeConfigurations;
+      };
       formatter = pkgsFor ({ pkgs-unstable, ... }: pkgs-unstable.nixfmt-tree);
     };
 }

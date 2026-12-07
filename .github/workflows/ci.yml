@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
@@ -43,29 +45,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Group targets by shared closure family to avoid compiling shared derivations
+        # redundantly across runners while keeping the 3 independent closures parallel.
         include:
-          - name: nixos-griffin
-            attr: .#nixosConfigurations.griffin.config.system.build.toplevel
-          - name: nixos-chimera
-            attr: .#nixosConfigurations.chimera.config.system.build.toplevel
-          - name: nixos-cerberus
-            attr: .#nixosConfigurations.cerberus.config.system.build.toplevel
+          - name: nixos-hosts
+          - name: home-hosts
           - name: live-iso
-            attr: .#packages.x86_64-linux.default
-          - name: home-griffin
-            attr: .#homeConfigurations."gf@griffin".activationPackage
-          - name: home-chimera
-            attr: .#homeConfigurations."gf@chimera".activationPackage
-          - name: home-cerberus
-            attr: .#homeConfigurations."gf@cerberus".activationPackage
-          - name: devshell
-            attr: .#devShells.x86_64-linux.default
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Free disk space
-        if: startsWith(matrix.name, 'nixos-') || matrix.name == 'live-iso' || matrix.name == 'home-griffin'
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
           tool-cache: true
@@ -88,8 +80,34 @@ jobs:
           name: gfauredev
           skipPush: true
 
-      - name: Build ${{ matrix.name }}
-        run: nix build --no-link --print-out-paths ${{ matrix.attr }} > /tmp/built-paths.txt
+      - name: Resolve targets and build ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          case "${{ matrix.name }}" in
+            nixos-hosts)
+              mapfile -t attrs < <(
+                nix eval --json .#nixosConfigurations --apply '
+                  cfgs: map (h: ".#nixosConfigurations.\"" + h + "\".config.system.build.toplevel")
+                    (builtins.filter (h: h != "live") (builtins.attrNames cfgs))
+                ' | jq -r '.[]'
+              )
+              ;;
+            home-hosts)
+              mapfile -t attrs < <(
+                nix eval --json .#homeConfigurations --apply '
+                  cfgs: map (u: ".#homeConfigurations.\"" + u + "\".activationPackage")
+                    (builtins.attrNames cfgs)
+                ' | jq -r '.[]'
+              )
+              attrs+=(".#devShells.x86_64-linux.default")
+              ;;
+            live-iso)
+              attrs=(".#packages.x86_64-linux.default")
+              ;;
+          esac
+          printf 'Building targets:\n'
+          printf '  %s\n' "${attrs[@]}"
+          nix build --no-link --print-out-paths "${attrs[@]}" > /tmp/built-paths.txt
 
       - name: Push verified build output to Cachix
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -103,7 +121,7 @@ jobs:
           fi
 
       - name: Stage Live ISO artifact
-        if: matrix.name == 'live-iso' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+        if: matrix.name == 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           mkdir -p /tmp/live-iso-release
           iso_out=$(head -n1 /tmp/built-paths.txt)
@@ -111,7 +129,7 @@ jobs:
           (cd /tmp/live-iso-release && sha256sum nixos-live-x86_64.iso > SHA256SUMS)
 
       - name: Upload Live ISO artifact for release job
-        if: matrix.name == 'live-iso' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+        if: matrix.name == 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: live-iso
@@ -121,9 +139,11 @@ jobs:
   release-live-iso:
     name: Publish Live ISO Release
     needs: [check, build]
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
       - name: Download Live ISO artifact
@@ -131,6 +151,13 @@ jobs:
         with:
           name: live-iso
           path: /tmp/live-iso-release
+
+      - name: Attest Live ISO build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            /tmp/live-iso-release/nixos-live-x86_64.iso
+            /tmp/live-iso-release/SHA256SUMS
 
       - name: Publish Live ISO GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -140,7 +167,7 @@ jobs:
           body: |
             Automated Live NixOS installer ISO built from commit `${{ github.sha }}` after all flake checks and system/home builds passed.
 
-            Verify integrity with `sha256sum -c SHA256SUMS`.
+            Verify integrity with `sha256sum -c SHA256SUMS` and provenance with `gh attestation verify nixos-live-x86_64.iso -R ${{ github.repository }}`.
           make_latest: true
           files: |
             /tmp/live-iso-release/nixos-live-x86_64.iso

@@ -200,7 +200,7 @@ in
   boot = {
     initrd.luks.devices.${luksDev} = {
       device = lib.mkDefault config.filesystem.luksDevice;
-      allowDiscards = true;
+      allowDiscards = true; # Trade some confidentiality for performance and durability
       bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
     };
     resumeDevice = lib.mkDefault config.filesystem.cryptrootDevice;

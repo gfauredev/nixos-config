@@ -38,30 +38,26 @@
           ];
         };
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
-      homeConfigurations =
-        public.homeConfigurations
-        // (builtins.listToAttrs (
-          builtins.concatMap (
-            hostName:
-            map (
-              u:
-              let
-                key = "${u.name}@${hostName}";
-              in
-              {
-                name = key;
-                value =
-                  (public.homeConfigurations.${key} or public.homeConfigurations."gf@${hostName}").extendModules
-                    {
-                      modules = [
-                        ./home
-                        { user = u; }
-                      ];
-                    };
-              }
-            ) (builtins.attrValues user-def.users-extended)
-          ) hostNames
-        ));
-      inherit (public) devShells checks;
+      homeConfigurations = builtins.listToAttrs (
+        builtins.concatMap (
+          hostName:
+          map (u: {
+            name = "${u.name}@${hostName}";
+            value = (public.lib.mkHomeForHost hostName u).extendModules {
+              modules = [
+                ./home
+                { user = u; }
+              ];
+            };
+          }) (builtins.attrValues user-def.users-extended)
+        ) hostNames
+      );
+      # Evaluate all private nixosConfigurations/homeConfigurations and lint/scan private files
+      checks = public.lib.mkChecks {
+        root = ./.;
+        inherit (self) nixosConfigurations homeConfigurations;
+        prunePaths = [ "public" ];
+      };
+      inherit (public) devShells formatter;
     };
 }
