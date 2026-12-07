@@ -221,24 +221,25 @@ in
           init.strategy = "fast"; # Don’t block or fail boot when offline
           groups.default = dns.encrypted ++ dns.provided;
         };
-        # Route LAN/private/VPN domains directly to per-link resolved (no public DNS leak)
+        # Route LAN/private/VPN domains directly to per-link resolved (no public DNS leak or NXDOMAIN trap)
         conditional = {
           fallbackUpstream = false;
           mapping =
             let
               resolved = builtins.head dns.provided;
+              defaultPrivateDomains = [
+                "lan"
+                "local"
+                "localdomain"
+                "home.arpa"
+                "internal"
+                "corp"
+                "intranet"
+                "in-addr.arpa"
+                "ip6.arpa"
+              ];
             in
-            {
-              "lan" = resolved;
-              "local" = resolved;
-              "localdomain" = resolved;
-              "home.arpa" = resolved;
-              "internal" = resolved;
-              "corp" = resolved;
-              "intranet" = resolved;
-              "in-addr.arpa" = resolved;
-              "ip6.arpa" = resolved;
-            };
+            lib.genAttrs (defaultPrivateDomains ++ config.dns.privateDomains) (_: resolved);
         };
         # Resolve DoH/DoT upstreams hostnames across independent providers with pinned IPs (never system resolver: loop)
         bootstrapDns = [
