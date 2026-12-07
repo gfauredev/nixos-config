@@ -32,13 +32,17 @@ let
       dbus = {
         enable = true;
         policies = {
-          "org.freedesktop.secrets" = "talk"; # Bun.secrets via libsecret
-          "org.freedesktop.portal.Desktop" = "talk"; # Browser login via xdg-open
+          # Use XDG Secret portal (per-app key via libsecret + /.flatpak-info) instead of unrestricted org.freedesktop.secrets
+          "org.freedesktop.portal.Desktop" = "talk";
         };
       };
       bubblewrap.bind.rw = [
         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/proton-drive"))
         (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive"))
+        [
+          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive/keyrings"))
+          (sloth.concat' sloth.xdgDataHome "/keyrings")
+        ]
         (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/proton-drive"))
         (sloth.mkdir (sloth.concat' sloth.homeDir "/author"))
         (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
@@ -131,9 +135,6 @@ in
       pkgs-unstable._7zz-rar # Extracts archives & VM disk images (qcow2/vmdk/vhd/ext4/ntfs)
       samba
       qemu-utils # Lightweight qemu-nbd / qemu-img to mount VM disk images (replaces libguestfs-with-appliance)
-    ] # Messaging
-    ++ [
-      pkgs-unstable.signal-cli # Secure messaging
     ];
 
   services = {

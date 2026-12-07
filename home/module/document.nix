@@ -6,14 +6,13 @@ let
       app.package = pkgs.onlyoffice-desktopeditors;
       flatpak.appId = "org.onlyoffice.desktopeditors";
       bubblewrap = {
-        network = false; # Offline office suite: prevent document exfiltration from ~/author & ~/collect
-        sockets.x11 = true; # Qt/XWayland fallback
+        network = false; # Offline office suite: no direct network access
+        # Individual files are opened/saved via XDG FileChooser/Documents portal rather than blanket ~/author or ~/collect mounts
+        env.QT_QPA_PLATFORM = "wayland";
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/onlyoffice"))
           (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/onlyoffice"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/onlyoffice"))
-          (sloth.concat' sloth.homeDir "/author")
-          (sloth.concat' sloth.homeDir "/collect")
         ];
       };
     }

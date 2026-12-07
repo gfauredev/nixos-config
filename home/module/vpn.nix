@@ -4,17 +4,16 @@
   ...
 }: # VPN GUI & CLI clients
 let
-  inherit (config.lib.sandbox) mkGui;
+  inherit (config.lib.sandbox) mkMinimalGui;
 
-  tor-browser-sandboxed = mkGui (
+  tor-browser-sandboxed = mkMinimalGui (
     { sloth, ... }:
     {
       app.package = pkgs-unstable.tor-browser;
       flatpak.appId = "org.torproject.torbrowser";
       bubblewrap = {
-        sockets.pipewire = true;
         bind.rw = [
-          (sloth.mkdir (sloth.concat' sloth.homeDir "/.tor project"))
+          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/tor-browser"))
         ];
         env.MOZ_ENABLE_WAYLAND = "1";
       };

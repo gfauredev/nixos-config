@@ -14,7 +14,6 @@ let
       app.package = pkgs.bottles;
       flatpak.appId = "com.usebottles.bottles";
       bubblewrap = {
-        shareIpc = true;
         sockets = {
           x11 = true; # Wine uses XWayland
           pipewire = true;
@@ -95,11 +94,14 @@ let
     {
       app.package = pkgs-unstable.proton-authenticator;
       flatpak.appId = "me.proton.Authenticator";
-      # Tauri keyring crate stores the local 2FA vault encryption key via Secret Service
-      dbus.policies."org.freedesktop.secrets" = "talk";
+      # Never grant unrestricted org.freedesktop.secrets; keep vault/keyring isolated to this app's dirs
       bubblewrap.bind.rw = [
         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/me.proton.authenticator"))
         (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/me.proton.authenticator"))
+        [
+          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/me.proton.authenticator/keyrings"))
+          (sloth.concat' sloth.xdgDataHome "/keyrings")
+        ]
         (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/me.proton.authenticator"))
       ];
     }
@@ -258,6 +260,7 @@ in
     ] # Messaging & Social
     ++ [
       signal-sandboxed # Sandboxed secure messaging GUI
+      pkgs-unstable.signal-cli # Secure messaging CLI (JVM kept off headless servers)
     ];
 
   services = {

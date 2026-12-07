@@ -7,23 +7,45 @@ let
   inherit (config.lib.sandbox) mkAgent;
   # Sandboxed coding agents (via mkAgent):
   # - Refuse launch unless $PWD is >= 2 levels under $HOME with NO hidden path component
-  # - Shadow ALL hidden files and directories inside $PWD (read-only empty dir or /dev/null)
+  # - Mount .git read-only with hooks & config shadowed; shadow all other hidden files/dirs/sockets
+  # - Block host localhost and all LAN/RFC1918/link-local egress by default (opt-in via AGENT_ALLOW_PORTS / AGENT_ALLOW_LAN)
   # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
   opencode-sandboxed = mkAgent {
     package = pkgs-unstable.opencode;
     stateDirs = [
-      ''"$XDG_CONFIG_HOME/opencode"''
-      ''"$XDG_DATA_HOME/opencode"''
-      ''"$XDG_STATE_HOME/opencode"''
-      ''"$XDG_CACHE_HOME/opencode"''
+      {
+        base = "xdgConfig";
+        path = "opencode";
+      }
+      {
+        base = "xdgData";
+        path = "opencode";
+      }
+      {
+        base = "xdgState";
+        path = "opencode";
+      }
+      {
+        base = "xdgCache";
+        path = "opencode";
+      }
     ];
   };
   pi-sandboxed = mkAgent {
     package = pkgs-unstable.pi-coding-agent;
     stateDirs = [
-      ''"$home_real/.pi"''
-      ''"$XDG_CONFIG_HOME/pi"''
-      ''"$XDG_CACHE_HOME/pi"''
+      {
+        base = "home";
+        path = ".pi";
+      }
+      {
+        base = "xdgConfig";
+        path = "pi";
+      }
+      {
+        base = "xdgCache";
+        path = "pi";
+      }
     ];
   };
 in

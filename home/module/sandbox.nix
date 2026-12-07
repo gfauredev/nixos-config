@@ -74,6 +74,7 @@ let
         ];
         bind.ro = [
           "/etc/ssl/certs" # Include host-trusted CAs (e.g. Caddy local root CA)
+          "/etc/static/ssl" # Resolve NixOS /etc/ssl/certs -> /etc/static/ssl symlinks inside sandbox
           "/run/current-system/sw/share/icons"
           "/run/current-system/sw/share/themes"
           (sloth.concat' sloth.xdgConfigHome "/fontconfig")
@@ -88,6 +89,27 @@ let
         };
       };
     };
+
+  # Minimal anti-fingerprinting GUI base (for Tor Browser: no portals/D-Bus, no host timezone/CAs/PipeWire)
+  minimalGuiBase = {
+    gpu.enable = true;
+    fonts.enable = true;
+    dbus.enable = lib.mkDefault false;
+
+    bubblewrap = {
+      network = lib.mkDefault true;
+      dieWithParent = true;
+      sockets = {
+        wayland = true;
+        pipewire = lib.mkDefault false;
+        pulse = lib.mkDefault false;
+      };
+      tmpfs = [
+        "/tmp"
+        "/dev/shm"
+      ];
+    };
+  };
 
   # Shared CLI base module (isolated $HOME: only explicit app state dirs; CWD binding is opt-in per app)
   cliBase =
@@ -112,6 +134,7 @@ let
             "/usr/bin/env"
           ]
           "/etc/ssl/certs"
+          "/etc/static/ssl"
           "/etc/passwd"
           "/etc/group"
           "/etc/nsswitch.conf"
@@ -127,6 +150,14 @@ let
     nameserver 169.254.1.1
     options edns0 timeout:6 attempts:2
   '';
+
+  stateBaseVar = {
+    home = "$home_real";
+    xdgConfig = "$XDG_CONFIG_HOME";
+    xdgData = "$XDG_DATA_HOME";
+    xdgState = "$XDG_STATE_HOME";
+    xdgCache = "$XDG_CACHE_HOME";
+  };
 in
 {
   lib.sandbox = {
@@ -137,6 +168,15 @@ in
       (mkNixPak {
         config.imports = [
           guiBase
+          module
+        ];
+      }).config.env;
+
+    mkMinimalGui =
+      module:
+      (mkNixPak {
+        config.imports = [
+          minimalGuiBase
           module
         ];
       }).config.env;
@@ -152,25 +192,42 @@ in
 
     # Hardened Bubblewrap + pasta sandbox for AI coding agents:
     # - Refuses launch unless $PWD is >= 2 levels below $HOME and has NO hidden path component
-    # - Shadows ALL hidden files, directories, and in-tree symlinks inside $PWD
-    # - Clears environment (--clearenv) with an explicit allowlist (override via allowedEnvVars / AGENT_ALLOW_ENV)
-    # - Blocks host localhost by default via pasta (opt-in host ports via allowLocalPorts / AGENT_ALLOW_PORTS, e.g. AGENT_ALLOW_PORTS=8080)
-    # - Isolates $HOME to only the agent's own explicit state directories
+    # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
+    # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
+    # - Blocks host localhost AND all LAN/RFC1918/link-local/ULA destinations by default via pasta + in-netns nftables
+    #   (opt-in host ports via allowLocalPorts / AGENT_ALLOW_PORTS; opt-in LAN CIDRs via allowLanCidrs / AGENT_ALLOW_LAN)
+    # - Exposes read-only /run/current-system/sw/bin & ~/.nix-profile/bin so standard CLI tooling works outside direnv
+    # - Isolates $HOME to only the agent's own explicit structured stateDirs
     mkAgent =
       {
         package,
         stateDirs ? [ ],
         allowLocalPorts ? [ ],
+        allowLanCidrs ? [ ],
         allowedEnvVars ? [ ],
       }:
       let
         exe = lib.getExe package;
         prog = builtins.baseNameOf exe;
-        stateDirMounts = lib.concatMapStringsSep "\n" (dir: ''
-          mkdir -p ${dir}
-          bwrap_args+=(--bind ${dir} ${dir})
-        '') stateDirs;
+        renderStateDir =
+          entry:
+          let
+            baseVar =
+              stateBaseVar.${entry.base}
+                or (throw "mkAgent: invalid stateDirs base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
+            relPath = lib.removePrefix "/" entry.path;
+          in
+          assert lib.assertMsg (
+            !(lib.hasInfix ".." relPath) && relPath != ""
+          ) "mkAgent: stateDirs path must be a non-empty relative path without '..': ${entry.path}";
+          ''
+            state_dir="${baseVar}/"${lib.escapeShellArg relPath}
+            mkdir -p "$state_dir"
+            bwrap_args+=(--bind "$state_dir" "$state_dir")
+          '';
+        stateDirMounts = lib.concatMapStringsSep "\n" renderStateDir stateDirs;
         defaultPortsStr = lib.concatMapStringsSep " " toString allowLocalPorts;
+        defaultLanCidrsStr = lib.concatStringsSep " " allowLanCidrs;
         defaultEnvVarsStr = lib.concatStringsSep " " allowedEnvVars;
       in
       pkgs.writeShellApplication {
@@ -179,6 +236,7 @@ in
           pkgs.bubblewrap
           pkgs.coreutils
           pkgs.findutils
+          pkgs.nftables
           pkgs.passt
         ];
         text = ''
@@ -241,8 +299,49 @@ in
             pasta_args+=(-T none)
           fi
 
+          # Block all LAN/RFC1918/CGNAT/link-local/ULA egress inside pasta netns by default; opt-in CIDRs via AGENT_ALLOW_LAN
+          raw_lan="${defaultLanCidrsStr} ''${AGENT_ALLOW_LAN:-}"
+          raw_lan="''${raw_lan//,/ }"
+          read -r -a lan_list <<< "$raw_lan"
+          allow_v4=()
+          allow_v6=()
+          for cidr in "''${lan_list[@]}"; do
+            if [[ "$cidr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?$ ]]; then
+              allow_v4+=("$cidr")
+            elif [[ "$cidr" =~ ^[0-9a-fA-F:]+(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?$ ]] && [[ "$cidr" == *:* ]]; then
+              allow_v6+=("$cidr")
+            else
+              printf '%s: invalid AGENT_ALLOW_LAN IP/CIDR entry: %s\n' "${prog}" "$cidr" >&2
+              exit 2
+            fi
+          done
+
+          lan_allow_rules=""
+          if [ "''${#allow_v4[@]}" -gt 0 ]; then
+            joined_v4=$(IFS=, ; printf '%s' "''${allow_v4[*]}")
+            lan_allow_rules+="    ip daddr { ''${joined_v4} } accept"$'\n'
+          fi
+          if [ "''${#allow_v6[@]}" -gt 0 ]; then
+            joined_v6=$(IFS=, ; printf '%s' "''${allow_v6[*]}")
+            lan_allow_rules+="    ip6 daddr { ''${joined_v6} } accept"$'\n'
+          fi
+
+          nft_rules=$(cat <<EOF
+          table inet agent-egress {
+            chain output {
+              type filter hook output priority filter; policy accept;
+              oifname "lo" accept
+              ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
+          ''${lan_allow_rules}    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
+              ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.168.0.0/112 } reject with icmpv6 type admin-prohibited
+            }
+          }
+          EOF
+          )
+
           bwrap_args=(
             --unshare-user
+            --cap-drop ALL
             --unshare-ipc
             --unshare-pid
             --unshare-uts
@@ -256,6 +355,9 @@ in
             --ro-bind /nix/store /nix/store
             --ro-bind "${pkgs.dash}/bin/dash" /bin/sh
             --ro-bind "${pkgs.coreutils}/bin/env" /usr/bin/env
+            --ro-bind-try /run/current-system/sw/bin /run/current-system/sw/bin
+            --ro-bind-try "$home_real/.nix-profile/bin" "$home_real/.nix-profile/bin"
+            --ro-bind-try "/etc/profiles/per-user/''${USER:-$(id -un)}/bin" "/etc/profiles/per-user/''${USER:-$(id -un)}/bin"
             --ro-bind-try /etc/static /etc/static
             --ro-bind-try /etc/ssl/certs /etc/ssl/certs
             --ro-bind "${agentResolvConf}" /etc/resolv.conf
@@ -275,6 +377,7 @@ in
             --setenv XDG_CACHE_HOME "$XDG_CACHE_HOME"
             --setenv SSL_CERT_FILE /etc/ssl/certs/ca-bundle.crt
             --setenv NIX_SSL_CERT_FILE /etc/ssl/certs/ca-bundle.crt
+            --setenv GIT_OPTIONAL_LOCKS 0
             --bind "$pwd_real" "$pwd_real"
             --chdir "$pwd_real"
           )
@@ -306,27 +409,50 @@ in
           # Mount only the agent's own state directories
           ${stateDirMounts}
 
-          # Shadow ALL hidden files, directories, and in-tree symlinks anywhere under $PWD
+          # Handle hidden entries under $PWD:
+          # - .git directories are mounted read-only with hooks & config shadowed (allows git status/diff without hook/credential access)
+          # - All other hidden files, directories, sockets, FIFOs, and in-tree symlink targets are shadowed
           while IFS= read -r -d "" entry; do
-            if [ -L "$entry" ]; then
+            base=$(basename -- "$entry")
+            if [ ! -L "$entry" ] && [ -d "$entry" ] && [ "$base" = ".git" ]; then
+              bwrap_args+=(--ro-bind "$entry" "$entry")
+              [ -d "$entry/hooks" ] && bwrap_args+=(--ro-bind "${emptyDir}" "$entry/hooks")
+              [ -f "$entry/config" ] && bwrap_args+=(--ro-bind /dev/null "$entry/config")
+              if [ -d "$entry/modules" ]; then
+                while IFS= read -r -d "" sub; do
+                  sub_base=$(basename -- "$sub")
+                  if [ "$sub_base" = "hooks" ] && [ -d "$sub" ]; then
+                    bwrap_args+=(--ro-bind "${emptyDir}" "$sub")
+                  elif [ "$sub_base" = "config" ] && [ -f "$sub" ]; then
+                    bwrap_args+=(--ro-bind /dev/null "$sub")
+                  fi
+                done < <(find "$entry/modules" \( -name hooks -o -name config \) -print0)
+              fi
+            elif [ -L "$entry" ]; then
               target_real=$(realpath -e "$entry" 2>/dev/null || true)
               case "$target_real" in
-              "$pwd_real" | "$pwd_real"/*)
+              "$pwd_real"/*)
                 if [ -d "$target_real" ]; then
                   bwrap_args+=(--ro-bind "${emptyDir}" "$target_real")
-                elif [ -f "$target_real" ]; then
+                elif [ -f "$target_real" ] || [ -S "$target_real" ] || [ -p "$target_real" ]; then
                   bwrap_args+=(--ro-bind /dev/null "$target_real")
                 fi
                 ;;
               esac
             elif [ -d "$entry" ]; then
               bwrap_args+=(--ro-bind "${emptyDir}" "$entry")
-            elif [ -f "$entry" ]; then
+            elif [ -f "$entry" ] || [ -S "$entry" ] || [ -p "$entry" ]; then
               bwrap_args+=(--ro-bind /dev/null "$entry")
             fi
           done < <(find "$pwd_real" -mindepth 1 -name '.*' -prune -print0)
 
-          exec pasta "''${pasta_args[@]}" -- bwrap "''${bwrap_args[@]}" -- "${exe}" "$@"
+          # Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
+          # shellcheck disable=SC2016
+          exec pasta "''${pasta_args[@]}" -- sh -eu -c '
+            printf "%s\n" "$1" | nft -f -
+            shift
+            exec bwrap "$@"
+          ' _ "$nft_rules" "''${bwrap_args[@]}" -- "${exe}" "$@"
         '';
       };
   };
