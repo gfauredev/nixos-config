@@ -28,6 +28,28 @@ let
     }
   );
 
+  chromiumPolicies = pkgs.writeText "chromium-policies.json" (
+    builtins.toJSON {
+      AutofillAddressEnabled = false;
+      AutofillCreditCardEnabled = false;
+      BlockThirdPartyCookies = true;
+      BookmarkBarEnabled = false;
+      BuiltInDnsClientEnabled = false;
+      DefaultBrowserSettingEnabled = false;
+      DnsOverHttpsMode = "off"; # Use system-wide Blocky DoH resolver instead
+      HttpsOnlyMode = "force_enabled";
+      MetricsReportingEnabled = false;
+      PasswordManagerEnabled = false;
+      PrivacySandboxAdMeasurementEnabled = false;
+      PrivacySandboxAdTopicsEnabled = false;
+      PrivacySandboxPromptEnabled = false;
+      PrivacySandboxSiteEnabledAdsEnabled = false;
+      PromptForDownloadLocation = true; # Always prompt via XDG portal where to save
+      SearchSuggestEnabled = false;
+      WebRtcIPHandling = "default_public_interface_only"; # Prevent local/multi-homed WebRTC IP leaks
+    }
+  );
+
   chromium-sandboxed = mkGui (
     { sloth, ... }:
     {
@@ -41,6 +63,12 @@ let
       };
       bubblewrap = {
         sockets.pipewire = true; # Audio & PipeWire screen/camera capture (no raw /dev/video*)
+        bind.ro = [
+          [
+            "${chromiumPolicies}"
+            "/etc/chromium/policies/managed/policies.json"
+          ]
+        ];
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/chromium"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/chromium"))
@@ -220,6 +248,9 @@ in
             "browser.download.useDownloadDir" = false; # Always prompt where to save
             # "browser.download.dir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
             # "browser.download.lastDir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
+            "media.peerconnection.ice.default_address_only" = true; # Prevent WebRTC local/VPN IP leak
+            "media.peerconnection.ice.no_host" = true;
+            "media.peerconnection.ice.proxy_only_if_behind_proxy" = true;
             "media.webrtc.camera.allow-pipewire" = true; # Use PipeWire Camera Portal instead of raw /dev/video*
             "sidebar.revamp" = true;
             "sidebar.verticalTabs" = true;

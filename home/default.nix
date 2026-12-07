@@ -40,6 +40,9 @@ let
         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/proton-drive"))
         (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive"))
         (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/proton-drive"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/author"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/shelve"))
       ];
     }
   );
