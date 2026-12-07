@@ -39,7 +39,7 @@ in
         ];
 
         battery = {
-          interval = 15;
+          interval = 20;
           full-at = 95;
           states = {
             notfull = 85;
@@ -70,7 +70,7 @@ in
         };
 
         temperature = {
-          interval = 5;
+          interval = 10;
           critical-threshold = 75;
           format = "{icon} {temperatureC}";
           format-icons = [
@@ -85,7 +85,7 @@ in
         };
 
         cpu = {
-          interval = 3;
+          interval = 5;
           states = {
             warning = 60;
             critical = 80;
@@ -97,7 +97,7 @@ in
         };
 
         memory = {
-          interval = 5;
+          interval = 10;
           states = {
             warning = 60;
             critical = 80;
@@ -108,7 +108,7 @@ in
         };
 
         network = {
-          interval = 10;
+          interval = 15;
           format = "󰈂 {ifname}";
           format-wifi = "{icon} {ipaddr}/{cidr}";
           format-icons = [

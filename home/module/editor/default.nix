@@ -16,36 +16,26 @@
       description = "Main text editor desktop entry name (without .desktop)";
     };
 
-    commonPackages = lib.mkOption {
-      default = with pkgs; [
-        deno # Runtime for LSPs and formatters
-        # Natural Language
-        harper # Grammar/spell checker LSP (Rust, fast)
-        ltex-ls-plus # Text grammar checker LSP using embedded LanguageTool (Java, slow)
-        # markdown-oxide # PKM (links, tags, dates…)
-        marksman # Wikilinks, ToC generation…
-        # vale-ls # LSP Vale implementation
-        # Language Servers & Linters
-        bash-language-server # Bash, shell script LSP
-        pkgs-unstable.nixd # "Official" Nix LSP
-        nurl # Get FOD’s hashes without rebuilding everything
-        nix-update # Auto update flakes, FODs hashes…
-        nufmt # Nushell formatter
-        pkgs-unstable.nixfmt # Formatter
-        pkgs-unstable.nixfmt-tree # Format a whole directory of nix files
-        openscad-lsp # Code based 3D CAD LSP
-        rust-analyzer # For eventual Rust code in config
-        shellcheck # Shell script analysis
-        shfmt # Shell script formatter
-        taplo # TOML LSP
-        tinymist # Typst LSP
-        typstyle # Typst formatter
-        vscode-langservers-extracted # HTML/CSS/JS(ON)
-        yaml-language-server # YAML LSP
-      ];
+    commonPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
       description = ''
         Packages available to all the text editors, everywhere on the system
       '';
     };
   };
+
+  # Lean native LSPs/formatters shared by servers and desktops (heavy JVM/.NET/Node/Deno LSPs live in home/desktop.nix)
+  config.editor.commonPackages = with pkgs; [
+    harper # Grammar/spell checker LSP (Rust, fast)
+    pkgs-unstable.nixd # "Official" Nix LSP
+    nurl # Get FOD’s hashes without rebuilding everything
+    nix-update # Auto update flakes, FODs hashes…
+    nufmt # Nushell formatter
+    pkgs-unstable.nixfmt # Formatter
+    pkgs-unstable.nixfmt-tree # Format a whole directory of nix files
+    shellcheck # Shell script analysis
+    shfmt # Shell script formatter
+    taplo # TOML LSP
+  ];
 }

@@ -35,6 +35,7 @@ in
         runtimeInputs = [
           coreutils
           git
+          gitleaks
           gnused
           nix
           openssh

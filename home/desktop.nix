@@ -113,6 +113,20 @@ in
     ./module/launcher # Quick keyboard launcher(s)
   ];
 
+  # Heavy desktop LSPs/runtimes (kept off headless servers like cerberus)
+  editor.commonPackages = with pkgs; [
+    deno # Runtime for LSPs and formatters
+    ltex-ls-plus # Text grammar checker LSP using embedded LanguageTool (Java, slow)
+    marksman # Wikilinks, ToC generation…
+    bash-language-server # Bash, shell script LSP
+    openscad-lsp # Code based 3D CAD LSP
+    rust-analyzer # For eventual Rust code in config
+    tinymist # Typst LSP
+    typstyle # Typst formatter
+    vscode-langservers-extracted # HTML/CSS/JS(ON)
+    yaml-language-server # YAML LSP
+  ];
+
   xdg = {
     mime.enable = true;
     mimeApps.enable = true;

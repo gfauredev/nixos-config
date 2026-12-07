@@ -227,6 +227,12 @@ commit_all_changes() {
   printf '\t❯ git -C %s add --verbose .\n' "$repo_path"
   regular
   git -C "$repo_path" add --verbose .
+  if command -v gitleaks >/dev/null 2>&1; then
+    emph
+    printf '\t❯ gitleaks protect --staged (%s)\n' "$repo_path"
+    regular
+    (cd "$repo_path" && gitleaks protect --staged --no-banner) || return
+  fi
   emph
   printf '\t❯ git -C %s commit %s\n' "$repo_path" "$*"
   regular
@@ -300,7 +306,7 @@ edit() {
   emph
   printf 'Start default text editor\n'
   regular
-  nix develop --command "${EDITOR:-hx}" .
+  "${EDITOR:-hx}" .
 }
 
 amend_all() {
@@ -337,14 +343,15 @@ rebuild_system_cmd() {
 }
 
 rebuild_home_cmd() {
+  backup_ext="hm-backup-$(date +%Y%m%d%H%M%S)"
   set -- --flake .
   if [ "$local_mode" = true ] && [ "$has_subflake" = true ]; then
     set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
   fi
   emph
-  printf 'Home Manager home rebuild: "home-manager %s switch -b backup"\n' "$*"
+  printf 'Home Manager home rebuild: "home-manager %s switch -b %s"\n' "$*" "$backup_ext"
   regular
-  home-manager "$@" switch -b backup || return
+  home-manager "$@" switch -b "$backup_ext" || return
 }
 
 rebase_unpushed() {
@@ -373,6 +380,9 @@ rebase_all() {
   regular
   if [ -n "$msg" ] &&
     [ -n "$(git log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+    if [ "$has_subflake" = true ]; then
+      git add "$SUBFLAKE"
+    fi
     # Mirror last submodule’s Git commit message on top-level’s last commit
     git commit --amend --message "$msg"
   fi
@@ -420,7 +430,6 @@ while [ "$#" -gt 0 ]; do
     update_inputs=true
     ;;
   s | sy | sys | system | os)
-    _sudo_keepalive_start
     rebuild_system=true
     ;;
   r | re | rebuild)
@@ -450,6 +459,13 @@ while [ "$#" -gt 0 ]; do
 done
 
 commit_type="${commit_msg%%[(:]*}"
+will_edit=false
+if [ -n "$commit_msg" ] || {
+  [ "$update_inputs" = false ] && [ "$push_repositories" = false ] &&
+    [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ]
+}; then
+  will_edit=true
+fi
 
 strong
 printf 'Update Nix Flake inputs: %s\n' "$update_inputs"
@@ -462,6 +478,11 @@ printf 'Local/offline mode: %s\n' "$local_mode"
 printf 'Power state change: "%s"\n' "$power_state"
 regular
 
+# If not editing interactively, ask sudo upfront so all subsequent steps run unattended
+if [ "$rebuild_system" = true ] && [ "$will_edit" = false ]; then
+  _sudo_keepalive_start
+fi
+
 _inhibit_start
 
 # Fetch synchronously before mutating git to avoid index.lock races and garbled output
@@ -472,14 +493,16 @@ if [ "$update_inputs" = true ]; then
   update_subflake_inputs || exit
 fi
 # Always edit and commit if commit message is not empty
-if [ -n "$commit_msg" ]; then
+if [ "$will_edit" = true ]; then
   edit
+  # Ask sudo immediately after closing the editor so commit + rebuilds run unattended
+  if [ "$rebuild_system" = true ]; then
+    _sudo_keepalive_start
+  fi
+fi
+if [ -n "$commit_msg" ]; then
   commit_all "$commit_msg"
 else
-  if [ "$update_inputs" = false ] && [ "$push_repositories" = false ] &&
-    [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ]; then
-    edit
-  fi
   amend_all
 fi
 if [ "$rebuild_system" = true ]; then

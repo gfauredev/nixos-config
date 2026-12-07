@@ -188,19 +188,17 @@ if ($welcome_stamp != null) and not ($welcome_stamp | path exists) {
   if $recent_login {
     fastfetch
   }
-}
-
-# Remind how to create Btrfs swapfile if /swap subvolume is mounted without a swapfile
-if ("/swap" | path exists) and not ("/swap/swapfile" | path exists) {
-  print $"(ansi yellow)WARNING:(ansi reset) /swap/swapfile is missing. Create it with:"
-  print "  sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile"
-  print "  sudo swapon /swap/swapfile"
-  print "  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile  # set resume_offset=<value>"
-}
-
-# Remove empty directories recreated by apps without printing errors if non-empty
-for dir in [~/Downloads ~/thunderbird] {
-  if ($dir | path type) == "dir" {
-    try { rmdir $dir }
+  # Remind once per login session if /swap subvolume is mounted without a swapfile
+  if ("/swap" | path exists) and not ("/swap/swapfile" | path exists) {
+    print $"(ansi yellow)WARNING:(ansi reset) /swap/swapfile is missing. Create it with:"
+    print "  sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile"
+    print "  sudo swapon /swap/swapfile"
+    print "  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile  # set resume_offset=<value>"
+  }
+  # Remove empty directories recreated by apps once per login session
+  for dir in [~/Downloads ~/thunderbird] {
+    if ($dir | path type) == "dir" {
+      try { rmdir $dir }
+    }
   }
 }
