@@ -7,6 +7,7 @@
 let
   workspaces = import ./hyprland/workspace.nix { inherit pkgs config; };
   deskMonitor = "desc:Huawei Technologies Co. Inc. ZQE-CAA 0xC080F622";
+  internalScale = 1.333333; # Exact 4/3 scale on 2256x1504 panel (1692x1128 logical)
   monitorOverrides = {
     dpp = deskMonitor; # Stable across USB-C ports
   };
@@ -28,7 +29,7 @@ in
           output = "eDP-1"; # Griffin’s internal monitor, exact 4/3 scale (1692x1128 logical)
           mode = "2256x1504@60.00";
           position = "0x0";
-          scale = 1.333333;
+          scale = internalScale;
         }
         # Center above internal display: (3440-(2256/(4/3)))/2 = 874
         {
@@ -59,8 +60,8 @@ in
         }
         {
           _args = [
-            "GDK_DPI_SCALE" # Fractional text/UI scaling on Xwayland
-            "1.25"
+            "GDK_DPI_SCALE" # Fractional text/UI scaling on Xwayland (matches eDP-1 scale)
+            (toString internalScale)
           ];
         }
       ];

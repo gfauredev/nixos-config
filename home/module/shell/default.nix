@@ -5,7 +5,7 @@
   ...
 }:
 let
-  readScript = path: lib.removePrefix "#!/bin/sh\n" (builtins.readFile path);
+  inherit (import ../../../lib { inherit lib; }) readScript;
 in
 {
   imports = [
@@ -37,7 +37,9 @@ in
           git
           gitleaks
           gnused
+          home-manager
           nix
+          nixos-rebuild
           openssh
           systemd
         ];

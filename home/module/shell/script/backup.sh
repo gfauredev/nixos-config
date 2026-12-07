@@ -28,6 +28,14 @@ EOF
 
 _cleanup() {
   if [ -n "$STTY_SAVE" ]; then stty "$STTY_SAVE" 2>/dev/null || true; fi
+  for entry in $BG_PIDS; do
+    pid=${entry%%:*}
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  for entry in $BG_PIDS; do
+    pid=${entry%%:*}
+    wait "$pid" 2>/dev/null || true
+  done
   if [ -n "$INHIBIT_PID" ]; then kill "$INHIBIT_PID" 2>/dev/null || true; fi
   if [ -n "$DU_EXCLUDE" ]; then rm -f "$DU_EXCLUDE" 2>/dev/null || true; fi
   for log in $BG_LOGS; do

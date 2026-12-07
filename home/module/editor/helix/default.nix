@@ -425,11 +425,12 @@ in
         ltex = {
           # Disable for the rest of the document with a comment like below
           # LTeX: enabled=false
-          command = "${pkgs.ltex-ls-plus}/bin/ltex-ls-plus";
+          # Resolved via $PATH (installed only on desktops via home/desktop.nix to keep JVM off headless servers)
+          command = "ltex-ls-plus";
           config.ltex =
             # let ltexConfig = "${config.home.sessionVariables.XDG_CONFIG_HOME}/ltex"; in
             {
-              # Uses ltex-ls-plus embedded LanguageTool on demand (system languagetool service is disabled)
+              # Uses ltex-ls-plus embedded LanguageTool on demand (system languagetool service is on-demand via `lt`)
               # Change language for the rest of the document with a comment like
               # LTeX: language=en-GB
               language = "auto";

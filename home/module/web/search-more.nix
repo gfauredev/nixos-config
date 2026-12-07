@@ -1,72 +1,33 @@
-# Additional search engines configs
+# Additional search engines configs (for launchers where Firefox builtins need explicit URLs)
+let
+  mkQuery = name: template: param: aliases: {
+    inherit name;
+    urls = [
+      {
+        inherit template;
+        params = [
+          {
+            name = param;
+            value = "{searchTerms}";
+          }
+        ];
+      }
+    ];
+    definedAliases = if builtins.isList aliases then aliases else [ aliases ];
+  };
+in
 {
-  google = {
-    name = "Google";
-    urls = [
-      {
-        template = "https://www.google.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "g"
-      "ggl"
-    ];
-  };
-  ddg = {
-    name = "DuckDuckGo"; # Built-in Firefox, only supports adding an alias
-    urls = [
-      {
-        template = "https://duckduckgo.com/";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "dd"
-      "ddg"
-    ];
-  };
-  ebay = {
-    name = "eBay"; # Built-in Firefox, only supports adding an alias
-    urls = [
-      {
-        template = "https://www.ebay.fr/sch/i.html";
-        params = [
-          {
-            name = "_nkw";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "eb" ];
-  };
-  wikipedia = {
-    name = "Wikipedia (en)";
-    urls = [
-      {
-        template = "https://en.wikipedia.org/w/index.php";
-        params = [
-          {
-            name = "search";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "w"
-      "we"
-    ];
-  };
+  google = mkQuery "Google" "https://www.google.com/search" "q" [
+    "g"
+    "ggl"
+  ];
+  ddg = mkQuery "DuckDuckGo" "https://duckduckgo.com/" "q" [
+    "dd"
+    "ddg"
+  ];
+  ebay = mkQuery "eBay" "https://www.ebay.fr/sch/i.html" "_nkw" "eb";
+  wikipedia = mkQuery "Wikipedia (en)" "https://en.wikipedia.org/w/index.php" "search" [
+    "w"
+    "we"
+  ];
 }

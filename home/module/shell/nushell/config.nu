@@ -6,13 +6,28 @@ $env.config.hooks.pre_execution = (
     if ($cmd | is-empty) {
       clear --keep-scrollback
       print (ls | table)
-      let git_check = (^timeout 0.5 git rev-parse --is-inside-work-tree | complete)
-      if $git_check.exit_code == 0 {
-        let st = (^timeout 0.5 git status | complete)
-        if $st.exit_code == 124 {
-          print $"(ansi yellow)git status timed out after 0.5s(ansi reset)"
-        } else if ($st.stdout | is-not-empty) {
-          print -n $st.stdout
+      let gs = (try { gstat } catch { null })
+      if ($gs != null) and ($gs.repo_name != "no_repository") {
+        let dirty = (
+          $gs.wt_untracked + $gs.wt_modified + $gs.wt_deleted + $gs.wt_type_changed + $gs.wt_renamed +
+          $gs.idx_added_staged + $gs.idx_modified_staged + $gs.idx_deleted_staged + $gs.idx_renamed + $gs.idx_type_changed +
+          $gs.conflicts
+        )
+        if $dirty == 0 {
+          let sync = (
+            [(if $gs.ahead > 0 { $"↑($gs.ahead)" }) (if $gs.behind > 0 { $"↓($gs.behind)" })]
+            | compact
+            | str join " "
+          )
+          let suffix = if ($sync | is-not-empty) { $" [($sync)]" } else { "" }
+          print $"(ansi green)($gs.branch)(ansi reset)($suffix) (clean)"
+        } else {
+          let st = (^timeout 0.5 git status --short --branch | complete)
+          if $st.exit_code == 124 {
+            print $"(ansi yellow)git status timed out after 0.5s(ansi reset)"
+          } else if ($st.stdout | is-not-empty) {
+            print -n $st.stdout
+          }
         }
       } else {
         print (date now)
@@ -191,9 +206,9 @@ if ($welcome_stamp != null) and not ($welcome_stamp | path exists) {
   # Remind once per login session if /swap subvolume is mounted without a swapfile
   if ("/swap" | path exists) and not ("/swap/swapfile" | path exists) {
     print $"(ansi yellow)WARNING:(ansi reset) /swap/swapfile is missing. Create it with:"
-    print "  sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile"
-    print "  sudo swapon /swap/swapfile"
-    print "  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile  # set resume_offset=<value>"
+    for line in ($env.SWAPFILE_INSTRUCTIONS? | default "" | lines) {
+      print $"  ($line)"
+    }
   }
   # Remove empty directories recreated by apps once per login session
   for dir in [~/Downloads ~/thunderbird] {

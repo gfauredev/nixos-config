@@ -1,4 +1,12 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  inherit (import ../../../../lib { inherit lib; }) swapfileInstructions;
+in
 {
   home.packages = with pkgs; [
     nu_scripts # Additional community scripts
@@ -13,6 +21,7 @@
       configFile.source = ./config.nu;
       environmentVariables = config.home.sessionVariables // {
         PROMPT_COMMAND_RIGHT = ""; # Remove date & time from Nushell prompt
+        SWAPFILE_INSTRUCTIONS = swapfileInstructions;
       };
       settings = {
         rm.always_trash = true;

@@ -172,7 +172,7 @@
       };
     };
 
-    # Managed by system-level syncthing-gate (runs only on AC power or trusted networks)
+    # Managed by system-level syncthing-gate (runs only on trusted networks)
     systemd.user.services.syncthing.Install.WantedBy = lib.mkForce [ ];
   };
 }

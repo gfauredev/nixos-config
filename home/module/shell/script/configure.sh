@@ -229,9 +229,9 @@ commit_all_changes() {
   git -C "$repo_path" add --verbose .
   if command -v gitleaks >/dev/null 2>&1; then
     emph
-    printf '\t❯ gitleaks protect --staged (%s)\n' "$repo_path"
+    printf '\t❯ gitleaks git --staged (%s)\n' "$repo_path"
     regular
-    (cd "$repo_path" && gitleaks protect --staged --no-banner) || return
+    (cd "$repo_path" && gitleaks git --staged --no-banner) || return
   fi
   emph
   printf '\t❯ git -C %s commit %s\n' "$repo_path" "$*"

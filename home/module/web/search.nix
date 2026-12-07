@@ -1,720 +1,151 @@
 # Search engines configs
+let
+  toList = x: if builtins.isList x then x else [ x ];
+  mkQuery =
+    name: template: param: aliases:
+    (if name != null then { inherit name; } else { })
+    // {
+      urls = [
+        {
+          inherit template;
+          params = [
+            {
+              name = param;
+              value = "{searchTerms}";
+            }
+          ];
+        }
+      ];
+      definedAliases = toList aliases;
+    };
+  mkQueryValue = name: template: param: value: aliases: {
+    inherit name;
+    urls = [
+      {
+        inherit template;
+        params = [
+          {
+            name = param;
+            inherit value;
+          }
+        ];
+      }
+    ];
+    definedAliases = toList aliases;
+  };
+  mkPath = name: template: aliases: {
+    inherit name;
+    urls = [ { inherit template; } ];
+    definedAliases = toList aliases;
+  };
+  mkBuiltinAlias = alias: {
+    metaData.alias = alias; # Builtin, only supports adding alias
+  };
+in
 {
-  alternativeto = {
-    name = "AlternativeTo";
-    urls = [
-      {
-        template = "https://alternativeto.net/browse/search/";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "alt" ];
-  };
-  aliexpress = {
-    name = "AliExpress";
-    urls = [ { template = "https://fr.aliexpress.com/w/wholesale-{searchTerms}.html"; } ];
-    definedAliases = [
-      "al"
-      "ali"
-    ];
-  };
-  amazon = {
-    name = "Amazon";
-    urls = [
-      {
-        template = "https://www.amazon.fr/s/";
-        params = [
-          {
-            name = "field-keywords";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "am"
-      "amz"
-    ];
-  };
-  archwiki = {
-    name = "ArchLinux Wiki";
-    urls = [
-      {
-        template = "https://wiki.archlinux.org/index.php?title=Special:Search";
-        params = [
-          {
-            name = "search";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "aw" ];
-  };
-  brave = {
-    name = "Brave Search";
-    urls = [
-      {
-        template = "https://search.brave.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "bs"
-      "br"
-    ];
-  };
-  bluesky = {
-    name = "Bluesky";
-    urls = [
-      {
-        template = "https://bsky.app/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "bsky"
-    ];
-  };
-  cdiscount = {
-    name = "CDiscount";
-    urls = [
-      {
-        template = "https://www.cdiscount.com/search/10/{searchTerms}";
-      }
-    ];
-    definedAliases = [ "cd" ];
-  };
-  chatgpt = {
-    name = "ChatGPT";
-    urls = [
-      {
-        template = "https://chatgpt.com/";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "gpt" ];
-  };
-  datasheetcatalog = {
-    name = "DataSheetCatalog";
-    urls = [
-      {
-        template = "https://search.datasheetcatalog.net/key/";
-        params = [
-          {
-            name = "key";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "dsc" ];
-  };
-  deepl-en-fr = {
-    name = "DeepL en->fr";
-    urls = [
-      {
-        template = "https://www.deepl.com/translator#en/fr/{searchTerms}";
-      }
-    ];
-    definedAliases = [ "en-fr" ];
-  };
-  deepl-fr-en = {
-    name = "DeepL fr->en";
-    urls = [
-      {
-        template = "https://www.deepl.com/translator#fr/en/{searchTerms}";
-      }
-    ];
-    definedAliases = [ "fr-en" ];
-  };
-  deepl-fr-es = {
-    name = "DeepL fr->es";
-    urls = [
-      {
-        template = "https://www.deepl.com/translator#fr/es/{searchTerms}";
-      }
-    ];
-    definedAliases = [ "fr-es" ];
-  };
-  deepseek = {
-    name = "DeepSeek";
-    urls = [
-      {
-        template = "https://chat.deepseek.com/";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "ds" ];
-  };
-  ddg.metaData.alias = "ddg"; # Builtin, only supports adding alias
-  ebay.metaData.alias = "bay"; # Builtin, only supports adding alias
-  ecosia = {
-    name = "Ecosia";
-    urls = [
-      {
-        template = "https://www.ecosia.org/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "e"
-      "eco"
-    ];
-  };
-  f-droid = {
-    name = "F-Droid";
-    urls = [
-      {
-        template = "https://search.f-droid.org/";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "fdroid" ];
-  };
-  github = {
-    name = "GitHub";
-    urls = [
-      {
-        template = "https://github.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "gh"
-      "git"
-    ];
-  };
-  gitlab = {
-    name = "GitLab";
-    urls = [
-      {
-        template = "https://gitlab.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "gl" ];
-  };
-  google.metaData.alias = "g"; # Builtin, only supports adding an alias
-  googlemaps = {
-    name = "Google Maps";
-    urls = [
-      {
-        template = "https://www.google.com/maps/search/{searchTerms}/";
-      }
-    ];
-    definedAliases = [
-      "gm"
-      "map"
-      "maps"
-    ];
-  };
-  googlescholar = {
-    name = "Google Scholar";
-    urls = [
-      {
-        template = "https://scholar.google.com/scholar";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "gs" ];
-  };
-  googletranslate = {
-    name = "Google Translate";
-    urls = [
-      {
-        template = "https://translate.google.com/";
-        params = [
-          {
-            name = "text";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "gt" ];
-  };
-  gigablast = {
-    name = "Gigablast";
-    urls = [
-      {
-        template = "https://gigablast.org/web";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "gb" ];
-  };
-  hister = {
-    name = "Hister";
-    urls = [
-      {
-        template = "https://demo.hister.org";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "hi" ];
-  };
-  helixdocs = {
-    name = "Helix Docs";
-    urls = [
-      {
-        template = "https://docs.helix-editor.com";
-        params = [
-          {
-            name = "search";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "hx" ];
-  };
-  homemanagerissues = {
-    name = "Home Manager Issues";
-    urls = [
-      {
-        template = "https://github.com/nix-community/home-manager/issues";
-        params = [
-          {
-            name = "q";
-            value = "is:issue+is:open+{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "hmissue" ];
-  };
-  homemanageroptions = {
-    name = "Home Manager Options";
-    urls = [
-      {
-        template = "https://nix-community.github.io/home-manager/options/home-manager/index.html";
-        # template = "https://nix-community.github.io/home-manager/options.xhtml";
-        params = [
-          {
-            name = "search";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "hm" ];
-  };
-  idealo = {
-    name = "Idealo";
-    urls = [
-      {
-        template = "https://www.idealo.fr/prechcat.html";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "idea"
-      "shop"
-    ];
-  };
-  leboncoin = {
-    name = "LeBonCoin";
-    urls = [
-      {
-        template = "https://www.leboncoin.fr/recherche";
-        params = [
-          {
-            name = "text";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "lbc" ];
-  };
-  mdn = {
-    # name = "mdn";
-    urls = [
-      {
-        template = "https://developer.mozilla.org/fr/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "mdn" ];
-  };
-  mojeek = {
-    urls = [
-      {
-        template = "https://www.mojeek.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "mj" ];
-  };
-  mistral = {
-    name = "Mistral";
-    urls = [
-      {
-        template = "https://chat.mistral.ai/chat";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "mist"
-      "chat"
-    ];
-  };
-  mynixos = {
-    name = "MyNixOS";
-    urls = [
-      {
-        template = "https://mynixos.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "nix"
-      "mynix"
-    ];
-  };
-  nixoptions = {
-    name = "NixOS Options";
-    urls = [
-      {
-        template = "https://search.nixos.org/options";
-        params = [
-          {
-            name = "query";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "opt" ];
-  };
-  nixwiki = {
-    name = "NixOS Wiki";
-    urls = [
-      {
-        template = "https://wiki.nixos.org/w/index.php";
-        params = [
-          {
-            name = "search";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "nw" ];
-  };
-  nixpkgsissues = {
-    name = "Nixpkgs Issues";
-    urls = [
-      {
-        template = "https://github.com/NixOS/nixpkgs/issues";
-        params = [
-          {
-            name = "q";
-            value = "is:issue+is:open+{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "nissue" ];
-  };
-  nixpackages = {
-    name = "Nix Packages";
-    urls = [
-      {
-        template = "https://search.nixos.org/packages";
-        params = [
-          {
-            name = "query";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "pkg" ];
-  };
-  nixversions = {
-    name = "Nix Packages Versions";
-    urls = [
-      {
-        template = "https://lazamar.co.uk/nix-versions/";
-        params = [
-          {
-            name = "package";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "pkgv" ];
-  };
-  nixprtracker = {
-    name = "Nix PRs Tracker";
-    urls = [
-      {
-        template = "https://nixpk.gs/pr-tracker.html";
-        params = [
-          {
-            name = "pr";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "nixpr" ];
-  };
-  noogle = {
-    name = "Noogle";
-    urls = [
-      {
-        template = "https://noogle.dev/q";
-        params = [
-          {
-            name = "term";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "noo" ];
-  };
-  nostoday = {
-    name = "Nos.Today";
-    urls = [
-      {
-        template = "https://nos.today/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "nos" ];
-  };
-  nostrband = {
-    name = "Nostr.Band";
-    urls = [
-      {
-        template = "https://nostr.band/";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "nostr" ];
-  };
-  openstreetmaps = {
-    name = "Open Street Maps";
-    urls = [
-      {
-        template = "https://www.openstreetmap.org/search";
-        params = [
-          {
-            name = "query";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "m" ];
-  };
-  pcpartpicker = {
-    name = "PC Part Picker";
-    urls = [
-      {
-        template = "https://fr.pcpartpicker.com/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "pcpp" ];
-  };
-  searchix = {
-    name = "Searchix";
-    urls = [
-      {
-        template = "https://searchix.alanpearce.eu/";
-        params = [
-          {
-            name = "query";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "six" ];
-  };
-  startpage.metaData.alias = "sp"; # Builtin, only supports adding an alias
-  searxng1 = {
-    name = "Ononoky SearxNG";
-    urls = [
-      {
-        template = "https://searx.ononoki.org/search";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "ono" ];
-  };
-  searxng2 = {
-    name = "Hbubli SearxNG";
-    urls = [
-      {
-        template = "https://search.hbubli.cc";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "hbb" ];
-  };
-  searxng3 = {
-    name = "Utilibre SearxNG";
-    urls = [
-      {
-        template = "https://search.utilibre.org";
-        params = [
-          {
-            name = "q";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [ "ul" ];
-  };
-  typstdocs = {
-    name = "Typst Docs";
-    urls = [
-      {
-        template = "https://typst.app/docs/{searchTerms}";
-      }
-    ];
-    definedAliases = [
-      "typ"
-      "typst"
-    ];
-  };
-  wikipedia.metaData.alias = "w"; # Builtin, only supports adding alias
-  wikipedia-fr = {
-    name = "Wikipedia (fr)";
-    urls = [
-      {
-        template = "https://fr.wikipedia.org/w/index.php";
-        params = [
-          {
-            name = "search";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "wf"
-      "wiki"
-    ];
-  };
+  alternativeto = mkQuery "AlternativeTo" "https://alternativeto.net/browse/search/" "q" "alt";
+  aliexpress = mkPath "AliExpress" "https://fr.aliexpress.com/w/wholesale-{searchTerms}.html" [
+    "al"
+    "ali"
+  ];
+  amazon = mkQuery "Amazon" "https://www.amazon.fr/s/" "field-keywords" [
+    "am"
+    "amz"
+  ];
+  archwiki =
+    mkQuery "ArchLinux Wiki" "https://wiki.archlinux.org/index.php?title=Special:Search" "search"
+      "aw";
+  brave = mkQuery "Brave Search" "https://search.brave.com/search" "q" [
+    "bs"
+    "br"
+  ];
+  bluesky = mkQuery "Bluesky" "https://bsky.app/search" "q" "bsky";
+  cdiscount = mkPath "CDiscount" "https://www.cdiscount.com/search/10/{searchTerms}" "cd";
+  chatgpt = mkQuery "ChatGPT" "https://chatgpt.com/" "q" "gpt";
+  datasheetcatalog =
+    mkQuery "DataSheetCatalog" "https://search.datasheetcatalog.net/key/" "key"
+      "dsc";
+  deepl-en-fr = mkPath "DeepL en->fr" "https://www.deepl.com/translator#en/fr/{searchTerms}" "en-fr";
+  deepl-fr-en = mkPath "DeepL fr->en" "https://www.deepl.com/translator#fr/en/{searchTerms}" "fr-en";
+  deepl-fr-es = mkPath "DeepL fr->es" "https://www.deepl.com/translator#fr/es/{searchTerms}" "fr-es";
+  deepseek = mkQuery "DeepSeek" "https://chat.deepseek.com/" "q" "ds";
+  ddg = mkBuiltinAlias "ddg";
+  ebay = mkBuiltinAlias "bay";
+  ecosia = mkQuery "Ecosia" "https://www.ecosia.org/search" "q" [
+    "e"
+    "eco"
+  ];
+  f-droid = mkQuery "F-Droid" "https://search.f-droid.org/" "q" "fdroid";
+  github = mkQuery "GitHub" "https://github.com/search" "q" [
+    "gh"
+    "git"
+  ];
+  gitlab = mkQuery "GitLab" "https://gitlab.com/search" "q" "gl";
+  google = mkBuiltinAlias "g";
+  googlemaps = mkPath "Google Maps" "https://www.google.com/maps/search/{searchTerms}/" [
+    "gm"
+    "map"
+    "maps"
+  ];
+  googlescholar = mkQuery "Google Scholar" "https://scholar.google.com/scholar" "q" "gs";
+  googletranslate = mkQuery "Google Translate" "https://translate.google.com/" "text" "gt";
+  gigablast = mkQuery "Gigablast" "https://gigablast.org/web" "q" "gb";
+  hister = mkQuery "Hister" "https://demo.hister.org" "q" "hi";
+  helixdocs = mkQuery "Helix Docs" "https://docs.helix-editor.com" "search" "hx";
+  homemanagerissues =
+    mkQueryValue "Home Manager Issues" "https://github.com/nix-community/home-manager/issues" "q"
+      "is:issue+is:open+{searchTerms}"
+      "hmissue";
+  homemanageroptions =
+    mkQuery "Home Manager Options"
+      "https://nix-community.github.io/home-manager/options/home-manager/index.html"
+      "search"
+      "hm";
+  idealo = mkQuery "Idealo" "https://www.idealo.fr/prechcat.html" "q" [
+    "idea"
+    "shop"
+  ];
+  leboncoin = mkQuery "LeBonCoin" "https://www.leboncoin.fr/recherche" "text" "lbc";
+  mdn = mkQuery null "https://developer.mozilla.org/fr/search" "q" "mdn";
+  mojeek = mkQuery null "https://www.mojeek.com/search" "q" "mj";
+  mistral = mkQuery "Mistral" "https://chat.mistral.ai/chat" "q" [
+    "mist"
+    "chat"
+  ];
+  mynixos = mkQuery "MyNixOS" "https://mynixos.com/search" "q" [
+    "nix"
+    "mynix"
+  ];
+  nixoptions = mkQuery "NixOS Options" "https://search.nixos.org/options" "query" "opt";
+  nixwiki = mkQuery "NixOS Wiki" "https://wiki.nixos.org/w/index.php" "search" "nw";
+  nixpkgsissues =
+    mkQueryValue "Nixpkgs Issues" "https://github.com/NixOS/nixpkgs/issues" "q"
+      "is:issue+is:open+{searchTerms}"
+      "nissue";
+  nixpackages = mkQuery "Nix Packages" "https://search.nixos.org/packages" "query" "pkg";
+  nixversions =
+    mkQuery "Nix Packages Versions" "https://lazamar.co.uk/nix-versions/" "package"
+      "pkgv";
+  nixprtracker = mkQuery "Nix PRs Tracker" "https://nixpk.gs/pr-tracker.html" "pr" "nixpr";
+  noogle = mkQuery "Noogle" "https://noogle.dev/q" "term" "noo";
+  nostoday = mkQuery "Nos.Today" "https://nos.today/search" "q" "nos";
+  nostrband = mkQuery "Nostr.Band" "https://nostr.band/" "q" "nostr";
+  openstreetmaps = mkQuery "Open Street Maps" "https://www.openstreetmap.org/search" "query" "m";
+  pcpartpicker = mkQuery "PC Part Picker" "https://fr.pcpartpicker.com/search" "q" "pcpp";
+  searchix = mkQuery "Searchix" "https://searchix.alanpearce.eu/" "query" "six";
+  startpage = mkBuiltinAlias "sp";
+  searxng1 = mkQuery "Ononoky SearxNG" "https://searx.ononoki.org/search" "q" "ono";
+  searxng2 = mkQuery "Hbubli SearxNG" "https://search.hbubli.cc" "q" "hbb";
+  searxng3 = mkQuery "Utilibre SearxNG" "https://search.utilibre.org" "q" "ul";
+  typstdocs = mkPath "Typst Docs" "https://typst.app/docs/{searchTerms}" [
+    "typ"
+    "typst"
+  ];
+  wikipedia = mkBuiltinAlias "w";
+  wikipedia-fr = mkQuery "Wikipedia (fr)" "https://fr.wikipedia.org/w/index.php" "search" [
+    "wf"
+    "wiki"
+  ];
   wikigrapher = {
     name = "WikiGrapher";
     urls = [
@@ -740,49 +171,19 @@
         ];
       }
     ];
-    definedAliases = [
-      "wg"
-    ];
+    definedAliases = [ "wg" ];
   };
-  wolframalpha = {
-    name = "WolframAlpha";
-    urls = [
-      {
-        template = "https://www.wolframalpha.com/input/";
-        params = [
-          {
-            name = "i";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "wa"
-      "alpha"
-    ];
-  };
-  youtube = {
-    name = "YouTube";
-    urls = [
-      {
-        template = "https://www.youtube.com/results";
-        params = [
-          {
-            name = "search_query";
-            value = "{searchTerms}";
-          }
-        ];
-      }
-    ];
-    definedAliases = [
-      "y"
-      "yt"
-    ];
-  };
+  wolframalpha = mkQuery "WolframAlpha" "https://www.wolframalpha.com/input/" "i" [
+    "wa"
+    "alpha"
+  ];
+  youtube = mkQuery "YouTube" "https://www.youtube.com/results" "search_query" [
+    "y"
+    "yt"
+  ];
   bing.metaData.hidden = true; # Bing
-  tabs.metaData.alias = "tb"; # Builtin, only supports adding alias
-  bookmarks.metaData.alias = "bm"; # Builtin, only supports adding alias
-  history.metaData.alias = "hist"; # Builtin, only supports adding alias
-  actions.metaData.alias = "act"; # Builtin, only supports adding alias
+  tabs = mkBuiltinAlias "tb";
+  bookmarks = mkBuiltinAlias "bm";
+  history = mkBuiltinAlias "hist";
+  actions = mkBuiltinAlias "act";
 }
