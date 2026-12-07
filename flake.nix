@@ -81,7 +81,7 @@
         };
         # Laptop: Chimera, a flying creature
         chimera = {
-          stateVersion = "26.11";
+          stateVersion = "26.05";
           system = "x86_64-linux";
           nixosModules = [
             ./system/chimera.nix
@@ -92,7 +92,7 @@
         };
         # Server: Cerberus, a powerful creature with multiple heads
         cerberus = {
-          stateVersion = "26.11";
+          stateVersion = "26.05";
           system = "x86_64-linux";
           nixosModules = [
             ./system/cerberus.nix
@@ -162,6 +162,7 @@
           nixosModules = [
             "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
             ./system/live.nix
+            { environment.etc.nix-flake.source = lib.mkDefault self; } # Include this repo
           ];
         };
       };

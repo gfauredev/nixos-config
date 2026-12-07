@@ -1,7 +1,13 @@
-{ config, lib, ... }: # Default filesystems
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: # Default filesystems
 let
   luksDev = "cryptroot";
-  execHomes = map (u: u.home) (builtins.attrValues config.user-def.users);
+  execUsers = builtins.attrValues config.user-def.users;
+  execHomeDirs = lib.unique config.filesystem.execHomeDirs;
   execBind = path: {
     depends = [ "/home" ];
     device = path;
@@ -13,7 +19,39 @@ let
       "nosuid" # Security hardening
       "noatime" # Reduce writes (preserve SSDs)
       "nofail" # Don't fail if not present
+      "x-systemd.requires=create-exec-home-dirs.service"
+      "x-systemd.after=create-exec-home-dirs.service"
     ];
+  };
+  # Expand relative paths (e.g. ".local/share/containers") into all prefixes so every created parent gets user ownership
+  pathPrefixes =
+    rel:
+    let
+      parts = lib.splitString "/" rel;
+    in
+    lib.genList (i: lib.concatStringsSep "/" (lib.take (i + 1) parts)) (builtins.length parts);
+  createExecHomeDirsScript = pkgs.writeShellApplication {
+    name = "create-exec-home-dirs";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = lib.concatStringsSep "\n" (
+      builtins.concatMap (
+        u:
+        let
+          group = u.group or "users";
+          prefixes = lib.unique (builtins.concatMap pathPrefixes execHomeDirs);
+        in
+        [
+          "[ -d ${lib.escapeShellArg u.home} ] || install -d -m 0700 -o ${lib.escapeShellArg u.name} -g ${lib.escapeShellArg group} ${lib.escapeShellArg u.home}"
+        ]
+        ++ map (
+          rel:
+          let
+            full = "${u.home}/${rel}";
+          in
+          "[ -d ${lib.escapeShellArg full} ] || install -d -m 0700 -o ${lib.escapeShellArg u.name} -g ${lib.escapeShellArg group} ${lib.escapeShellArg full}"
+        ) prefixes
+      ) execUsers
+    );
   };
 in
 {
@@ -37,7 +75,7 @@ in
         "subvol=root"
         "noexec" # Security hardening
         "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd" # Reduce writes and space usage
+        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
       ];
     };
     "/home" = {
@@ -49,7 +87,7 @@ in
         "nodev" # Security hardening
         "nosuid" # Security hardening
         "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd" # Reduce writes and space usage
+        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
       ];
     };
     "/var/log" = {
@@ -62,7 +100,7 @@ in
         "nodev" # Security hardening
         "nosuid" # Security hardening
         "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd" # Reduce writes and space usage
+        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
       ];
     };
     "/nix" = {
@@ -74,7 +112,7 @@ in
         "nodev" # Security hardening
         "nosuid" # Security hardening
         "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd" # Reduce writes and space usage
+        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
       ];
     };
     "/swap" = {
@@ -86,6 +124,7 @@ in
         "nodev" # Security hardening
         "nosuid" # Security hardening
         "noatime" # Reduce writes (preserve SSDs)
+        "compress=zstd:1" # Uniform superblock option; /swap/swapfile uses +C (NOCOW) below
       ];
     };
     "/tmp" = {
@@ -103,12 +142,12 @@ in
   }
   // (builtins.listToAttrs (
     builtins.concatMap (
-      home:
+      u:
       map (dir: {
-        name = "${home}/${dir}";
-        value = execBind "${home}/${dir}";
-      }) config.filesystem.execHomeDirs
-    ) execHomes
+        name = "${u.home}/${dir}";
+        value = execBind "${u.home}/${dir}";
+      }) execHomeDirs
+    ) execUsers
   ));
 
   boot = {
@@ -121,8 +160,24 @@ in
     # Set resume_offset kernelParams to resume after hibernating into swapfile
   };
 
-  # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd
-  systemd.tmpfiles.rules = [ "h /swap - - - - +C" ];
+  systemd = {
+    # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd:1
+    tmpfiles.rules = [ "h /swap - - - - +C" ];
+    # Pre-create user-owned execHomeDirs after /home mounts so systemd bind mounts never create them as root:root
+    services.create-exec-home-dirs = lib.mkIf (execHomeDirs != [ ]) {
+      description = "Create user-owned execHomeDirs mountpoints before bind-mounting";
+      after = [ "home.mount" ];
+      requires = [ "home.mount" ];
+      before = [ "local-fs.target" ];
+      wantedBy = [ "local-fs.target" ];
+      unitConfig.DefaultDependencies = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = lib.getExe createExecHomeDirsScript;
+      };
+    };
+  };
 
   # Periodic scrub to detect silent Btrfs bit-rot early
   services.btrfs.autoScrub = {

@@ -30,7 +30,10 @@
   boot = {
     loader.systemd-boot.enable = lib.mkDefault true; # Lightweight boot manager
     # loader.efi.canTouchEfiVariables = lib.mkDefault true; # Ok for proper UEFI
-    kernel.sysctl."vm.swappiness" = 80; # Favor compressed zswap RAM cache over disk thrashing
+    kernel.sysctl = {
+      "vm.swappiness" = 80; # Favor compressed zswap RAM cache over disk thrashing
+      "vm.page-cluster" = 0; # Disable 8-page swap readahead for low-latency zswap/NVMe
+    };
     kernelParams = [
       "zswap.enabled=1" # Compressed RAM cache for swap pages
       "zswap.compressor=lz4" # Low-latency compression for interactive swap-in/out

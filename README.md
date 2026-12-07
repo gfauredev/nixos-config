@@ -121,7 +121,7 @@ Boot it from a bootable USB stick (I recommend a multi-ISO one, using a tool
 like [Ventoy]).
 
 It should contain a `cfg` installation helper script that among other niceties
-brings you to this current flake cloned in `~/.nix-flake`.
+brings you to this current flake embedded at `/etc/nix-flake`.
 
 ### _1._ Partition, encrypt, format disks
 

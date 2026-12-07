@@ -10,7 +10,7 @@
     podman.enable = true;
     docker.enable = false; # INSECURE
     virtualbox.host.enable = false;
-    spiceUSBRedirection.enable = true; # Allow pass USB devices to VM
+    spiceUSBRedirection.enable = lib.mkIf (!config.isServer) true; # Allow pass USB devices to VM on desktops
     libvirtd = {
       qemu = {
         swtpm.enable = true; # Software emulated TPM
@@ -31,7 +31,7 @@
     };
   };
 
-  programs.virt-manager.enable = true; # Libvirt GUI, prefer serial
+  programs.virt-manager.enable = lib.mkIf (!config.isServer) true; # Libvirt GUI on desktops only
 
   # Only expose DHCP and DNS to VMs on virbr0 instead of trusting the whole bridge
   networking.firewall.interfaces.virbr0 = {
@@ -51,6 +51,7 @@
     });
   '';
   # Rootful Podman is intentionally unsupported (no /var/lib/containers exec bind mount); use rootless Podman
+  filesystem.execHomeDirs = [ ".local/share/containers" ];
 
   systemd = {
     # Socket-activate libvirtd (libvirtd.socket is enabled by default; daemon exits after 120s idle)

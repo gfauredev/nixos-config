@@ -109,8 +109,8 @@ in
     trusted-users = [ ]; # No trusted users (root always)
     download-buffer-size = 268435456; # 256MiB, increased to reduce build times
     fallback = true; # Build from source if a binary substitute fails
-    connect-timeout = 3; # Quickly go offline if substitute not reachable
-    stalled-download-timeout = 10; # Quickly go offline if substitute not reachable
+    connect-timeout = 8; # Quickly go offline if substitute not reachable without premature source fallback
+    stalled-download-timeout = 30; # Avoid falling back to source builds on transient stalls
     download-attempts = 3; # Quickly go offline if substitute not reachable
     build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
     netrc-file = "/etc/nix/netrc"; # TODO Verify security, currently owned by root:root, mode 600
@@ -203,8 +203,8 @@ in
       # Give DHCP/AP provided DNS to systemd-resolved per link, Blocky only uses it as last resort
       dns = lib.mkForce "systemd-resolved";
       plugins = [ pkgs.networkmanager-openvpn ];
-      ethernet.macAddress = "random";
-      wifi.macAddress = "stable-ssid";
+      ethernet.macAddress = lib.mkDefault "random";
+      wifi.macAddress = lib.mkDefault "stable-ssid";
     };
     nftables.enable = lib.mkDefault true;
   };

@@ -12,11 +12,7 @@
     }:
     let
       user-def = import ./user.nix; # Common users configurations
-      hostNames = [
-        "griffin"
-        "chimera"
-        "cerberus"
-      ];
+      hostNames = builtins.attrNames (builtins.removeAttrs public.nixosConfigurations [ "live" ]);
       extendSystem =
         hostName: extraModules:
         public.nixosConfigurations.${hostName}.extendModules {
@@ -66,7 +62,6 @@
             ) (builtins.attrValues user-def.users-extended)
           ) hostNames
         ));
-      devShells = public.devShells;
-      checks = public.checks;
+      inherit (public) devShells checks;
     };
 }

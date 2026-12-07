@@ -102,7 +102,7 @@ in
   # Start window managers at login on first TTYs (dash login shell reads /etc/profile)
   environment.loginShellInit = builtins.readFile ./login-manager.sh;
 
-  filesystem.execHomeDirs = lib.mkDefault [
+  filesystem.execHomeDirs = [
     "author"
     ".arduino15"
     ".arduinoIDE"
@@ -111,7 +111,6 @@ in
     ".npm"
     ".local/bin"
     ".local/share/bottles"
-    ".local/share/containers" # Rootless Podman container overlays
     ".local/share/Steam"
     ".local/share/flatpak"
   ];
@@ -198,7 +197,6 @@ in
         type = "basic";
       }
     ];
-    useDHCP = lib.mkDefault true;
   };
   services = {
     flatpak.enable = true;

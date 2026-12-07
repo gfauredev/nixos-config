@@ -1,4 +1,4 @@
-{ ... }: # Multipurpose cluster
+_: # Multipurpose cluster
 let
   nvme0n1 = {
     p1 = "/dev/disk/by-uuid/TODO"; # FAT 32

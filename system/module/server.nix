@@ -4,6 +4,12 @@
 
   isServer = lib.mkDefault true;
 
+  networking = {
+    networkmanager.enable = lib.mkOverride 900 false; # Prefer systemd-networkd with stable MAC on servers
+    useNetworkd = lib.mkDefault true;
+    useDHCP = lib.mkDefault true;
+  };
+
   # Cross-build ARM images on servers too
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
