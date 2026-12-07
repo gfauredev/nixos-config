@@ -17,6 +17,23 @@ lib.mkMerge [
       # to "moz-extension://<uuid>" if a specific browser extension requires it.
       allowOrigin = lib.mkDefault null;
     };
+
+    systemd.services.languagetool.serviceConfig = {
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      PrivateTmp = true;
+      PrivateDevices = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectKernelLogs = true;
+      ProtectControlGroups = true;
+      ProtectClock = true;
+      ProtectHostname = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      LockPersonality = true;
+      SystemCallArchitectures = "native";
+    };
   }
   (mkOnDemandService {
     name = "languagetool";

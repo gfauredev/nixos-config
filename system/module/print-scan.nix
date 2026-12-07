@@ -3,6 +3,10 @@
   services = {
     printing = {
       enable = true; # Enable CUPS to print documents
+      startWhenNeeded = true; # Socket-activate CUPS instead of running continuously
+      browsed.enable = lib.mkDefault false; # Avoid cups-browsed attack surface
+      listenAddresses = [ "127.0.0.1:631" ];
+      allowFrom = [ "localhost" ];
       cups-pdf.enable = true; # Printing to PDF
     };
     avahi = {

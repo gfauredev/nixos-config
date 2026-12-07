@@ -92,16 +92,28 @@ lib.mkMerge [
         };
       };
 
+      actual.serviceConfig = {
+        NoNewPrivileges = true;
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        SystemCallArchitectures = "native";
+      };
+
       caddy.serviceConfig = {
         ProtectSystem = "strict";
-        ProtectHome = true;
         PrivateTmp = true;
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
+        ProtectKernelLogs = true;
         ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
         RestrictNamespaces = true;
+        RestrictRealtime = true;
         RestrictSUIDSGID = true;
         LockPersonality = true;
+        SystemCallArchitectures = "native";
         StateDirectoryMode = "0700";
       };
     };
