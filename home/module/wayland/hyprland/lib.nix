@@ -13,16 +13,16 @@ let
     opts: key: cmd: description:
     mkBindOpts opts key "hl.dsp.exec_cmd([=[${cmd}]=])" description;
 
-  # Fall back to config.launch.app if the workspace's target executable is not installed on this host
+  # Fall back to config.launch.app inside the single /bin/sh that Hyprland's exec dispatcher spawns
   withAppFallback =
     cmd:
     let
       bin = builtins.head (lib.splitString " " cmd);
     in
-    if cmd == config.launch.app then
+    if cmd == config.launch.app || lib.hasPrefix "/nix/store/" bin then
       cmd
     else
-      "sh -c 'if command -v \"$1\" >/dev/null 2>&1; then exec sh -c \"$2\"; else exec sh -c \"$3\"; fi' _ ${lib.escapeShellArg bin} ${lib.escapeShellArg cmd} ${lib.escapeShellArg config.launch.app}";
+      "if command -v ${lib.escapeShellArg bin} >/dev/null 2>&1; then exec ${cmd}; else exec ${config.launch.app}; fi";
 in
 {
   inherit mkBindOpts mkExecBindOpts;
