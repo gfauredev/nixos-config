@@ -127,13 +127,17 @@
         };
       };
       etesync-dav.enable = false; # E2E PIM sync
-      syncthing.enable = true; # Efficient P2P Syncing (started/stopped by system syncthing-gate)
+      syncthing.enable = true; # Local-LAN P2P syncing (started/stopped by system syncthing-gate on trusted networks)
       syncthing = {
         overrideDevices = lib.mkDefault true; # No imperative config
         overrideFolders = lib.mkDefault true; # No imperative config
         settings = {
-          options.relaysEnabled = true;
-          options.localAnnounceEnabled = true;
+          options = {
+            relaysEnabled = false; # Strictly local-network sync (no public relays)
+            globalAnnounceEnabled = false; # Strictly local-network discovery (no global servers)
+            natEnabled = false; # No UPnP/NAT-PMP port mapping for local-only sync
+            localAnnounceEnabled = true;
+          };
           folders =
             let
               default = {

@@ -40,30 +40,44 @@ in
       default = [ ];
       description = "Relative directories inside each user's home bind-mounted with exec over noexec /home";
     };
+    dns.privateDomains = mkOption {
+      type = types.listOf (types.strMatching "^[a-zA-Z0-9.-]+$");
+      default = [ ];
+      example = [
+        "corp.example.com"
+        "home.example.net"
+      ];
+      description = "Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved instead of public DoH";
+    };
     trusted-networks = {
+      uuids = mkOption {
+        type = types.listOf (
+          types.strMatching "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        );
+        default = [ ];
+        example = [ "550e8400-e29b-41d4-a716-446655440000" ];
+        description = "Trusted NetworkManager connection UUIDs (dynamically allow LAN sharing ports and start Syncthing)";
+      };
       ssids = mkOption {
         type = types.listOf types.str;
         default = [ ];
         example = [ "HomeWiFi" ];
-        description = "Trusted Wi-Fi SSIDs (used for Syncthing gating on battery)";
+        description = "Optional trusted Wi-Fi SSIDs for Syncthing gating (prefer uuids for authenticated profile matching)";
       };
       subnets = mkOption {
         type = types.listOf types.str;
         default = [ ];
-        example = [
-          "192.168.1.0/24"
-          "fd00::/8"
-        ];
-        description = "Trusted IPv4/IPv6 CIDR subnets allowed to reach local LAN sharing ports (Syncthing, LocalSend)";
+        example = [ "fd00::/8" ];
+        description = "Optional trusted IPv4/IPv6 CIDR subnets allowed to reach local LAN sharing ports (prefer uuids/interfaces over RFC1918 subnets)";
       };
       interfaces = mkOption {
-        type = types.listOf types.str;
+        type = types.listOf (types.strMatching "^[a-zA-Z0-9._*-]+$");
         default = [ ];
         example = [
           "wg0"
           "enp*"
         ];
-        description = "Trusted network interface patterns allowed to reach local LAN sharing ports";
+        description = "Trusted network interface patterns allowed to reach local LAN sharing ports and Syncthing";
       };
     };
   };

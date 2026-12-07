@@ -11,12 +11,15 @@ let
   lanPortsTcp = "{ 22000, 53317 }"; # Syncthing sync, LocalSend
   lanPortsUdp = "{ 21027, 22000, 53317 }"; # Syncthing discovery & sync, LocalSend
 
+  trustedUuidsFile = pkgs.writeText "trusted-uuids" (lib.concatStringsSep "\n" trusted.uuids + "\n");
   trustedSsidsFile = pkgs.writeText "trusted-ssids" (lib.concatStringsSep "\n" trusted.ssids + "\n");
   trustedSubnetsFile = pkgs.writeText "trusted-subnets" (
     lib.concatStringsSep "\n" trusted.subnets + "\n"
   );
 
-  # Event-driven gate: run user syncthing.service only on AC power or a trusted network
+  # Event-driven reconciler:
+  # - Dynamically populates nftables set `trusted-lan-ifaces` from active NetworkManager connection UUIDs
+  # - Starts/stops user syncthing.service strictly when connected to a trusted network
   syncthingGate = pkgs.writeShellApplication {
     name = "syncthing-gate";
     runtimeInputs = [
@@ -26,30 +29,61 @@ let
       pkgs.gnused
       pkgs.iproute2
       pkgs.networkmanager
+      pkgs.nftables
       pkgs.systemd
     ];
     text = ''
-      is_ac_online() {
-        for ps in /sys/class/power_supply/*; do
-          if [ ! -r "$ps/type" ] || [ ! -r "$ps/online" ]; then
-            continue
-          fi
-          if [ "$(cat "$ps/type")" = "Mains" ] && [ "$(cat "$ps/online")" = "1" ]; then
-            return 0
-          fi
-        done
-        return 1
+      trusted_uuid_ifaces() {
+        ${
+          if trusted.uuids != [ ] then
+            ''
+              (nmcli -t -f UUID,DEVICE con show --active 2>/dev/null || true) | while IFS=: read -r uuid dev; do
+                if [ -n "$dev" ] && printf '%s\n' "$uuid" | grep -Fixq -f "${trustedUuidsFile}"; then
+                  printf '%s\n' "$dev"
+                fi
+              done
+            ''
+          else
+            ":"
+        }
+      }
+
+      sync_nft_trusted_ifaces() {
+        ${
+          if trusted.uuids != [ ] then
+            ''
+              if ! nft list set inet nixos-fw trusted-lan-ifaces >/dev/null 2>&1; then
+                return 0
+              fi
+              {
+                printf 'flush set inet nixos-fw trusted-lan-ifaces\n'
+                trusted_uuid_ifaces | sort -u | while IFS= read -r dev; do
+                  case "$dev" in
+                  "" | *[!a-zA-Z0-9._@-]*) continue ;;
+                  esac
+                  printf 'add element inet nixos-fw trusted-lan-ifaces { "%s" }\n' "$dev"
+                done
+              } | nft -f - 2>/dev/null || true
+            ''
+          else
+            ":"
+        }
       }
 
       is_trusted_network() {
+        ${lib.optionalString (trusted.uuids != [ ]) ''
+          if [ -n "$(trusted_uuid_ifaces)" ]; then
+            return 0
+          fi
+        ''}
         ${lib.optionalString (trusted.ssids != [ ]) ''
-          active_ssids=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' || true)
+          active_ssids=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | sed 's/\\:/:/g' || true)
           if [ -n "$active_ssids" ] && printf '%s\n' "$active_ssids" | grep -Fxqf "${trustedSsidsFile}"; then
             return 0
           fi
         ''}
         ${lib.optionalString (trusted.interfaces != [ ]) ''
-          active_devs=$(nmcli -t -f DEVICE,STATE dev status 2>/dev/null | awk -F: '$2 == "connected" { print $1 }' || true)
+          active_devs=$(ip -o link show up 2>/dev/null | awk -F': ' '{ print $2 }' | cut -d@ -f1 || true)
           for dev in $active_devs; do
             case "$dev" in
               ${lib.concatStringsSep " | " trusted.interfaces}) return 0 ;;
@@ -70,8 +104,12 @@ let
         return 1
       }
 
+      if [ "''${1:-}" != "--current-user" ]; then
+        sync_nft_trusted_ifaces
+      fi
+
       action="stop"
-      if is_ac_online || is_trusted_network; then
+      if is_trusted_network; then
         action="start"
       fi
 
@@ -168,10 +206,22 @@ in
   # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and LocalSend (53317)
   # Restricted strictly to networks declared in `trusted-networks` (closed by default on untrusted Wi-Fi)
   networking = {
+    nftables.tables."nixos-fw".content = lib.mkIf (trusted.uuids != [ ]) (
+      lib.mkBefore ''
+        set trusted-lan-ifaces {
+          comment "Active interfaces on trusted NetworkManager connection UUIDs"
+          type ifname
+        }
+      ''
+    );
     firewall = {
       enable = lib.mkDefault true;
       extraInputRules = lib.concatStringsSep "\n" (
-        lib.optionals (ipv4Subnets != [ ]) [
+        lib.optionals (trusted.uuids != [ ]) [
+          "iifname @trusted-lan-ifaces tcp dport ${lanPortsTcp} accept"
+          "iifname @trusted-lan-ifaces udp dport ${lanPortsUdp} accept"
+        ]
+        ++ lib.optionals (ipv4Subnets != [ ]) [
           "ip saddr { ${lib.concatStringsSep ", " ipv4Subnets} } tcp dport ${lanPortsTcp} accept"
           "ip saddr { ${lib.concatStringsSep ", " ipv4Subnets} } udp dport ${lanPortsUdp} accept"
         ]
@@ -239,7 +289,6 @@ in
       KERNEL=="rtc0", GROUP="audio"
       KERNEL=="hpet", GROUP="audio"
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
-      ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", RUN+="${pkgs.systemd}/bin/systemctl start --no-block syncthing-gate.service"
     '';
   };
   # Allow system Flatpaks to execute despite noexec on /
@@ -261,16 +310,23 @@ in
   systemd = {
     tmpfiles.rules = [ "d /var/lib/flatpak 0755 root root -" ];
     services.syncthing-gate = {
-      description = "Start/stop user Syncthing based on AC power or trusted networks";
-      after = [ "network-online.target" ];
-      wantedBy = [ "post-resume.target" ];
+      description = "Reconcile trusted-network nftables set and user Syncthing service";
+      after = [
+        "NetworkManager.service"
+        "nftables.service"
+      ];
+      wantedBy = [
+        "multi-user.target"
+        "post-resume.target"
+        "nftables.service"
+      ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = lib.getExe syncthingGate;
       };
     };
     user.services.syncthing-gate-login = {
-      description = "Evaluate Syncthing power/network gate on user login";
+      description = "Evaluate trusted-network Syncthing gate on user login";
       wantedBy = [ "default.target" ];
       serviceConfig = {
         Type = "oneshot";
