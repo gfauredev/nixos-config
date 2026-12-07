@@ -41,7 +41,6 @@
     home.packages = with pkgs-unstable; [
       xournalpp # Handwriting notetaking
       # rnote # Modern handwriten note taking app
-      # protonmail-desktop # Electron app worse than web app, no extensions
     ];
 
     programs = {

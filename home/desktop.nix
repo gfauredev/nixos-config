@@ -61,21 +61,21 @@ let
     }
   );
 
-  fluxer-sandboxed = mkGui (
-    { sloth, ... }:
-    {
-      app.package = wrapFlags pkgs-unstable.fluxer-bin [ "--password-store=basic" ];
-      flatpak.appId = "app.fluxer.FluxerDesktop";
-      bubblewrap = {
-        sockets.pipewire = true;
-        bind.rw = [
-          (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/fluxer"))
-          (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Fluxer"))
-          (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/fluxer"))
-        ];
-      };
-    }
-  );
+  # fluxer-sandboxed = mkGui ( # Used as Firefox Taskbar Tab / Chromium PWA instead
+  #   { sloth, ... }:
+  #   {
+  #     app.package = wrapFlags pkgs-unstable.fluxer-bin [ "--password-store=basic" ];
+  #     flatpak.appId = "app.fluxer.FluxerDesktop";
+  #     bubblewrap = {
+  #       sockets.pipewire = true;
+  #       bind.rw = [
+  #         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/fluxer"))
+  #         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Fluxer"))
+  #         (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/fluxer"))
+  #       ];
+  #     };
+  #   }
+  # );
 
   proton-pass-sandboxed = mkGui (
     { sloth, ... }:
@@ -258,10 +258,6 @@ in
     ] # Messaging & Social
     ++ [
       signal-sandboxed # Sandboxed secure messaging GUI
-      fluxer-sandboxed # Sandboxed Discord FLOSS alternative
-      # pkgs-unstable.discord # TODO sandbox, allow unfree
-      # pkgs-unstable.whatsapp-electron # TODO sandbox, allow unfree
-      # pkgs-unstable.teams-for-linux # TODO sandbox, allow unfree
     ];
 
   services = {
