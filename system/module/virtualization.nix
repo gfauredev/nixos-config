@@ -12,6 +12,7 @@
     virtualbox.host.enable = false;
     spiceUSBRedirection.enable = lib.mkIf (!config.isServer) true; # Allow pass USB devices to VM on desktops
     libvirtd = {
+      firewallBackend = "nftables"; # Match host networking.nftables backend directly
       qemu = {
         swtpm.enable = true; # Software emulated TPM
         vhostUserPackages = with pkgs; [ virtiofsd ];
@@ -67,7 +68,7 @@
   boot = {
     kernelParams = lib.optionals config.hardware.cpu.intel.updateMicrocode [
       "intel_iommu=on"
-      "iommu=pt"
+      "iommu.strict=0" # Preserve host Thunderbolt/PCIe DMA isolation with lazy IOTLB invalidation
     ];
     extraModprobeConfig = ''
       options kvm ignore_msrs=1

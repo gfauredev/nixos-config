@@ -71,10 +71,10 @@ let
   doh = hosts: map (host: "https://${host}") (lib.toList hosts); # Port 443
   dot = hosts: map (host: "tcp-tls:${host}") (lib.toList hosts); # Port 853
   # Encrypted ad-blocking DNS tiers tried in order before falling back to AP DNS
-  # Kept to 2 DoH upstreams so strict failover reaches dns.provided in ~2.4s (< glibc 5s timeout).
+  # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking.
   # Note: strategy = "parallel_best" cannot be used with dns.provided in the same group because it
   # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks.
-  dns.encrypted = doh dns4eu.doh.hard ++ doh mullvad.doh.hard;
+  dns.encrypted = doh dns4eu.doh.hard ++ doh mullvad.doh.hard ++ dot mullvad.dot.hard;
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
@@ -89,11 +89,12 @@ in
       "flakes"
       # To enable when widely supported: "ca-derivations"
     ];
-    trusted-substituters = [
+    # Appends after cache.nixos.org (priority 40) so official NixOS binary cache lookups are never hindered
+    extra-substituters = [
       "https://cache.nix-ci.com"
       "https://gfauredev.cachix.org"
     ];
-    trusted-public-keys = [
+    extra-trusted-public-keys = [
       "nix-ci:g3xV5BDTLtIBZr/A00IU1x0EtKKlb7YLgBN2SgYgM6A="
       "gfauredev.cachix.org-1:mGOZ5I0bDVatgwLhbuTasIiWpVjgCyMFjfIZEPjmQfM="
     ];
@@ -117,7 +118,10 @@ in
   };
   systemd = {
     tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
-    services.nix-daemon.serviceConfig.MemoryHigh = lib.mkDefault "75%";
+    services.nix-daemon.serviceConfig = {
+      MemoryHigh = lib.mkDefault "75%";
+      OOMScoreAdjust = 500; # Sacrifice Nix builds before interactive desktop apps under memory pressure
+    };
   };
 
   boot = {
@@ -216,8 +220,8 @@ in
       settings = {
         ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
         upstreams = {
-          strategy = "strict"; # In order: encrypted DoH first, AP/VPN DNS only when DoH is unreachable
-          timeout = "1800ms"; # 2 × 1.8s = 3.6s to reach captive-portal fallback well under resolv.conf timeout:6
+          strategy = "strict"; # In order: encrypted DoH/DoT first, AP/VPN DNS only when unreachable
+          timeout = "1500ms"; # 3 × 1.5s = 4.5s to reach captive-portal fallback under resolv.conf timeout:6
           init.strategy = "fast"; # Don’t block or fail boot when offline
           groups.default = dns.encrypted ++ dns.provided;
         };
@@ -329,7 +333,6 @@ in
       hexyl # hex viewer
       sd # Intuitive find & replace
       grex # Regex generator from test cases
-      coreutils-full # Additional Unix utilities
       moreutils # Additional Unix utilities
       convmv # Converts filenames from one encoding to another
       cpulimit # Limit CPU usage of a command

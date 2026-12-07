@@ -2,13 +2,6 @@
   pkgs,
   ...
 }: # Main laptop: Framework Laptop 13 Intel 12
-let
-  nvme0n1 = {
-    p1 = "/dev/disk/by-uuid/1D92-247E"; # FAT 32
-    p2 = "/dev/disk/by-uuid/436884c6-7982-407c-b213-8d034a22f466"; # LUKS
-  };
-  cryptroot = "/dev/disk/by-uuid/7a87ac1f-33a3-415f-b339-2bba2c847c24"; # Btrfs
-in
 {
   networking.hostName = "griffin";
   networking.hostId = "bbfdd0e2";
@@ -26,30 +19,23 @@ in
     ./module/embedded.nix # Embedded dev & hardware udev rules
   ];
 
+  filesystem = {
+    espDevice = "/dev/disk/by-uuid/1D92-247E"; # FAT 32
+    luksDevice = "/dev/disk/by-uuid/436884c6-7982-407c-b213-8d034a22f466"; # LUKS
+    cryptrootDevice = "/dev/disk/by-uuid/7a87ac1f-33a3-415f-b339-2bba2c847c24"; # Btrfs
+  };
+
   boot = {
     kernelModules = [ "kvm-intel" ];
-    initrd = {
-      availableKernelModules = [
-        "xhci_pci"
-        "thunderbolt"
-        "nvme"
-        "uas"
-        "sd_mod"
-      ];
-      luks.devices."cryptroot".device = nvme0n1.p2;
-    };
-    resumeDevice = cryptroot;
+    initrd.availableKernelModules = [
+      "xhci_pci"
+      "thunderbolt"
+      "nvme"
+      "uas"
+      "sd_mod"
+    ];
   };
   hardware.cpu.intel.updateMicrocode = true; # Intel CPU…
-
-  fileSystems = {
-    "/".device = cryptroot; # System root
-    "/boot".device = nvme0n1.p1; # ESP
-    "/home".device = cryptroot; # Users homes
-    "/var/log".device = cryptroot; # Logs
-    "/nix".device = cryptroot; # Nix Store
-    "/swap".device = cryptroot; # Contains the swapfile
-  };
 
   services.fwupd.extraRemotes = [ "lvfs-testing" ]; # Necessary for Framework
 

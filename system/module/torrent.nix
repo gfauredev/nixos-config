@@ -8,11 +8,13 @@ let
   mkOnDemandService = import ../lib/on-demand.nix { inherit lib pkgs; };
   qbtUser = config.services.qbittorrent.user;
   autobrrUser = "autobrr";
-  # Force torrent-stack DNS directly over Proton VPN's internal tunnel DNS (bypassing local Blocky)
-  torrentResolvConf = pkgs.writeText "torrent-resolv.conf" ''
-    nameserver 10.2.0.1
-    nameserver 10.8.8.1
-  '';
+  # Force torrent-stack DNS directly over configured VPN tunnel DNS (bypassing local Blocky)
+  torrentResolvConf = pkgs.writeText "torrent-resolv.conf" (
+    lib.concatMapStrings (ip: "nameserver ${ip}\n") config.torrent.dnsServers
+  );
+  vpnIfaceRules = lib.concatMapStringsSep "\n" (
+    iface: ''meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "${iface}" accept''
+  ) config.torrent.vpnInterfaces;
   migrateAutobrrState = pkgs.writeShellApplication {
     name = "autobrr-migrate-state";
     runtimeInputs = [ pkgs.coreutils ];
@@ -26,7 +28,16 @@ let
       # Upstream autobrr module writes config.toml under /var/lib/private/autobrr/config.toml via tmpfiles
       if [ -e /var/lib/private/autobrr/config.toml ]; then
         install -d -m 0700 -o ${autobrrUser} -g ${autobrrUser} /var/lib/autobrr
-        ln -sfn "$(readlink -f /var/lib/private/autobrr/config.toml)" /var/lib/autobrr/config.toml
+        target=$(readlink -f /var/lib/private/autobrr/config.toml)
+        case "$target" in
+        /nix/store/*)
+          ln -sfn "$target" /var/lib/autobrr/config.toml
+          ;;
+        *)
+          # /var/lib/private is 0700 root:root; copy regular files so user autobrr can read them
+          install -m 0600 -o ${autobrrUser} -g ${autobrrUser} "$target" /var/lib/autobrr/config.toml
+          ;;
+        esac
       fi
     '';
   };
@@ -67,27 +78,27 @@ lib.mkMerge [
       };
     };
 
-    # Kernel-level VPN killswitch: block all outbound traffic from qbittorrent & autobrr outside VPN tunnels
-    # Also block loopback port 53 so neither service can bounce tracker DNS through local Blocky when VPN is down
+    # Kernel-level VPN killswitch: block all outbound traffic from qbittorrent & autobrr outside configured VPN tunnels
+    # On loopback, allow only replies to incoming WebUI connections plus autobrr -> qbittorrent WebUI (blocks DNS:53 & all other localhost services)
     networking.nftables.tables.torrent-killswitch = {
       family = "inet";
       content = ''
         chain output {
           type filter hook output priority filter; policy accept;
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "lo" meta l4proto { tcp, udp } th dport 53 drop
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "lo" accept
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "wg*" accept
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "proton*" accept
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "tun*" accept
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "awg*" accept
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "amn*" accept
-          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "mullvad*" accept
+          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "lo" ct state established,related accept
+          meta skuid "${autobrrUser}" oifname "lo" tcp dport ${toString config.services.qbittorrent.webuiPort} accept
+          meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "lo" drop
+        ${vpnIfaceRules}
           meta skuid { "${qbtUser}", "${autobrrUser}" } drop
         }
       '';
     };
 
     systemd.services = {
+      # Upstream NixOS qbittorrent module already enables full systemd sandboxing
+      # (NoNewPrivileges, PrivateDevices, PrivateUsers, ProtectHome="yes", ProtectKernel*,
+      # RestrictNamespaces, RestrictSUIDSGID, LockPersonality, MDWE, CapabilityBoundingSet="");
+      # tighten ProtectSystem and PrivateTmp beyond upstream defaults.
       qbittorrent.serviceConfig = {
         BindReadOnlyPaths = [ "${torrentResolvConf}:/etc/resolv.conf" ];
         ReadWritePaths = [ config.services.qbittorrent.profileDir ];

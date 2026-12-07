@@ -44,7 +44,7 @@ _: {
                 space = "overloadi(space, overloadt2(helixmode, space, 150), 35)";
                 # rfkill = "command(${pkgs.util-linux}/bin/rfkill toggle all)";
               };
-              # Capslock within 80ms of previous capslock enables Helix mode
+              # Hold space (>150ms) to activate Helix mode; tap Capslock for Esc / hold for Ctrl
               helixmode = motionSelect // control;
               goto = {
                 h = "home"; # Go to the line’s beginning

@@ -35,10 +35,55 @@ in
       };
       description = "System user(s) definition(s)";
     };
-    filesystem.execHomeDirs = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      description = "Relative directories inside each user's home bind-mounted with exec over noexec /home";
+    filesystem = {
+      espDevice = mkOption {
+        type = types.str;
+        default = "/dev/nvme0n1p1";
+        description = "EFI System Partition (/boot) block device path (prefer /dev/disk/by-uuid/...)";
+      };
+      luksDevice = mkOption {
+        type = types.str;
+        default = "/dev/nvme0n1p2";
+        description = "Encrypted LUKS root partition block device path (prefer /dev/disk/by-uuid/...)";
+      };
+      cryptrootDevice = mkOption {
+        type = types.str;
+        default = "/dev/mapper/cryptroot";
+        description = "Decrypted Btrfs root filesystem device path (prefer /dev/disk/by-uuid/...)";
+      };
+      execHomeDirs = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = "Relative directories inside each user's home bind-mounted with exec over noexec /home";
+      };
+    };
+    torrent = {
+      vpnInterfaces = mkOption {
+        type = types.listOf (types.strMatching "^[a-zA-Z0-9._*-]+$");
+        default = [
+          "proton*"
+          "mullvad*"
+          "awg*"
+          "amn*"
+        ];
+        example = [
+          "proton*"
+          "wg-torrent"
+        ];
+        description = "VPN interface patterns allowed for outbound qBittorrent/Autobrr traffic in torrent-killswitch";
+      };
+      dnsServers = mkOption {
+        type = types.listOf (types.strMatching "^[0-9a-fA-F:.]+$");
+        default = [
+          "10.2.0.1"
+          "10.8.8.1"
+        ];
+        example = [
+          "10.2.0.1"
+          "10.64.0.1"
+        ];
+        description = "DNS server IPs written to the isolated torrent-stack resolv.conf (routed strictly inside the VPN tunnel)";
+      };
     };
     dns.privateDomains = mkOption {
       type = types.listOf (types.strMatching "^[a-zA-Z0-9.-]+$");
@@ -59,13 +104,13 @@ in
         description = "Trusted NetworkManager connection UUIDs (dynamically allow LAN sharing ports and start Syncthing)";
       };
       ssids = mkOption {
-        type = types.listOf types.str;
+        type = types.listOf (types.strMatching ".+");
         default = [ ];
         example = [ "HomeWiFi" ];
         description = "Optional trusted Wi-Fi SSIDs for Syncthing gating (prefer uuids for authenticated profile matching)";
       };
       subnets = mkOption {
-        type = types.listOf types.str;
+        type = types.listOf (types.strMatching "^[0-9a-fA-F:.]+/[0-9]{1,3}$");
         default = [ ];
         example = [ "fd00::/8" ];
         description = "Optional trusted IPv4/IPv6 CIDR subnets allowed to reach local LAN sharing ports (prefer uuids/interfaces over RFC1918 subnets)";
@@ -75,9 +120,9 @@ in
         default = [ ];
         example = [
           "wg0"
-          "enp*"
+          "tailscale0"
         ];
-        description = "Trusted network interface patterns allowed to reach local LAN sharing ports and Syncthing";
+        description = "Trusted virtual/VPN network interface patterns allowed to reach local LAN sharing ports and Syncthing (avoid wildcard physical NICs like enp*)";
       };
     };
   };

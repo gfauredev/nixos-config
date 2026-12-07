@@ -101,8 +101,11 @@ lib.mkMerge [
       };
 
       caddy.serviceConfig = {
+        NoNewPrivileges = true;
         ProtectSystem = "strict";
+        ProtectHome = true;
         PrivateTmp = true;
+        PrivateDevices = true;
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
@@ -113,6 +116,7 @@ lib.mkMerge [
         RestrictRealtime = true;
         RestrictSUIDSGID = true;
         LockPersonality = true;
+        CapabilityBoundingSet = "CAP_NET_BIND_SERVICE";
         SystemCallArchitectures = "native";
         StateDirectoryMode = "0700";
       };

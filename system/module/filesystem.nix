@@ -5,6 +5,7 @@
   ...
 }: # Default filesystems
 let
+  commonLib = import ../../lib { inherit lib; };
   luksDev = "cryptroot";
   execUsers = builtins.attrValues config.user-def.users;
   execHomeDirs = lib.unique config.filesystem.execHomeDirs;
@@ -23,7 +24,7 @@ let
       "x-systemd.after=create-exec-home-dirs.service"
     ];
   };
-  # Expand relative paths (e.g. ".local/share/containers") into all prefixes so every created parent gets user ownership
+  # Expand relative paths (e.g. ".local/share/containers") into all prefixes so every created parent gets verified and user-owned
   pathPrefixes =
     rel:
     let
@@ -32,32 +33,78 @@ let
     lib.genList (i: lib.concatStringsSep "/" (lib.take (i + 1) parts)) (builtins.length parts);
   createExecHomeDirsScript = pkgs.writeShellApplication {
     name = "create-exec-home-dirs";
-    runtimeInputs = [ pkgs.coreutils ];
-    text = lib.concatStringsSep "\n" (
-      builtins.concatMap (
-        u:
-        let
-          group = u.group or "users";
-          prefixes = lib.unique (builtins.concatMap pathPrefixes execHomeDirs);
-        in
-        [
-          "[ -d ${lib.escapeShellArg u.home} ] || install -d -m 0700 -o ${lib.escapeShellArg u.name} -g ${lib.escapeShellArg group} ${lib.escapeShellArg u.home}"
-        ]
-        ++ map (
-          rel:
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
+    text = ''
+      ensure_safe_dir() {
+        user="$1"
+        home_real="$2"
+        target="$3"
+
+        if [ -L "$target" ]; then
+          printf 'create-exec-home-dirs: refusing symlinked execHomeDir component: %s\n' "$target" >&2
+          exit 1
+        fi
+        if [ ! -e "$target" ]; then
+          runuser -u "$user" -- mkdir -m 0700 "$target"
+        fi
+        if [ -L "$target" ] || [ ! -d "$target" ]; then
+          printf 'create-exec-home-dirs: expected real directory at %s\n' "$target" >&2
+          exit 1
+        fi
+        target_real=$(realpath -e "$target")
+        case "$target_real" in
+        "$home_real"/*) ;;
+        *)
+          printf 'create-exec-home-dirs: %s resolves outside %s (%s)\n' "$target" "$home_real" "$target_real" >&2
+          exit 1
+          ;;
+        esac
+      }
+
+      ${lib.concatStringsSep "\n" (
+        builtins.concatMap (
+          u:
           let
-            full = "${u.home}/${rel}";
+            group = u.group or "users";
+            prefixes = lib.unique (builtins.concatMap pathPrefixes execHomeDirs);
+            homeArg = lib.escapeShellArg u.home;
+            userArg = lib.escapeShellArg u.name;
+            groupArg = lib.escapeShellArg group;
           in
-          "[ -d ${lib.escapeShellArg full} ] || install -d -m 0700 -o ${lib.escapeShellArg u.name} -g ${lib.escapeShellArg group} ${lib.escapeShellArg full}"
-        ) prefixes
-      ) execUsers
-    );
+          [
+            ''
+              if [ -L ${homeArg} ]; then
+                printf 'create-exec-home-dirs: refusing symlinked home directory: %s\n' ${homeArg} >&2
+                exit 1
+              fi
+              if [ ! -d ${homeArg} ]; then
+                install -d -m 0700 -o ${userArg} -g ${groupArg} ${homeArg}
+              fi
+              home_real=$(realpath -e ${homeArg})
+            ''
+          ]
+          ++ map (
+            rel:
+            let
+              full = "${u.home}/${rel}";
+            in
+            ''ensure_safe_dir ${userArg} "$home_real" ${lib.escapeShellArg full}''
+          ) prefixes
+        ) execUsers
+      )}
+    '';
   };
+  swapfileIndent = lib.concatMapStringsSep "\n" (line: "  ${line}") (
+    lib.splitString "\n" commonLib.swapfileInstructions
+  );
 in
 {
   fileSystems = {
     "/boot" = {
-      device = lib.mkDefault "/dev/nvme0n1p1"; # WARN Replace by actual part UUID
+      device = lib.mkDefault config.filesystem.espDevice;
       fsType = "vfat";
       options = [
         "noexec" # Security hardening
@@ -69,7 +116,7 @@ in
       ];
     };
     "/" = {
-      device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
+      device = lib.mkDefault config.filesystem.cryptrootDevice;
       fsType = "btrfs";
       options = [
         "subvol=root"
@@ -79,7 +126,7 @@ in
       ];
     };
     "/home" = {
-      device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
+      device = lib.mkDefault config.filesystem.cryptrootDevice;
       fsType = "btrfs";
       options = [
         "subvol=home"
@@ -91,7 +138,7 @@ in
       ];
     };
     "/var/log" = {
-      device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
+      device = lib.mkDefault config.filesystem.cryptrootDevice;
       fsType = "btrfs";
       neededForBoot = true;
       options = [
@@ -104,7 +151,7 @@ in
       ];
     };
     "/nix" = {
-      device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
+      device = lib.mkDefault config.filesystem.cryptrootDevice;
       fsType = "btrfs";
       options = [
         "subvol=nix"
@@ -116,7 +163,7 @@ in
       ];
     };
     "/swap" = {
-      device = lib.mkDefault "/dev/mapper/${luksDev}"; # WARN Replace with UUID!
+      device = lib.mkDefault config.filesystem.cryptrootDevice;
       fsType = "btrfs";
       options = [
         "subvol=swap"
@@ -152,18 +199,18 @@ in
 
   boot = {
     initrd.luks.devices.${luksDev} = {
-      device = lib.mkDefault "/dev/nvme0n1p2";
+      device = lib.mkDefault config.filesystem.luksDevice;
       allowDiscards = true;
       bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
     };
-    resumeDevice = lib.mkDefault "/dev/mapper/${luksDev}"; # Use UUID=… instead
+    resumeDevice = lib.mkDefault config.filesystem.cryptrootDevice;
     # Set resume_offset kernelParams to resume after hibernating into swapfile
   };
 
   systemd = {
     # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd:1
     tmpfiles.rules = [ "h /swap - - - - +C" ];
-    # Pre-create user-owned execHomeDirs after /home mounts so systemd bind mounts never create them as root:root
+    # Pre-create user-owned execHomeDirs unprivileged after /home mounts and refuse symlinks before bind-mounting
     services.create-exec-home-dirs = lib.mkIf (execHomeDirs != [ ]) {
       description = "Create user-owned execHomeDirs mountpoints before bind-mounting";
       after = [ "home.mount" ];
@@ -195,10 +242,7 @@ in
 
   system.activationScripts.swapfile-check.text = ''
     if [ ! -f /swap/swapfile ]; then
-      printf '\nWARNING: /swap/swapfile does not exist! Create it manually (do NOT use fallocate) with:\n' >&2
-      printf '  sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile\n' >&2
-      printf '  sudo swapon /swap/swapfile\n' >&2
-      printf '  sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # to set resume_offset kernel param\n\n' >&2
+      printf '\nWARNING: /swap/swapfile does not exist! Create it manually (do NOT use fallocate) with:\n%s\n\n' ${lib.escapeShellArg swapfileIndent} >&2
     fi
   '';
 }

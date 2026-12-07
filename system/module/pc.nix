@@ -55,7 +55,7 @@ let
               if ! nft list set inet nixos-fw trusted-lan-ifaces >/dev/null 2>&1; then
                 return 0
               fi
-              {
+              if ! {
                 printf 'flush set inet nixos-fw trusted-lan-ifaces\n'
                 trusted_uuid_ifaces | sort -u | while IFS= read -r dev; do
                   case "$dev" in
@@ -63,7 +63,9 @@ let
                   esac
                   printf 'add element inet nixos-fw trusted-lan-ifaces { "%s" }\n' "$dev"
                 done
-              } | nft -f - 2>/dev/null || true
+              } | nft -f -; then
+                printf 'syncthing-gate: failed to reconcile inet nixos-fw trusted-lan-ifaces\n' >&2
+              fi
             ''
           else
             ":"
@@ -83,7 +85,8 @@ let
           fi
         ''}
         ${lib.optionalString (trusted.interfaces != [ ]) ''
-          active_devs=$(ip -o link show up 2>/dev/null | awk -F': ' '{ print $2 }' | cut -d@ -f1 || true)
+          # Require LOWER_UP carrier so administratively-up unplugged NICs never match
+          active_devs=$(ip -o link show up 2>/dev/null | awk -F': ' '/LOWER_UP/ { print $2 }' | cut -d@ -f1 || true)
           for dev in $active_devs; do
             case "$dev" in
               ${lib.concatStringsSep " | " trusted.interfaces}) return 0 ;;
@@ -91,15 +94,22 @@ let
           done
         ''}
         ${lib.optionalString (trusted.subnets != [ ]) ''
-          routes=$(
-            {
-              ip -4 -o route show 2>/dev/null || true
-              ip -6 -o route show 2>/dev/null || true
-            } | awk '{ print $1 }'
-          )
-          if [ -n "$routes" ] && printf '%s\n' "$routes" | grep -Fxqf "${trustedSubnetsFile}"; then
-            return 0
-          fi
+          # Use iproute2 kernel CIDR prefix matching (`root <cidr>`) so supernets like fd00::/8 match active /64 routes
+          while IFS= read -r cidr; do
+            [ -n "$cidr" ] || continue
+            case "$cidr" in
+            *:*)
+              if [ -n "$(ip -6 -o route show root "$cidr" 2>/dev/null || true)" ]; then
+                return 0
+              fi
+              ;;
+            *)
+              if [ -n "$(ip -4 -o route show root "$cidr" 2>/dev/null || true)" ]; then
+                return 0
+              fi
+              ;;
+            esac
+          done < "${trustedSubnetsFile}"
         ''}
         return 1
       }
@@ -115,7 +125,7 @@ let
 
       if [ "''${1:-}" = "--current-user" ]; then
         if systemctl --user cat syncthing.service >/dev/null 2>&1; then
-          systemctl --user "$action" syncthing.service || true
+          systemctl --user --no-block "$action" syncthing.service || true
         fi
         exit 0
       fi
@@ -123,7 +133,7 @@ let
       users=$(loginctl list-users --no-legend 2>/dev/null | awk '{ print $2 }' || true)
       for user in $users; do
         if systemctl --machine="''${user}@.host" --user cat syncthing.service >/dev/null 2>&1; then
-          systemctl --machine="''${user}@.host" --user "$action" syncthing.service || true
+          systemctl --machine="''${user}@.host" --user --no-block "$action" syncthing.service || true
         fi
       done
     '';
@@ -181,7 +191,13 @@ in
         domain = "@audio";
         item = "rtprio";
         type = "-";
-        value = "90";
+        value = "70"; # Enough for DAW/JACK while staying below kernel IRQ/watchdog/rtkit priorities
+      }
+      {
+        domain = "@audio";
+        item = "memlock";
+        type = "-";
+        value = "unlimited"; # Required for low-latency DAW/JACK audio buffers
       }
       {
         domain = "@audio";
@@ -252,7 +268,7 @@ in
     flatpak.enable = true;
     fstrim.enable = lib.mkDefault true; # Trim SSDs (better lifespan)
     fwupd.enable = lib.mkDefault true; # Update firmwares
-    localtimed.enable = lib.mkDefault true;
+    localtimed.enable = lib.mkDefault false; # Avoid background Wi-Fi BSSID geolocation (use manual `tz`)
     logind.settings.Login = {
       HandlePowerKey = "suspend";
       HandlePowerKeyLongPress = "reboot";
@@ -276,13 +292,7 @@ in
       jack.enable = lib.mkForce true; # Support advanced audio FIX
       pulse.enable = true; # Support previous audio system
     };
-    geoclue2 = {
-      enable = true; # Location provider
-      submitData = false; # Useless, laptop don’t have GPS
-      submissionUrl = "https://beacondb.net/v2/geosubmit";
-      geoProviderUrl = "https://beacondb.net/v1/geolocate";
-      # geoProviderUrl="https://www.googleapis.com/geolocation/v1/geolocate?key=MY_KEY";
-    };
+    geoclue2.enable = lib.mkDefault false; # Disabled to avoid periodic Wi-Fi BSSID uploads
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
     gvfs.enable = lib.mkDefault true; # Samba client
     udev.extraRules = ''
@@ -306,9 +316,13 @@ in
     ];
   };
 
-  location.provider = "geoclue2";
   systemd = {
     tmpfiles.rules = [ "d /var/lib/flatpak 0755 root root -" ];
+    # Re-populate dynamic @trusted-lan-ifaces immediately whenever nftables starts or reloads
+    services.nftables.serviceConfig = lib.mkIf (trusted.uuids != [ ]) {
+      ExecStartPost = [ "-${lib.getExe syncthingGate}" ];
+      ExecReload = lib.mkAfter [ "-${lib.getExe syncthingGate}" ];
+    };
     services.syncthing-gate = {
       description = "Reconcile trusted-network nftables set and user Syncthing service";
       after = [
@@ -347,6 +361,7 @@ in
           MemoryHigh = "88%"; # High enough to avoid premature PSI spikes while capping runaway apps
           ManagedOOMMemoryPressure = "auto"; # Reclaim/kill runaway apps before system freezes
           ManagedOOMMemoryPressureLimit = "80%";
+          ManagedOOMMemoryPressureDurationSec = "20s"; # Let zswap/swap absorb brief PSI spikes before killing apps
         };
       };
       "session" = {
@@ -385,7 +400,6 @@ in
   environment.systemPackages = with pkgs; [
     man-pages # Documentation
     man-pages-posix # Documentation
-    gitmoji-cli # Use emojis in commit messages
     amneziawg-tools # CLI for Amnezia VPN
     hydra-cli # CLI for Hydra CI
     hydra-check # Quickly check derivation status in Hydra
