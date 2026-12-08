@@ -17,19 +17,20 @@ for dev in $devs; do
     ;;
   esac
   if findmnt "/dev/$dev" >/dev/null 2>&1; then # If the device is mounted, unmount
-    mountpoint=$(findmnt -n -o TARGET "/dev/$dev")
-    parent=$(lsblk -no PKNAME "/dev/$dev" 2>/dev/null | head -n1 || true)
+    mountpoint=$(findmnt -n -o TARGET "/dev/$dev" | head -n1)
+    disk_dev="$dev"
+    while next=$(lsblk -ndo PKNAME "/dev/$disk_dev" 2>/dev/null | head -n1) && [ -n "$next" ]; do
+      disk_dev="$next"
+    done
     udisksctl unmount -b "/dev/$dev" || continue
-    if printf '%s' "$mountpoint" | grep -q back; then
-      smart_dev="${parent:-$dev}"
-      printf '%s seems to be a backup device, SMART health test on /dev/%s\n' "$dev" "$smart_dev"
-      sudo smartctl -x "/dev/$smart_dev" || true
+    if printf '%s' "$mountpoint" | grep -Eiq '(^|[-_/])back(up)?($|[-_/])'; then
+      printf '%s seems to be a backup device, SMART health test on /dev/%s\n' "$dev" "$disk_dev"
+      sudo smartctl -x "/dev/$disk_dev" || true
     fi
     # Only power off the drive once no other partitions on the same disk remain mounted
-    disk_dev="${parent:-$dev}"
     remaining=$(lsblk -nr -o MOUNTPOINTS "/dev/$disk_dev" 2>/dev/null | grep -v '^$' || true)
     if [ -z "$remaining" ]; then
-      udisksctl power-off -b "/dev/$dev"
+      udisksctl power-off -b "/dev/$disk_dev"
     fi
     if [ -h "$HOME/usb" ] && [ -z "$(ls -A "/run/media/$USER" 2>/dev/null)" ]; then
       rm "$HOME/usb" # Remove USB link only when no other USB drives remain

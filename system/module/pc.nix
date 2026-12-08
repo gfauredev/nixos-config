@@ -9,7 +9,7 @@ let
   ipv4Subnets = builtins.filter (s: !(lib.hasInfix ":" s)) trusted.subnets;
   ipv6Subnets = builtins.filter (lib.hasInfix ":") trusted.subnets;
   lanPortsTcp = "{ 22000, 53317 }"; # Syncthing sync, LocalSend
-  lanPortsUdp = "{ 21027, 22000, 53317 }"; # Syncthing discovery & sync, LocalSend
+  lanPortsUdp = "{ 5353, 21027, 22000, 53317 }"; # Avahi mDNS, Syncthing discovery & sync, LocalSend
 
   trustedUuidsFile = pkgs.writeText "trusted-uuids" (lib.concatStringsSep "\n" trusted.uuids + "\n");
   trustedSsidsFile = pkgs.writeText "trusted-ssids" (lib.concatStringsSep "\n" trusted.ssids + "\n");
@@ -276,6 +276,10 @@ in
     udisks2.enable = true; # Mount USB without privileges
     libinput.enable = true; # Enable touchpad support
     gnome.gnome-keyring.enable = true; # Manage secrets for apps
+    mullvad-vpn = {
+      enable = lib.mkDefault true; # Mullvad daemon + CLI (no Electron GUI)
+      package = pkgs.mullvad;
+    };
     pipewire = {
       enable = true; # Enable modern audio system PipeWire
       wireplumber = {
@@ -405,6 +409,5 @@ in
     hydra-check # Quickly check derivation status in Hydra
     killall # Quickly kill corresponding names
     treecat # Dir structure <-> ASCII representation
-    nss # Security tools
   ];
 }

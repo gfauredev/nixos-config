@@ -30,7 +30,7 @@ _cleanup() {
   if [ -n "$STTY_SAVE" ]; then stty "$STTY_SAVE" 2>/dev/null || true; fi
   for entry in $BG_PIDS; do
     pid=${entry%%:*}
-    kill -TERM "$pid" 2>/dev/null || true
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
   done
   for entry in $BG_PIDS; do
     pid=${entry%%:*}
@@ -60,22 +60,26 @@ _rsync() {
     --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_IMG" "$@"
 }
 
-_restic_run() {
+_restic_env() {
   if [ -n "${_RESTIC_PW:-}" ]; then
-    RESTIC_PASSWORD="$_RESTIC_PW" RESTIC_FROM_PASSWORD="$_RESTIC_PW" restic "$@"
+    RESTIC_PASSWORD="$_RESTIC_PW" RESTIC_FROM_PASSWORD="$_RESTIC_PW" "$@"
   elif [ -z "${RESTIC_FROM_PASSWORD:-}${RESTIC_FROM_PASSWORD_FILE:-}${RESTIC_FROM_PASSWORD_COMMAND:-}" ]; then
     if [ -n "${RESTIC_PASSWORD:-}" ]; then
-      RESTIC_FROM_PASSWORD="$RESTIC_PASSWORD" restic "$@"
+      RESTIC_FROM_PASSWORD="$RESTIC_PASSWORD" "$@"
     elif [ -n "${RESTIC_PASSWORD_FILE:-}" ]; then
-      RESTIC_FROM_PASSWORD_FILE="$RESTIC_PASSWORD_FILE" restic "$@"
+      RESTIC_FROM_PASSWORD_FILE="$RESTIC_PASSWORD_FILE" "$@"
     elif [ -n "${RESTIC_PASSWORD_COMMAND:-}" ]; then
-      RESTIC_FROM_PASSWORD_COMMAND="$RESTIC_PASSWORD_COMMAND" restic "$@"
+      RESTIC_FROM_PASSWORD_COMMAND="$RESTIC_PASSWORD_COMMAND" "$@"
     else
-      restic "$@"
+      "$@"
     fi
   else
-    restic "$@"
+    "$@"
   fi
+}
+
+_restic_run() {
+  _restic_env restic "$@"
 }
 
 _restic() {
@@ -86,19 +90,27 @@ _restic() {
     --exclude-file="$EXCLUDE_COMMON" "$@"
 }
 
+# Return remote-specific rclone tuning flags (Proton rate limits, Google Drive chunk size)
+_rclone_remote_flags() {
+  case "$1" in
+  *proton* | *pdrive*)
+    printf '%s' "--transfers 1 --checkers 1 --tpslimit 1 --retries 20 --low-level-retries 10 --protondrive-replace-existing-draft"
+    ;;
+  *gdrive* | *google*)
+    printf '%s' "--fast-list --drive-chunk-size 128M"
+    ;;
+  *)
+    printf '%s' "--fast-list"
+    ;;
+  esac
+}
+
 # Copy local restic snapshots to a cloud remote via restic's native rclone backend
 _restic_copy_remote() {
   local_repo="$1"
   drive_dest="$2"
   remote_repo="rclone:$(_remote "$drive_dest" "$USER-restic")"
-  case "$drive_dest" in
-  *proton* | *pdrive*)
-    rclone_args="serve restic --stdio --transfers 1 --checkers 1 --tpslimit 1 --retries 20 --low-level-retries 10 --protondrive-replace-existing-draft"
-    ;;
-  *)
-    rclone_args="serve restic --stdio --fast-list --drive-chunk-size 128M"
-    ;;
-  esac
+  rclone_args="serve restic --stdio $(_rclone_remote_flags "$drive_dest")"
 
   cat_rc=0
   _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" cat config >/dev/null 2>&1 || cat_rc=$?
@@ -154,10 +166,31 @@ _existing() {
   printf "%s" "$p"
 }
 
-_bg() {
+_bg_restic_copy() {
   log=$(mktemp "${TMPDIR:-/tmp}/backup-bg-XXXXXX.log")
   BG_LOGS="$BG_LOGS $log"
-  "$@" >"$log" 2>&1 &
+  if command -v setsid >/dev/null 2>&1; then
+    # shellcheck disable=SC2016
+    _restic_env setsid sh -eu -c '
+      local_repo="$1"
+      remote_repo="$2"
+      rclone_args="$3"
+      cat_rc=0
+      restic --repo "$remote_repo" --option "rclone.args=$rclone_args" cat config >/dev/null 2>&1 || cat_rc=$?
+      if [ "$cat_rc" -eq 10 ]; then
+        printf "Initializing remote restic repo at %s\n" "$remote_repo"
+        restic --repo "$remote_repo" --option "rclone.args=$rclone_args" \
+          init --from-repo "$local_repo" --copy-chunker-params
+      elif [ "$cat_rc" -ne 0 ]; then
+        printf "Error checking remote restic repo %s (exit %s); aborting copy\n" "$remote_repo" "$cat_rc" >&2
+        exit "$cat_rc"
+      fi
+      exec restic --repo "$remote_repo" --option "rclone.args=$rclone_args" \
+        --verbose copy --from-repo "$local_repo"
+    ' _ "$1" "rclone:$(_remote "$2" "$USER-restic")" "serve restic --stdio $(_rclone_remote_flags "$2")" >"$log" 2>&1 &
+  else
+    _restic_copy_remote "$1" "$2" >"$log" 2>&1 &
+  fi
   BG_PIDS="$BG_PIDS $!:$log"
 }
 
@@ -192,16 +225,19 @@ case "$1" in
   stamp=$(date +%Y-%m-%d-%H)
   for dest in "$@"; do
     printf "Starting backup to %s\n" "$dest"
+    remote_flags=$(_rclone_remote_flags "$dest")
     for dir in $IMPORTANT; do
       dirname=$(basename "$dir")
-      rclone sync --progress \
+      # shellcheck disable=SC2086
+      rclone sync --progress $remote_flags \
         --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_IMG" \
         --backup-dir "$(_remote "$dest" "$USER-trash/$stamp/$dirname")" \
         "$dir" "$(_remote "$dest" "$USER-back/$dirname")"
     done
     for dir in $ARCHIVE; do
       dirname=$(basename "$dir")
-      rclone copy --progress \
+      # shellcheck disable=SC2086
+      rclone copy --progress $remote_flags \
         --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_IMG" \
         "$dir" "$(_remote "$dest" "$USER-back/archive/$dirname")"
     done
@@ -262,7 +298,7 @@ case "$1" in
   fi
   for drive_dest in "$@"; do
     printf "Copying restic snapshots to %s (via restic rclone backend)\n" "$drive_dest"
-    _bg _restic_copy_remote "$local_repo" "$drive_dest"
+    _bg_restic_copy "$local_repo" "$drive_dest"
   done
   [ -n "$BG_PIDS" ] && printf "Cloud copies backgrounded.\n"
   ;;

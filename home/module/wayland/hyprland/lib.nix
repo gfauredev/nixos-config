@@ -13,21 +13,33 @@ let
     opts: key: cmd: description:
     mkBindOpts opts key "hl.dsp.exec_cmd([=[${cmd}]=])" description;
 
+  # Launch GUI/terminal apps inside UWSM app.slice (falls back to direct exec outside UWSM)
+  uwsmExec =
+    cmd: "if command -v uwsm >/dev/null 2>&1; then exec uwsm app -- ${cmd}; else exec ${cmd}; fi";
+
   # Fall back to config.launch.app inside the single /bin/sh that Hyprland's exec dispatcher spawns
   withAppFallback =
     cmd:
     let
       bin = builtins.head (lib.splitString " " cmd);
     in
-    if cmd == config.launch.app || lib.hasPrefix "/nix/store/" bin then
+    if cmd == config.launch.app then
       cmd
+    else if lib.hasPrefix "/nix/store/" bin then
+      uwsmExec cmd
     else
-      "if command -v ${lib.escapeShellArg bin} >/dev/null 2>&1; then exec ${cmd}; else exec ${config.launch.app}; fi";
+      "if command -v ${lib.escapeShellArg bin} >/dev/null 2>&1; then ${uwsmExec cmd}; else exec ${config.launch.app}; fi";
 in
 {
   inherit mkBindOpts mkExecBindOpts;
   mkBind = mkBindOpts { };
   mkExecBind = mkExecBindOpts { };
+  mkAppExecBind =
+    key: cmd: description:
+    mkExecBindOpts { } key (uwsmExec cmd) description;
+  mkPopupAppExecBind =
+    popupRule: key: cmd: description:
+    mkExecBindOpts { } key "${popupRule} ${uwsmExec cmd}" description;
 
   genBinds =
     mod: workspaceSet:

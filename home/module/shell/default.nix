@@ -1,6 +1,7 @@
 {
   lib,
   pkgs,
+  pkgs-unstable,
   config,
   ...
 }:
@@ -26,6 +27,7 @@ in
           rsync
           systemd
           trash-cli
+          util-linux
         ];
         text = readScript ./script/backup.sh;
       };
@@ -79,6 +81,7 @@ in
       extract = writeShellApplication {
         name = "ex";
         runtimeInputs = [
+          pkgs-unstable._7zz-rar
           brotli
           bzip2
           coreutils

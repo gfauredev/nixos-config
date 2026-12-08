@@ -6,10 +6,10 @@
   ...
 }: # Headless base Home Manager configuration (shared by servers and desktops)
 let
-  inherit (config.lib.sandbox) mkCli;
+  inherit (config.lib.sandbox) mkCli mkIsolatedCli;
   proton-drive-pkg = pkgs.callPackage ./module/proton-drive.nix { };
 
-  chawan-sandboxed = mkCli (
+  chawan-sandboxed = mkIsolatedCli (
     { sloth, ... }:
     {
       app = {
@@ -127,7 +127,6 @@ in
       rustic # Restic compatible pure Rust backup tool TEST me
       testdisk # Recover deleted files
       exfatprogs # Tools for exfat FS
-      smartmontools # Monitor health of drives
       proton-drive-sandboxed # Sandboxed Proton Drive CLI
       imagemagick # CLI image edition
       mediainfo # info about audio or video
@@ -140,7 +139,7 @@ in
   services = {
     home-manager.autoExpire = {
       enable = true;
-      frequency = "weekly";
+      frequency = "Sat *-*-* 12:00:00"; # Run before Saturday evening nix.gc pass
       timestamp = "-7 days";
       store.cleanup = false; # System nix.gc sweeps expired HM roots in a single weekly pass
     };

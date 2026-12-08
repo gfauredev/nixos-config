@@ -136,6 +136,9 @@
             globalAnnounceEnabled = false; # Strictly local-network discovery (no global servers)
             natEnabled = false; # No UPnP/NAT-PMP port mapping for local-only sync
             localAnnounceEnabled = true;
+            urAccepted = -1; # Disable anonymous usage reporting
+            crashReportingEnabled = false; # Disable automatic crash report uploads
+            autoUpgradeIntervalH = 0; # NixOS manages upgrades declaratively
           };
           folders =
             let

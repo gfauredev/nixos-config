@@ -11,6 +11,8 @@ let
     mkBindOpts
     mkExecBind
     mkExecBindOpts
+    mkAppExecBind
+    mkPopupAppExecBind
     ;
   workspaceSet = import ./workspace.nix { inherit lib pkgs config; };
   pick = "hyprpicker --autocopy"; # Color picker
@@ -85,8 +87,8 @@ in
       {
         # config.debug.disable_logs = false; # Enable logs (performance hit)
         bind = [
-          (mkExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator")
-          (mkExecBind "SUPER + CONTROL + RETURN" config.term.alt.cmd "Open alternative terminal emulator")
+          (mkAppExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator")
+          (mkAppExecBind "SUPER + CONTROL + RETURN" config.term.alt.cmd "Open alternative terminal emulator")
           (mkBind "SUPER + q" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + BackSpace" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + Delete" "hl.dsp.window.close()" "Close focused window")
@@ -174,16 +176,16 @@ in
           (mkExecBind "SHIFT + Print" ''${screenshot.fullscreen} "${screenshot.dest-ws}"'' "Full screenshot")
           (mkExecBind "SUPER + k" pick "Pick a color anywhere on the screen")
           # Audio / Bluetooth popups
-          (mkExecBind "XF86AudioMedia" "${floatPopup} ${config.launch.mix}" "Open audio mixer")
-          (mkExecBind "XF86Tools" "${floatPopup} ${config.launch.mix}" "Open audio mixer")
-          (mkExecBind "F20" "${floatPopup} ${config.term.cmd} ${config.term.exec} bluetoothctl"
+          (mkPopupAppExecBind floatPopup "XF86AudioMedia" config.launch.mix "Open audio mixer")
+          (mkPopupAppExecBind floatPopup "XF86Tools" config.launch.mix "Open audio mixer")
+          (mkPopupAppExecBind floatPopup "F20" "${config.term.cmd} ${config.term.exec} bluetoothctl"
             "Open bluetooth manager"
           )
-          (mkExecBind "F22" "${floatPopup} ${config.term.cmd} ${config.term.exec} bluetoothctl"
+          (mkPopupAppExecBind floatPopup "F22" "${config.term.cmd} ${config.term.exec} bluetoothctl"
             "Open bluetooth manager"
           )
-          (mkExecBind "F21" "${floatPopup} qpwgraph" "Open PipeWire graph")
-          (mkExecBind "F23" "${floatPopup} qpwgraph" "Open PipeWire graph")
+          (mkPopupAppExecBind floatPopup "F21" "qpwgraph" "Open PipeWire graph")
+          (mkPopupAppExecBind floatPopup "F23" "qpwgraph" "Open PipeWire graph")
           # Resize
           (mkBindOpts repeating "SUPER + CONTROL + c"
             "hl.dsp.window.resize({ x = -10, y = 0, relative = true })"

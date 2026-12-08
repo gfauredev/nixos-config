@@ -62,6 +62,7 @@ in
         type = types.listOf (types.strMatching "^[a-zA-Z0-9._*-]+$");
         default = [
           "proton*"
+          "wg-mullvad*"
           "mullvad*"
           "awg*"
           "amn*"
@@ -77,6 +78,7 @@ in
         default = [
           "10.2.0.1"
           "10.8.8.1"
+          "10.64.0.1"
         ];
         example = [
           "10.2.0.1"

@@ -12,11 +12,11 @@
     daemonIOSchedClass = "idle";
     optimise = {
       automatic = lib.mkDefault true; # Scheduled hard-link dedup (avoids per-write fsync)
-      dates = lib.mkDefault [ "weekly" ];
+      dates = lib.mkDefault [ "Sun *-*-* 14:00:00" ]; # Run after Saturday GC pass
     };
     gc = {
       automatic = lib.mkDefault true;
-      dates = lib.mkDefault "weekly";
+      dates = lib.mkDefault "Sat *-*-* 18:00:00"; # Run after Saturday noon HM autoExpire
       options = lib.mkDefault "--delete-older-than 7d";
     };
   };
@@ -35,8 +35,7 @@
       "vm.page-cluster" = 0; # Disable 8-page swap readahead for low-latency zswap/NVMe
     };
     kernelParams = [
-      "zswap.enabled=1" # Compressed RAM cache for swap pages
-      "zswap.compressor=lz4" # Low-latency compression for interactive swap-in/out
+      "zswap.enabled=1" # Compressed RAM cache for swap pages (uses built-in zstd compressor)
       "zswap.max_pool_percent=20" # Zswap allowed RAM%
       "zswap.shrinker_enabled=1" # Shrink pool proactively on high memory demand
     ];
@@ -60,6 +59,7 @@
 
   environment.systemPackages = with pkgs; [
     bubblewrap # Unprivileged sandboxing
+    smartmontools # Monitor health of drives (accessible to root/sudo)
     wireshark-cli # Wireshark CLI
     kismet # Wireless network sniffer
   ];

@@ -58,12 +58,6 @@ in
             "1"
           ];
         }
-        {
-          _args = [
-            "GDK_DPI_SCALE" # Fractional text/UI scaling on Xwayland (matches eDP-1 scale)
-            (toString internalScale)
-          ];
-        }
       ];
     };
   };

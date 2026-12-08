@@ -26,6 +26,7 @@
   };
 
   boot = {
+    loader.efi.canTouchEfiVariables = true; # Maintain UEFI NVRAM boot entries across BIOS updates
     kernelModules = [ "kvm-intel" ];
     initrd.availableKernelModules = [
       "xhci_pci"
