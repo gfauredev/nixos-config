@@ -107,18 +107,34 @@
         system = "x86_64-linux";
       };
 
+      allHosts = hosts // {
+        # NixOS live (install) ISO image, build with `nix build` thanks to default package
+        live = {
+          inherit (live) stateVersion system;
+          nixosModules = [
+            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+            ./system/live.nix
+            { environment.etc.nix-flake.source = lib.mkDefault self; } # Include this repo
+          ];
+        };
+      };
+
       mkSystem =
-        host:
+        {
+          host,
+          userDef ? user-def,
+          extraModules ? [ ./private/system ],
+        }:
         lib.nixosSystem {
           modules = [
             {
               system.stateVersion = host.stateVersion;
               nixpkgs.pkgs = perSystem.${host.system}.pkgs;
+              user-def = userDef;
             }
-            { user-def = lib.mkDefault user-def; } # Example, overridden by private flake
-            ./private/system # Example, overridden by private flake
           ]
-          ++ host.nixosModules;
+          ++ host.nixosModules
+          ++ extraModules;
           specialArgs.pkgs-unstable = perSystem.${host.system}.pkgs-unstable;
         };
 
@@ -180,6 +196,10 @@
             pkgs-unstable,
           }:
           let
+            systemNixosConfigs = lib.filterAttrs (
+              _: cfg: cfg.pkgs.stdenv.hostPlatform.system == system
+            ) nixosConfigurations;
+
             nixosEvals = lib.mapAttrs' (
               hostName: cfg:
               lib.nameValuePair "eval-nixos-${hostName}" (
@@ -187,7 +207,7 @@
                   printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath} > $out
                 ''
               )
-            ) (lib.filterAttrs (_: cfg: cfg.pkgs.stdenv.hostPlatform.system == system) nixosConfigurations);
+            ) systemNixosConfigs;
 
             homeEvals = lib.mapAttrs' (
               homeName: cfg:
@@ -200,6 +220,79 @@
                 ''
               )
             ) (lib.filterAttrs (_: cfg: cfg.pkgs.stdenv.hostPlatform.system == system) homeConfigurations);
+
+            # Pure declarative security invariant audit across every NixOS host
+            auditHost =
+              hostName: cfg:
+              let
+                c = cfg.config;
+                isLive = hostName == "live";
+                check = cond: msg: lib.optional (!cond) "${hostName}: ${msg}";
+                sysctl = c.boot.kernel.sysctl;
+              in
+              check (!c.users.mutableUsers) "users.mutableUsers must be false"
+              ++ check (
+                c.security.sudo-rs.enable && !c.security.sudo.enable
+              ) "security.sudo-rs must replace legacy security.sudo"
+              ++ check ((sysctl."kernel.kptr_restrict" or 0) == 2) "kernel.kptr_restrict must be 2"
+              ++ check ((sysctl."kernel.dmesg_restrict" or 0) == 1) "kernel.dmesg_restrict must be 1"
+              ++ check ((sysctl."kernel.yama.ptrace_scope" or 0) >= 1) "kernel.yama.ptrace_scope must be >= 1"
+              ++ check (
+                (sysctl."kernel.unprivileged_bpf_disabled" or 0) == 1
+              ) "kernel.unprivileged_bpf_disabled must be 1"
+              ++ check ((sysctl."net.core.bpf_jit_harden" or 0) == 2) "net.core.bpf_jit_harden must be 2"
+              ++ check ((sysctl."kernel.kexec_load_disabled" or 0) == 1) "kernel.kexec_load_disabled must be 1"
+              ++ check ((sysctl."fs.suid_dumpable" or 1) == 0) "fs.suid_dumpable must be 0"
+              ++ check (
+                (c.services.resolved.settings.Resolve.LLMNR or true) == false
+              ) "systemd-resolved LLMNR must be disabled"
+              ++ check (
+                (c.services.resolved.settings.Resolve.MulticastDNS or true) == false
+              ) "systemd-resolved MulticastDNS must be disabled"
+              ++ lib.optionals (!isLive) (
+                check (c.nix.settings.trusted-users == [ "root" ]) "nix.settings.trusted-users must only allow root"
+                ++ check (
+                  c.users.users.root.hashedPassword == null && c.users.users.root.password == null
+                ) "root login password must be disabled"
+                ++ check c.networking.firewall.enable "networking.firewall must be enabled"
+                ++ lib.optionals c.services.openssh.enable (
+                  check (
+                    (c.services.openssh.settings.PasswordAuthentication or true) == false
+                  ) "SSH PasswordAuthentication must be false"
+                  ++ check (
+                    (c.services.openssh.settings.PermitRootLogin or "yes") == "no"
+                  ) "SSH PermitRootLogin must be no"
+                )
+                ++ lib.optionals c.services.avahi.enable (
+                  check (!c.services.avahi.openFirewall) "services.avahi.openFirewall must be false"
+                )
+                ++ lib.optionals c.services.qbittorrent.enable (
+                  check (
+                    (c.services.qbittorrent.serverConfig.Preferences.WebUI.Address or "") == "127.0.0.1"
+                  ) "qBittorrent WebUI must bind strictly to 127.0.0.1"
+                  ++ check (
+                    (c.services.qbittorrent.serverConfig.Preferences.WebUI.LocalHostAuth or false) == true
+                  ) "qBittorrent WebUI LocalHostAuth must be enabled"
+                )
+                ++ lib.optionals c.services.languagetool.enable (
+                  check (!c.services.languagetool.public) "LanguageTool must not be public"
+                  ++ check (
+                    (c.systemd.services.languagetool.serviceConfig.IPAddressDeny or "") == "any"
+                  ) "LanguageTool must set IPAddressDeny = any"
+                )
+                ++ lib.optionals c.services.caddy.enable (
+                  check (
+                    (c.systemd.services.caddy.serviceConfig.IPAddressDeny or "") == "any"
+                  ) "Caddy local proxy must set IPAddressDeny = any"
+                )
+                ++ lib.optionals c.services.autobrr.enable (
+                  check (
+                    (c.systemd.services.autobrr.serviceConfig.StateDirectoryMode or "") == "0700"
+                  ) "Autobrr must set StateDirectoryMode = 0700"
+                )
+              );
+
+            securityFailures = lib.concatLists (lib.mapAttrsToList auditHost systemNixosConfigs);
           in
           {
             formatting = pkgs.runCommand "check-nixfmt" { nativeBuildInputs = [ pkgs-unstable.nixfmt ]; } ''
@@ -222,6 +315,25 @@
               gitleaks dir --no-banner --config ${gitleaksConfig} ${allSrc}
               touch $out
             '';
+            trivy-secrets = pkgs.runCommand "check-trivy-secrets" { nativeBuildInputs = [ pkgs.trivy ]; } ''
+              trivy fs --scanners secret --offline-scan --skip-version-check --disable-telemetry \
+                --cache-dir "$TMPDIR/trivy-cache" --exit-code 1 ${allSrc}
+              touch $out
+            '';
+            security-audit = pkgs.runCommand "check-security-audit" { } (
+              if securityFailures == [ ] then
+                ''
+                  echo "All declarative NixOS security invariants passed."
+                  touch $out
+                ''
+              else
+                ''
+                  printf 'Declarative security audit failed:\n%s\n' ${
+                    lib.escapeShellArg (lib.concatStringsSep "\n" (map (f: "  - " + f) securityFailures))
+                  } >&2
+                  exit 1
+                ''
+            );
           }
           // nixosEvals
           // homeEvals
@@ -231,21 +343,22 @@
       # Helpers exported for private wrapper flakes
       lib = {
         inherit mkChecks;
+        mkSystemForHost =
+          hostName:
+          {
+            user-def,
+            extraModules ? [ ],
+          }:
+          mkSystem {
+            host = allHosts.${hostName};
+            userDef = user-def;
+            inherit extraModules;
+          };
         mkHomeForHost = hostName: u: mkHome hosts.${hostName} u;
       };
 
       # NixOS config, enable: `nixos-rebuild --flake .#hostname` as root
-      nixosConfigurations = (lib.mapAttrs (_: mkSystem) hosts) // {
-        # NixOS live (install) ISO image, build with `nix build` thanks to default package
-        live = mkSystem {
-          inherit (live) stateVersion system;
-          nixosModules = [
-            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
-            ./system/live.nix
-            { environment.etc.nix-flake.source = lib.mkDefault self; } # Include this repo
-          ];
-        };
-      };
+      nixosConfigurations = lib.mapAttrs (_: host: mkSystem { inherit host; }) allHosts;
       packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
 
       # home-manager config, enable: `home-manager --flake .#username@hostname`
@@ -266,7 +379,7 @@
         {
           system,
           pkgs,
-          ...
+          pkgs-unstable,
         }:
         {
           default = pkgs.mkShell {
@@ -279,10 +392,15 @@
               lpac # Manage eSIMs in a chip (eUICC LPA)
               nvme-cli # NVMe utilities
               sbctl # SecureBoot key manager, used for install with Lanzaboote
+              pre-commit # Git pre-commit hook runner
+              pkgs-unstable.nixfmt # Nix formatter (used by .pre-commit-config.yaml)
+              shellcheck # Shell linter (used by .pre-commit-config.yaml)
+              gitleaks # Secret scanner (used by .pre-commit-config.yaml)
               statix # Nix linter
               deadnix # Unused Nix binding detector
-              lynis # System security auditing TODO flake checks
-              vulnix # NixOS vulnerability scanner TODO flake checks
+              lynis # Live system security auditing (run `sudo lynis audit system` on target host)
+              vulnix # NixOS CVE vulnerability scanner (also runs in CI)
+              trivy # Secret, IaC & vulnerability scanner (offline secret check + CI full scan)
               ulid # Universally Unique Lexicographically Sortable Identifier generator
               wev # Evaluate inputs sent to wayland to debug
               # "Configuration" scripts

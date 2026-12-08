@@ -35,8 +35,18 @@ jobs:
           name: gfauredev
           skipPush: true
 
-      - name: Run flake checks (nixfmt, statix, deadnix, shellcheck, gitleaks, evals)
+      - name: Run flake checks (nixfmt, statix, deadnix, shellcheck, gitleaks, trivy-secrets, security-audit, evals)
         run: nix flake check --show-trace
+
+      - name: Run Trivy config & secret scan (with live checks bundle)
+        run: |
+          nix run .#nixosConfigurations.griffin.pkgs.trivy -- fs \
+            --scanners misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --skip-version-check \
+            --disable-telemetry \
+            --exit-code 1 \
+            .
 
   build:
     name: Build ${{ matrix.name }}
@@ -108,6 +118,19 @@ jobs:
           printf 'Building targets:\n'
           printf '  %s\n' "${attrs[@]}"
           nix build --no-link --print-out-paths "${attrs[@]}" > /tmp/built-paths.txt
+
+      - name: Run Vulnix CVE audit on built closure (advisory)
+        if: matrix.name != 'live-iso'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mapfile -t paths < /tmp/built-paths.txt
+          {
+            echo "### Vulnix CVE Report (${{ matrix.name }})"
+            echo '```'
+            nix run .#nixosConfigurations.griffin.pkgs.vulnix -- "${paths[@]}" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push verified build output to Cachix
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

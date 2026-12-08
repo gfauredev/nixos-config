@@ -15,12 +15,9 @@
       hostNames = builtins.attrNames (builtins.removeAttrs public.nixosConfigurations [ "live" ]);
       extendSystem =
         hostName: extraModules:
-        public.nixosConfigurations.${hostName}.extendModules {
-          modules = [
-            ./system
-            { inherit user-def; }
-          ]
-          ++ extraModules;
+        public.lib.mkSystemForHost hostName {
+          inherit user-def;
+          extraModules = [ ./system ] ++ extraModules;
         };
     in
     {
