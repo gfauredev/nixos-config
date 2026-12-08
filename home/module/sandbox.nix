@@ -145,11 +145,84 @@ let
       };
     };
 
-  # resolv.conf inside pasta-isolated agent sandboxes (routes DNS via pasta --dns-forward to host Blocky)
+  # resolv.conf inside pasta-isolated sandboxes (routes DNS via pasta --dns-forward to host Blocky)
   agentResolvConf = pkgs.writeText "agent-resolv.conf" ''
     nameserver 169.254.1.1
     options edns0 timeout:6 attempts:2
   '';
+
+  # Static nftables LAN/RFC1918/link-local/ULA egress block for pasta-isolated NixPak apps
+  isolatedNetNftFile = pkgs.writeText "sandbox-egress.nft" ''
+    table inet sandbox-egress {
+      chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "lo" accept
+        ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
+        ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
+        ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.168.0.0/112 } reject with icmpv6 type admin-prohibited
+      }
+    }
+  '';
+
+  # NixPak module fragment overriding /etc/resolv.conf for pasta --dns-forward 169.254.1.1
+  isolatedNetModule = {
+    bubblewrap = {
+      extraStorePaths = [ agentResolvConf ];
+      bind.ro = lib.mkAfter [
+        [
+          "${agentResolvConf}"
+          "/etc/resolv.conf"
+        ]
+      ];
+    };
+  };
+
+  # Wrap every entrypoint of a NixPak package inside a pasta user+netns with LAN/loopback egress blocked
+  wrapIsolatedNet =
+    pkg:
+    pkgs.symlinkJoin {
+      name = "${pkg.pname or pkg.name}-net-isolated";
+      paths = [ pkg ];
+      postBuild = ''
+        if [ -d "$out/share/applications" ]; then
+          cp -rL --no-preserve=mode "$out/share/applications" "$out/share/applications.tmp"
+          rm -rf "$out/share/applications"
+          mv "$out/share/applications.tmp" "$out/share/applications"
+          for f in "$out/share/applications"/*.desktop; do
+            [ -f "$f" ] && substituteInPlace "$f" --replace-quiet "${pkg}" "$out"
+          done
+        fi
+        if [ -d "$out/bin" ]; then
+          for bin in "$out/bin"/*; do
+            [ -e "$bin" ] || continue
+            name=$(basename -- "$bin")
+            target="${pkg}/bin/$name"
+            rm -f "$bin"
+            cat > "$bin" <<EOF
+        #!${pkgs.dash}/bin/dash
+        exec ${pkgs.passt}/bin/pasta \
+          --quiet \
+          --config-net \
+          --no-pidns \
+          --map-host-loopback none \
+          --map-guest-addr none \
+          --dns-forward 169.254.1.1 \
+          -t none \
+          -u none \
+          -T none \
+          -U none -- \
+          ${pkgs.dash}/bin/dash -eu -c '
+            "\$1" -f "\$2"
+            shift 2
+            exec "\$@"
+          ' _ ${pkgs.nftables}/bin/nft ${isolatedNetNftFile} "$target" "\$@"
+        EOF
+            chmod 0755 "$bin"
+          done
+        fi
+      '';
+      meta = pkg.meta or { };
+    };
 
   stateBaseVar = {
     home = "$home_real";
@@ -161,7 +234,7 @@ let
 in
 {
   lib.sandbox = {
-    inherit wrapFlags;
+    inherit wrapFlags wrapIsolatedNet;
 
     mkGui =
       module:
@@ -172,6 +245,17 @@ in
         ];
       }).config.env;
 
+    mkIsolatedGui =
+      module:
+      wrapIsolatedNet
+        (mkNixPak {
+          config.imports = [
+            guiBase
+            isolatedNetModule
+            module
+          ];
+        }).config.env;
+
     mkMinimalGui =
       module:
       (mkNixPak {
@@ -181,6 +265,17 @@ in
         ];
       }).config.env;
 
+    mkIsolatedMinimalGui =
+      module:
+      wrapIsolatedNet
+        (mkNixPak {
+          config.imports = [
+            minimalGuiBase
+            isolatedNetModule
+            module
+          ];
+        }).config.env;
+
     mkCli =
       module:
       (mkNixPak {
@@ -189,6 +284,17 @@ in
           module
         ];
       }).config.env;
+
+    mkIsolatedCli =
+      module:
+      wrapIsolatedNet
+        (mkNixPak {
+          config.imports = [
+            cliBase
+            isolatedNetModule
+            module
+          ];
+        }).config.env;
 
     # Hardened Bubblewrap + pasta sandbox for AI coding agents:
     # - Refuses launch unless $PWD is >= 2 levels below $HOME and has NO hidden path component
@@ -358,7 +464,10 @@ in
             --ro-bind-try /run/current-system/sw/bin /run/current-system/sw/bin
             --ro-bind-try "$home_real/.nix-profile/bin" "$home_real/.nix-profile/bin"
             --ro-bind-try "/etc/profiles/per-user/''${USER:-$(id -un)}/bin" "/etc/profiles/per-user/''${USER:-$(id -un)}/bin"
-            --ro-bind-try /etc/static /etc/static
+            --ro-bind-try /etc/static/ssl /etc/static/ssl
+            --ro-bind-try /etc/static/localtime /etc/static/localtime
+            --ro-bind-try /etc/static/zoneinfo /etc/static/zoneinfo
+            --ro-bind-try /etc/static/nsswitch.conf /etc/static/nsswitch.conf
             --ro-bind-try /etc/ssl/certs /etc/ssl/certs
             --ro-bind "${agentResolvConf}" /etc/resolv.conf
             --ro-bind-try /etc/hosts /etc/hosts
@@ -410,24 +519,32 @@ in
           ${stateDirMounts}
 
           # Handle hidden entries under $PWD:
-          # - .git directories are mounted read-only with hooks & config shadowed (allows git status/diff without hook/credential access)
+          # - .git directories are mounted read-only with hooks & config/config.worktree shadowed
           # - All other hidden files, directories, sockets, FIFOs, and in-tree symlink targets are shadowed
+          dotfiles_before=$(mktemp)
+          dotfiles_after=$(mktemp)
+          trap 'rm -f "$dotfiles_before" "$dotfiles_after"' EXIT
           while IFS= read -r -d "" entry; do
+            printf '%s\n' "$entry" >> "$dotfiles_before"
             base=$(basename -- "$entry")
             if [ ! -L "$entry" ] && [ -d "$entry" ] && [ "$base" = ".git" ]; then
               bwrap_args+=(--ro-bind "$entry" "$entry")
-              [ -d "$entry/hooks" ] && bwrap_args+=(--ro-bind "${emptyDir}" "$entry/hooks")
-              [ -f "$entry/config" ] && bwrap_args+=(--ro-bind /dev/null "$entry/config")
-              if [ -d "$entry/modules" ]; then
-                while IFS= read -r -d "" sub; do
-                  sub_base=$(basename -- "$sub")
-                  if [ "$sub_base" = "hooks" ] && [ -d "$sub" ]; then
-                    bwrap_args+=(--ro-bind "${emptyDir}" "$sub")
-                  elif [ "$sub_base" = "config" ] && [ -f "$sub" ]; then
-                    bwrap_args+=(--ro-bind /dev/null "$sub")
-                  fi
-                done < <(find "$entry/modules" \( -name hooks -o -name config \) -print0)
-              fi
+              [ ! -L "$entry/hooks" ] && [ -d "$entry/hooks" ] && bwrap_args+=(--ro-bind "${emptyDir}" "$entry/hooks")
+              [ ! -L "$entry/config" ] && [ -f "$entry/config" ] && bwrap_args+=(--ro-bind /dev/null "$entry/config")
+              [ ! -L "$entry/config.worktree" ] && [ -f "$entry/config.worktree" ] && bwrap_args+=(--ro-bind /dev/null "$entry/config.worktree")
+              for subdir in "$entry/modules" "$entry/worktrees"; do
+                if [ ! -L "$subdir" ] && [ -d "$subdir" ]; then
+                  while IFS= read -r -d "" sub; do
+                    [ ! -L "$sub" ] || continue
+                    sub_base=$(basename -- "$sub")
+                    if [ "$sub_base" = "hooks" ] && [ -d "$sub" ]; then
+                      bwrap_args+=(--ro-bind "${emptyDir}" "$sub")
+                    elif { [ "$sub_base" = "config" ] || [ "$sub_base" = "config.worktree" ]; } && [ -f "$sub" ]; then
+                      bwrap_args+=(--ro-bind /dev/null "$sub")
+                    fi
+                  done < <(find "$subdir" \( -name hooks -o -name config -o -name config.worktree \) -print0)
+                fi
+              done
             elif [ -L "$entry" ]; then
               target_real=$(realpath -e "$entry" 2>/dev/null || true)
               case "$target_real" in
@@ -445,14 +562,25 @@ in
               bwrap_args+=(--ro-bind /dev/null "$entry")
             fi
           done < <(find "$pwd_real" -mindepth 1 -name '.*' -prune -print0)
+          LC_ALL=C sort -o "$dotfiles_before" "$dotfiles_before"
 
           # Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
+          rc=0
           # shellcheck disable=SC2016
-          exec pasta "''${pasta_args[@]}" -- sh -eu -c '
+          pasta "''${pasta_args[@]}" -- sh -eu -c '
             printf "%s\n" "$1" | nft -f -
             shift
             exec bwrap "$@"
-          ' _ "$nft_rules" "''${bwrap_args[@]}" -- "${exe}" "$@"
+          ' _ "$nft_rules" "''${bwrap_args[@]}" -- "${exe}" "$@" || rc=$?
+
+          # Warn if the agent created new hidden entries (e.g. .helix/languages.toml, .envrc, .pre-commit-config.yaml)
+          find "$pwd_real" -mindepth 1 -name '.*' -prune -print | LC_ALL=C sort > "$dotfiles_after" || true
+          new_dotfiles=$(LC_ALL=C comm -13 "$dotfiles_before" "$dotfiles_after" || true)
+          if [ -n "$new_dotfiles" ]; then
+            printf '\nWARN (%s): new hidden path(s) created in workspace (inspect before opening in hx/direnv/git):\n%s\n' \
+              "${prog}" "$new_dotfiles" >&2
+          fi
+          exit "$rc"
         '';
       };
   };

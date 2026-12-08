@@ -6,9 +6,9 @@
   ...
 }: # Desktop GUI Home Manager layer (imported by PCs/laptops)
 let
-  inherit (config.lib.sandbox) mkGui wrapFlags;
+  inherit (config.lib.sandbox) mkGui mkIsolatedGui wrapFlags;
 
-  bottles-sandboxed = mkGui (
+  bottles-sandboxed = mkIsolatedGui (
     { sloth, ... }:
     {
       app.package = pkgs.bottles;
@@ -38,7 +38,7 @@ let
     }
   );
 
-  signal-sandboxed = mkGui (
+  signal-sandboxed = mkIsolatedGui (
     { sloth, ... }:
     {
       # Keep Signal's SQLCipher key inside its isolated config dir (on LUKS2 FDE)
