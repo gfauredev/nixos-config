@@ -278,6 +278,7 @@ in
         FallbackDNS = [ ]; # No built-in Google/Cloudflare fallback
         DNSSEC = false; # Breaks with captive portals and lying DNS
         LLMNR = false; # Don’t leak names on the LAN
+        MulticastDNS = false; # Avoid competing with Avahi or leaking mDNS on untrusted networks
       };
     };
   };

@@ -18,18 +18,20 @@ in
       content = ''
         set ssh-v4 {
           type ipv4_addr
+          size 65536
           flags dynamic, timeout
           timeout 1m
         }
         set ssh-v6 {
           type ipv6_addr
+          size 65536
           flags dynamic, timeout
           timeout 1m
         }
         chain input {
           type filter hook input priority filter - 1; policy accept;
-          ct state new tcp dport { ${sshPorts} } ip saddr != 127.0.0.1 add @ssh-v4 { ip saddr limit rate over 4/minute burst 6 packets } drop
-          ct state new tcp dport { ${sshPorts} } ip6 saddr != ::1 add @ssh-v6 { ip6 saddr limit rate over 4/minute burst 6 packets } drop
+          ct state new tcp dport { ${sshPorts} } ip saddr != 127.0.0.1 update @ssh-v4 { ip saddr limit rate over 4/minute burst 6 packets } drop
+          ct state new tcp dport { ${sshPorts} } ip6 saddr != ::1 update @ssh-v6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over 4/minute burst 6 packets } drop
         }
       '';
     };

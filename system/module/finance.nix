@@ -119,12 +119,19 @@ lib.mkMerge [
         CapabilityBoundingSet = "CAP_NET_BIND_SERVICE";
         SystemCallArchitectures = "native";
         StateDirectoryMode = "0700";
+        IPAddressDeny = "any";
+        IPAddressAllow = "localhost";
+        RestrictAddressFamilies = [
+          "AF_INET"
+          "AF_INET6"
+          "AF_UNIX"
+        ];
       };
     };
 
     # Remind to trust Caddy's Name-Constrained local root CA in private config
     system.activationScripts.caddy-ca-hint.text = ''
-      if [ -f "${caCert}" ] && ! grep -q "Caddy Localhost Root CA" /etc/ssl/certs/ca-bundle.crt 2>/dev/null; then
+      if [ -f "${caCert}" ] && ! ${pkgs.openssl}/bin/openssl verify -CAfile /etc/ssl/certs/ca-bundle.crt "${caCert}" >/dev/null 2>&1; then
         printf '\nINFO: Caddy Name-Constrained localhost CA is not yet trusted system-wide (needed for https://actual.localhost).\n' >&2
         printf '  Add its root.crt to security.pki.certificates in system config flake:\n' >&2
         printf '  sudo cat %s\n\n' "${caCert}" >&2

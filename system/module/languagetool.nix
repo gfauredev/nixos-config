@@ -33,6 +33,13 @@ lib.mkMerge [
       RestrictSUIDSGID = true;
       LockPersonality = true;
       SystemCallArchitectures = "native";
+      IPAddressDeny = "any";
+      IPAddressAllow = "localhost";
+      RestrictAddressFamilies = [
+        "AF_INET"
+        "AF_INET6"
+        "AF_UNIX"
+      ];
     };
   }
   (mkOnDemandService {

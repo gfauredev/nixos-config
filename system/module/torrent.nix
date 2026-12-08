@@ -130,6 +130,8 @@ lib.mkMerge [
         MemoryDenyWriteExecute = true;
         CapabilityBoundingSet = "";
         SystemCallArchitectures = "native";
+        StateDirectoryMode = "0700";
+        UMask = "0077";
       };
 
       autobrr-init-secret = {
