@@ -40,6 +40,12 @@ let
       };
     };
 
+  # Minimal localhost-only /etc/hosts for anti-fingerprinting sandboxes (avoids leaking host hostname)
+  minimalHostsFile = pkgs.writeText "sandbox-hosts" ''
+    127.0.0.1 localhost
+    ::1 localhost
+  '';
+
   # Shared GUI base module (Wayland, GPU, fonts, locale, timezone, portals, isolated /tmp)
   # Audio sockets default to false (opt-in per app); network is overridable via mkDefault
   guiBase =
@@ -62,7 +68,9 @@ let
 
       bubblewrap = {
         network = lib.mkDefault true;
+        newSession = true;
         dieWithParent = true;
+        clearEnv = true;
         sockets = {
           wayland = true;
           pipewire = lib.mkDefault false;
@@ -83,37 +91,79 @@ let
           (sloth.concat' sloth.xdgConfigHome "/dconf")
         ];
         env = {
-          GTK_USE_PORTAL = "1";
-          NIXOS_OZONE_WL = "1";
+          HOME = sloth.homeDir;
+          USER = sloth.envOr "USER" "user";
+          XDG_CONFIG_HOME = sloth.xdgConfigHome;
+          XDG_DATA_HOME = sloth.xdgDataHome;
+          XDG_STATE_HOME = sloth.xdgStateHome;
+          XDG_CACHE_HOME = sloth.xdgCacheHome;
+          XDG_RUNTIME_DIR = sloth.runtimeDir;
+          XDG_DATA_DIRS = "/run/current-system/sw/share";
+          XDG_SESSION_TYPE = sloth.envOr "XDG_SESSION_TYPE" "wayland";
           XDG_CURRENT_DESKTOP = "Hyprland";
+          WAYLAND_DISPLAY = sloth.envOr "WAYLAND_DISPLAY" "wayland-0";
+          LANG = sloth.envOr "LANG" "en_GB.UTF-8";
+          GTK_USE_PORTAL = "1";
+          GTK_IM_MODULE = "simple";
+          NIXOS_OZONE_WL = "1";
+          XCURSOR_THEME = sloth.envOr "XCURSOR_THEME" "Bibata-Modern-Ice";
+          XCURSOR_SIZE = sloth.envOr "XCURSOR_SIZE" "22";
+          SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+          PATH = "/run/current-system/sw/bin";
         };
       };
     };
 
-  # Minimal anti-fingerprinting GUI base (for Tor Browser: no portals/D-Bus, no host timezone/CAs/PipeWire)
-  minimalGuiBase = {
-    gpu.enable = true;
-    fonts.enable = true;
-    dbus.enable = lib.mkDefault false;
-
-    bubblewrap = {
-      network = lib.mkDefault true;
-      dieWithParent = true;
-      sockets = {
-        wayland = true;
-        pipewire = lib.mkDefault false;
-        pulse = lib.mkDefault false;
-      };
-      tmpfs = [
-        "/tmp"
-        "/dev/shm"
-      ];
-    };
-  };
-
-  # Shared CLI base module (isolated $HOME: only explicit app state dirs; CWD binding is opt-in per app)
-  cliBase =
+  # Minimal anti-fingerprinting GUI base (for Tor Browser: no portals/D-Bus, no host timezone/CAs/PipeWire/hosts/store)
+  minimalGuiBase =
     { sloth, ... }:
+    {
+      gpu = {
+        enable = true;
+        provider = "bundle"; # Self-contained GPU drivers so bindEntireStore = false works cleanly
+      };
+      fonts.enable = true;
+      dbus.enable = lib.mkDefault false;
+
+      bubblewrap = {
+        network = lib.mkDefault true;
+        newSession = true;
+        dieWithParent = true;
+        clearEnv = true;
+        bindEntireStore = false;
+        extraStorePaths = [ minimalHostsFile ];
+        sockets = {
+          wayland = true;
+          pipewire = lib.mkDefault false;
+          pulse = lib.mkDefault false;
+        };
+        tmpfs = [
+          "/tmp"
+          "/dev/shm"
+        ];
+        bind.ro = lib.mkAfter [
+          [
+            "${minimalHostsFile}"
+            "/etc/hosts"
+          ]
+        ];
+        env = {
+          HOME = sloth.homeDir;
+          XDG_CONFIG_HOME = sloth.xdgConfigHome;
+          XDG_DATA_HOME = sloth.xdgDataHome;
+          XDG_CACHE_HOME = sloth.xdgCacheHome;
+          XDG_RUNTIME_DIR = sloth.runtimeDir;
+          WAYLAND_DISPLAY = sloth.envOr "WAYLAND_DISPLAY" "wayland-0";
+          LANG = "C.UTF-8";
+          TZ = "UTC";
+          PATH = "/run/current-system/sw/bin";
+        };
+      };
+    };
+
+  # Shared CLI base module (isolated $HOME & /nix/store: only explicit app closure and state dirs)
+  cliBase =
+    { config, sloth, ... }:
     {
       locale.enable = true;
       timeZone.enable = true;
@@ -123,6 +173,15 @@ let
       bubblewrap = {
         network = lib.mkDefault true;
         dieWithParent = true;
+        clearEnv = true;
+        bindEntireStore = false;
+        extraStorePaths = [
+          pkgs.dash
+          pkgs.coreutils
+          pkgs.cacert
+          pkgs.cacert.p11kit
+          config.locale.package
+        ];
         tmpfs = [ "/tmp" ];
         bind.ro = [
           [
@@ -133,8 +192,6 @@ let
             "${pkgs.coreutils}/bin/env"
             "/usr/bin/env"
           ]
-          "/etc/ssl/certs"
-          "/etc/static/ssl"
           "/etc/passwd"
           "/etc/group"
           "/etc/nsswitch.conf"
@@ -142,6 +199,20 @@ let
           (sloth.concat' sloth.xdgConfigHome "/git/config")
           (sloth.concat' sloth.xdgConfigHome "/git/ignore")
         ];
+        env = {
+          HOME = sloth.homeDir;
+          USER = sloth.envOr "USER" "user";
+          XDG_CONFIG_HOME = sloth.xdgConfigHome;
+          XDG_DATA_HOME = sloth.xdgDataHome;
+          XDG_STATE_HOME = sloth.xdgStateHome;
+          XDG_CACHE_HOME = sloth.xdgCacheHome;
+          XDG_RUNTIME_DIR = sloth.runtimeDir;
+          TERM = sloth.envOr "TERM" "xterm-256color";
+          COLORTERM = sloth.envOr "COLORTERM" "truecolor";
+          LANG = sloth.envOr "LANG" "en_GB.UTF-8";
+          SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+          PATH = "/bin:/usr/bin";
+        };
       };
     };
 
@@ -561,7 +632,11 @@ in
             elif [ -f "$entry" ] || [ -S "$entry" ] || [ -p "$entry" ]; then
               bwrap_args+=(--ro-bind /dev/null "$entry")
             fi
-          done < <(find "$pwd_real" -mindepth 1 -name '.*' -prune -print0)
+          done < <(
+            find "$pwd_real" -mindepth 1 \
+              \( -type d \( -name node_modules -o -name target -o -name __pycache__ \) -prune \) -o \
+              \( -name '.*' -prune -print0 \)
+          )
           LC_ALL=C sort -o "$dotfiles_before" "$dotfiles_before"
 
           # Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
@@ -574,7 +649,9 @@ in
           ' _ "$nft_rules" "''${bwrap_args[@]}" -- "${exe}" "$@" || rc=$?
 
           # Warn if the agent created new hidden entries (e.g. .helix/languages.toml, .envrc, .pre-commit-config.yaml)
-          find "$pwd_real" -mindepth 1 -name '.*' -prune -print | LC_ALL=C sort > "$dotfiles_after" || true
+          find "$pwd_real" -mindepth 1 \
+            \( -type d \( -name node_modules -o -name target -o -name __pycache__ \) -prune \) -o \
+            \( -name '.*' -prune -print \) | LC_ALL=C sort > "$dotfiles_after" || true
           new_dotfiles=$(LC_ALL=C comm -13 "$dotfiles_before" "$dotfiles_after" || true)
           if [ -n "$new_dotfiles" ]; then
             printf '\nWARN (%s): new hidden path(s) created in workspace (inspect before opening in hx/direnv/git):\n%s\n' \

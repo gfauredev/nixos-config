@@ -18,6 +18,10 @@ let
           x11 = true; # Wine uses XWayland
           pipewire = true;
         };
+        env = {
+          DISPLAY = sloth.envOr "DISPLAY" ":0";
+          XAUTHORITY = sloth.envOr "XAUTHORITY" (sloth.concat' sloth.homeDir "/.Xauthority");
+        };
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/bottles"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/bottles"))
