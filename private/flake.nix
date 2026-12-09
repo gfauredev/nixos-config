@@ -12,7 +12,7 @@
     }:
     let
       user-def = import ./user.nix; # Common users configurations
-      hostNames = builtins.attrNames (builtins.removeAttrs public.nixosConfigurations [ "live" ]);
+      hostNames = builtins.attrNames (removeAttrs public.nixosConfigurations [ "live" ]);
       extendSystem =
         hostName: extraModules:
         public.lib.mkSystemForHost hostName {
