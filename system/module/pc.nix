@@ -264,10 +264,6 @@ in
     udisks2.enable = true; # Mount USB without privileges
     libinput.enable = true; # Enable touchpad support
     gnome.gnome-keyring.enable = true; # Manage secrets for apps
-    mullvad-vpn = {
-      enable = lib.mkDefault true; # Mullvad daemon + CLI (no Electron GUI)
-      package = pkgs.mullvad;
-    };
     pipewire = {
       enable = true; # Enable modern audio system PipeWire
       wireplumber = {

@@ -1,10 +1,9 @@
 {
   description = "Guilhem Fauré’s NixOS and Home-manager Configurations";
   inputs = {
-    # self.submodules = true; # Use Git submodules from flake
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05"; # NixOS Stable
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11"; # NixOS Stable
     unstablepkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # NixOS Unstable
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
+    home-manager.url = "github:nix-community/home-manager/release-26.11";
     home-manager.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     lanzaboote.url = "github:nix-community/lanzaboote/v1.2.0"; # Secure Boot
     lanzaboote.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
@@ -13,8 +12,7 @@
     nixpak.url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
     nixpak.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     # impermanence.url = "github:nix-community/impermanence"; # Amnesiac root TODO configure
-    # musnix.url = "github:musnix/musnix"; # Music production, audio perf
-    stylix.url = "github:danth/stylix/release-26.05"; # Color themes & fonts
+    stylix.url = "github:danth/stylix/release-26.11"; # Color themes & fonts
     stylix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
   };
   outputs =
@@ -30,13 +28,8 @@
     }:
     let
       inherit (nixpkgs) lib;
-      systems = [
-        "x86_64-linux" # 64-bit Intel/AMD Linux
-        # "riscv64-linux" # 64-bit RISC-V Linux
-        # "aarch64-linux" # 64-bit ARM Linux
-      ];
+      systems = [ "x86_64-linux" ]; # 64-bit Intel/AMD Linux
       unfreepkgs = [
-        "gitbutler" # Functional Source License, Version 1.1, MIT Future License
         "steam" # Gaming
         "steam-original" # Gaming
         "steam-unwrapped" # Gaming
@@ -81,7 +74,7 @@
         };
         # Laptop: Chimera, a flying creature
         chimera = {
-          stateVersion = "26.05";
+          stateVersion = "26.11";
           system = "x86_64-linux";
           nixosModules = [
             ./system/chimera.nix
@@ -92,7 +85,7 @@
         };
         # Server: Cerberus, a powerful creature with multiple heads
         cerberus = {
-          stateVersion = "26.05";
+          stateVersion = "26.11";
           system = "x86_64-linux";
           nixosModules = [
             ./system/cerberus.nix

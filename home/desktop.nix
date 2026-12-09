@@ -30,18 +30,6 @@ let
     }
   );
 
-  localsend-sandboxed = mkGui (
-    { sloth, ... }:
-    {
-      app.package = pkgs.localsend;
-      flatpak.appId = "org.localsend.localsend_app";
-      bubblewrap.bind.rw = [
-        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/org.localsend.localsend_app"))
-        (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
-      ];
-    }
-  );
-
   signal-sandboxed = mkIsolatedGui (
     { sloth, ... }:
     {
@@ -256,7 +244,6 @@ in
       qpwgraph # PipeWire router
       pkgs-unstable.pwvucontrol # GUI PipeWire volume control
       bottles-sandboxed # Sandboxed wine management
-      localsend-sandboxed # Sandboxed LAN file sharing
     ] # Passwords & Secrets
     ++ [
       proton-pass-sandboxed # Sandboxed Proton password manager

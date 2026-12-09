@@ -14,6 +14,7 @@ lang: en
   - [_3._ Install from the Nix flake](#3-install-from-the-nix-flake)
   - [_4._ Set up Secure Boot](#4-set-up-secure-boot)
 - [Other configuration repositories](#other-configuration-repositories)
+- [To Do](#to-do)
 - [Documentation and learning resources](#documentation-and-learning-resources)
 
 <!--toc:end-->
@@ -196,6 +197,47 @@ directly included in this flake:
 Additionally, I use a flake in a private repository for private configuration.
 It takes this (public) flake as input and extends it where private configuration
 is needed, as depicted for example in `private/`.
+
+## To Do
+
+- [ ] Declaratively configure qBittorent, partly in private
+  - Ensure it stays strictly enforced to VPN network interface across
+    restarts/reboots
+- [ ] (Hyprland) When window is moved out of group via vertical/horizontal move
+      keybind, divide the own group height/width to fit that window; especially,
+      should properly place window above/below group when removed via up/down
+      keybind, even if there’s no window above/below it currently
+- [ ] In text editors, start harper LSP automatically in supported files, don’t
+      start ltex-ls-plus automatically but allow starting it manually at will
+- [ ] Ensure proper dark theme everywhere, prevent bugs like background and
+      foreground with same lightness / illegibly low contrast
+- [ ] Implement web apps with no (or electron) desktop version as Firefox
+      Taskbar Tabs (potentially in Containers), with quick launch desktop
+      entries
+  - ProtonMail
+  - Framagenda
+  - Discord
+  - Fluxer
+  - WhatsApp
+  - Teams
+  - Actual (client)
+  - Implement also as Chromium PWAs to compare
+- [ ] Fix completions after sudo in Nushell
+- [ ] Ensure Nushell properly uses all the fish and carapace completions,
+      currently, a lot don’t work properly like ip, nft…
+- [ ] Ensure closing laptop lid while no external monitors are plugged always
+      locks session, even with active idle or sleep inhibitors
+- [ ] Keyd
+  - Make `[` Select until letter preceded by space instead
+  - Space/Esc double tap toggle
+    - `overload(control, timeout(oneshot(capslock), 80, esc))`
+    - press space, < 150ms, release space: type space
+    - press space, > 150ms, release space: noop
+    - press space, press a symbol: use a helixmode binding
+    - press a symbol, < 35ms, press space: type space
+  - Consider switching to Kanata
+- [ ] Package local French grammar checker grammalecte CLI/server and Chromium
+      extension, configure it for text editors and Chromium
 
 ## Documentation and learning resources
 
