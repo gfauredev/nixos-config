@@ -51,14 +51,11 @@ in
         monitor = monitorOverrides.${ws.name} or ws.monitor;
         default = true;
       }) (lib.filterAttrs (_: ws: ws ? monitor) workspaces);
-      env = [
-        {
-          _args = [
-            "GDK_SCALE" # GTK integer scale factor on Xwayland
-            "1"
-          ];
-        }
-      ];
     };
   };
+
+  # Exported to systemd --user by UWSM so app.slice / Vicinae apps also receive Xwayland GTK scaling
+  xdg.configFile."uwsm/env-hyprland".text = ''
+    export GDK_SCALE=1
+  '';
 }

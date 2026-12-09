@@ -13,9 +13,10 @@ let
     opts: key: cmd: description:
     mkBindOpts opts key "hl.dsp.exec_cmd([=[${cmd}]=])" description;
 
-  # Launch GUI/terminal apps inside UWSM app.slice (falls back to direct exec outside UWSM)
+  # Launch GUI/terminal apps inside UWSM app.slice (prefer fast uwsm-app daemon client, fall back to uwsm app / direct exec)
   uwsmExec =
-    cmd: "if command -v uwsm >/dev/null 2>&1; then exec uwsm app -- ${cmd}; else exec ${cmd}; fi";
+    cmd:
+    "if command -v uwsm-app >/dev/null 2>&1; then exec uwsm-app -- ${cmd}; elif command -v uwsm >/dev/null 2>&1; then exec uwsm app -- ${cmd}; else exec ${cmd}; fi";
 
   # Fall back to config.launch.app inside the single /bin/sh that Hyprland's exec dispatcher spawns
   withAppFallback =

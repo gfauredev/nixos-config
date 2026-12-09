@@ -170,24 +170,27 @@ ensure_default_branch() {
   fi
 }
 
-# Update public config and top-level flake inputs
+# Return 0 if the local subflake directory must override flake.lock (offline, dirty, or unpushed commits)
+subflake_needs_override() {
+  [ "$has_subflake" = true ] || return 1
+  if [ "$local_mode" = true ] ||
+    has_repo_changed "$SUBFLAKE" ||
+    [ -n "$(git -C "$SUBFLAKE" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+    return 0
+  fi
+  return 1
+}
+
+# Update public config and top-level flake inputs (never pushes before rebuild succeeds)
 update_subflake_inputs() {
   if [ "$has_subflake" = true ]; then
     emph
     printf '%s: Update flake inputs\n' "$SUBFLAKE"
     regular
     nix flake update --flake "./$SUBFLAKE" --commit-lock-file || return
-    if [ "$local_mode" = false ]; then
-      git -C "$SUBFLAKE" push || return
-      update_toplevel_inputs || return
-    else
-      emph
-      printf 'Local mode: skipping %s push and top-level lock update\n' "$SUBFLAKE"
-      regular
-    fi
     if has_repo_changed . "$SUBFLAKE" flake.lock; then
       emph
-      printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
+      printf 'top-level: Commit updated %s submodule\n' "$SUBFLAKE"
       regular
       git add "$SUBFLAKE" flake.lock
       git commit --message "flake.lock: update inputs"
@@ -201,12 +204,12 @@ update_subflake_inputs() {
   fi
 }
 
-# Update top-level config flake inputs
+# Update top-level config flake inputs (pass optional input name(s) to restrict update)
 update_toplevel_inputs() {
   emph
-  printf 'top-level: Update %s flake inputs\n' "$(pwd)"
+  printf 'top-level: Update %s flake inputs%s\n' "$(pwd)" "${*:+ ($*)}"
   regular
-  nix flake update # Always update top-level Flake submodules inputs
+  nix flake update "$@"
 }
 
 # Return 0 if there are uncommitted changes, 1 otherwise
@@ -248,21 +251,20 @@ commit_all() {
     emph
     printf '%s: Commit flake repository\n' "$SUBFLAKE"
     regular
-    if commit_all_changes "$SUBFLAKE" --message "$1"; then
-      if [ "$local_mode" = false ]; then
-        git -C "$SUBFLAKE" push # Nix needs it pushed when fetched via submodule
-        update_toplevel_inputs
-      fi
+    if has_repo_changed "$SUBFLAKE"; then
+      commit_all_changes "$SUBFLAKE" --message "$1" || return
     fi
   else
     emph
     ensure_default_branch .
     regular
   fi
-  emph
-  printf 'top-level: Commit flake repository (including eventual inputs update)\n'
-  regular
-  commit_all_changes . --message "$1"
+  if has_repo_changed .; then
+    emph
+    printf 'top-level: Commit flake repository (including eventual inputs update)\n'
+    regular
+    commit_all_changes . --message "$1"
+  fi
 }
 
 # Add changes made in a Git repo to the last commit, but
@@ -312,10 +314,6 @@ edit() {
 amend_all() {
   if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE"; then
     extract_last_commit_msg "$SUBFLAKE"
-    if [ "$local_mode" = false ]; then
-      git -C "$SUBFLAKE" push
-      update_toplevel_inputs
-    fi
   fi
   protected_amend . || true
 }
@@ -327,7 +325,7 @@ rebuild_system_cmd() {
     action="switch"
   fi
   set -- --flake .
-  if [ "$local_mode" = true ] && [ "$has_subflake" = true ]; then
+  if subflake_needs_override; then
     set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
   fi
   emph
@@ -345,7 +343,7 @@ rebuild_system_cmd() {
 rebuild_home_cmd() {
   backup_ext="hm-backup-$(date +%Y%m%d%H%M%S)"
   set -- --flake .
-  if [ "$local_mode" = true ] && [ "$has_subflake" = true ]; then
+  if subflake_needs_override; then
     set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
   fi
   emph
@@ -502,7 +500,7 @@ if [ "$will_edit" = true ]; then
 fi
 if [ -n "$commit_msg" ]; then
   commit_all "$commit_msg"
-else
+elif [ "$will_edit" = true ]; then
   amend_all
 fi
 if [ "$rebuild_system" = true ]; then
@@ -523,8 +521,24 @@ if [ "$push_repositories" = true ]; then
       [ -z "$commit_msg" ] && [ -z "$power_state" ]; then
       rebase_all
     fi
+    if [ "$has_subflake" = true ]; then
+      emph
+      printf '%s: Push subflake repository\n' "$SUBFLAKE"
+      regular
+      git -C "$SUBFLAKE" push || exit
+      # Sync top-level flake.lock with the newly pushed subflake revision if needed
+      update_toplevel_inputs "$SUBFLAKE" || exit
+      if has_repo_changed . "$SUBFLAKE" flake.lock; then
+        git add "$SUBFLAKE" flake.lock
+        if [ -n "$(git log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+          git commit --amend --no-edit
+        else
+          git commit --message "flake.lock: update $SUBFLAKE"
+        fi
+      fi
+    fi
     emph
-    printf 'top-level: Push flake repository (pushes submodules too)\n'
+    printf 'top-level: Push flake repository\n'
     regular
     git push
   fi

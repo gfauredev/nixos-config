@@ -6,28 +6,16 @@ $env.config.hooks.pre_execution = (
     if ($cmd | is-empty) {
       clear --keep-scrollback
       print (ls | table)
-      let gs = (try { gstat } catch { null })
-      if ($gs != null) and ($gs.repo_name != "no_repository") {
-        let dirty = (
-          $gs.wt_untracked + $gs.wt_modified + $gs.wt_deleted + $gs.wt_type_changed + $gs.wt_renamed +
-          $gs.idx_added_staged + $gs.idx_modified_staged + $gs.idx_deleted_staged + $gs.idx_renamed + $gs.idx_type_changed +
-          $gs.conflicts
-        )
-        if $dirty == 0 {
-          let sync = (
-            [(if $gs.ahead > 0 { $"↑($gs.ahead)" }) (if $gs.behind > 0 { $"↓($gs.behind)" })]
-            | compact
-            | str join " "
-          )
-          let suffix = if ($sync | is-not-empty) { $" [($sync)]" } else { "" }
-          print $"(ansi green)($gs.branch)(ansi reset)($suffix) (clean)"
-        } else {
-          let st = (^timeout 0.5 git status --short --branch | complete)
-          if $st.exit_code == 124 {
-            print $"(ansi yellow)git status timed out after 0.5s(ansi reset)"
-          } else if ($st.stdout | is-not-empty) {
-            print -n $st.stdout
-          }
+      let st = (^timeout 0.5 git status --short --branch | complete)
+      if $st.exit_code == 124 {
+        print $"(ansi yellow)git status timed out after 0.5s(ansi reset)"
+      } else if $st.exit_code == 0 {
+        let status_lines = ($st.stdout | lines)
+        if ($status_lines | length) == 1 {
+          let header = ($status_lines.0 | str replace -r '^##\s*' '')
+          print $"(ansi green)($header)(ansi reset) (clean)"
+        } else if ($st.stdout | is-not-empty) {
+          print -n $st.stdout
         }
       } else {
         print (date now)

@@ -92,7 +92,10 @@ in
           (mkBind "SUPER + q" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + BackSpace" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + Delete" "hl.dsp.window.close()" "Close focused window")
-          (mkBind "SUPER + CONTROL + SHIFT + q" "hl.dsp.exit()" "Exit Hyprland (user session)")
+          (mkExecBind "SUPER + CONTROL + SHIFT + q"
+            "if command -v uwsm >/dev/null 2>&1; then exec uwsm stop; else exec hyprctl dispatch exit; fi"
+            "Exit Hyprland (user session)"
+          )
           (mkExecBind "SUPER + comma" config.wayland.lock-session "Lock session and obfuscate display")
           (mkExecBindOpts locked "SUPER + SHIFT + comma" "${pkgs.systemd}/bin/systemctl suspend"
             "Suspend system (works while locked)"
@@ -299,22 +302,14 @@ in
             idle_inhibit = "fullscreen"; # Inhibit while presenting
           }
         ];
-        env = [
-          {
-            _args = [
-              "NIXOS_OZONE_WL"
-              "1" # Force Wayland support for some apps (Chromium)
-            ];
-          }
-          {
-            _args = [
-              "GTK_IM_MODULE"
-              "simple" # Simple GTK input method (use builtin deadkeys)
-            ];
-          }
-        ];
       };
   };
+
+  # Exported to systemd --user by UWSM so app.slice / Vicinae apps also receive Wayland/toolkit vars
+  xdg.configFile."uwsm/env".text = ''
+    export NIXOS_OZONE_WL=1
+    export GTK_IM_MODULE=simple
+  '';
 
   services.hypridle = {
     enable = true;

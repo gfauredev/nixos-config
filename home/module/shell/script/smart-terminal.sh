@@ -16,7 +16,10 @@ if [ "$#" -gt 0 ] && [ -d "$1" ]; then # If the first argument is a directory,
 fi
 
 if [ "$#" -gt 0 ]; then
-  if command -v uwsm >/dev/null 2>&1; then
+  if command -v uwsm-app >/dev/null 2>&1; then
+    printf 'Running: uwsm-app -- %s %s %s &\n' "$cmd" "${TERM_EXEC:--e}" "$*"
+    nohup uwsm-app -- "$cmd" "${TERM_EXEC:--e}" "$@" </dev/null >/dev/null 2>&1 &
+  elif command -v uwsm >/dev/null 2>&1; then
     printf 'Running: uwsm app -- %s %s %s &\n' "$cmd" "${TERM_EXEC:--e}" "$*"
     nohup uwsm app -- "$cmd" "${TERM_EXEC:--e}" "$@" </dev/null >/dev/null 2>&1 &
   else
@@ -24,7 +27,10 @@ if [ "$#" -gt 0 ]; then
     nohup "$cmd" "${TERM_EXEC:--e}" "$@" </dev/null >/dev/null 2>&1 &
   fi
 else
-  if command -v uwsm >/dev/null 2>&1; then
+  if command -v uwsm-app >/dev/null 2>&1; then
+    printf 'Running: uwsm-app -- %s &\n' "$cmd"
+    nohup uwsm-app -- "$cmd" </dev/null >/dev/null 2>&1 &
+  elif command -v uwsm >/dev/null 2>&1; then
     printf 'Running: uwsm app -- %s &\n' "$cmd"
     nohup uwsm app -- "$cmd" </dev/null >/dev/null 2>&1 &
   else
