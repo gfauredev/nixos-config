@@ -138,6 +138,7 @@ in
       "fs.suid_dumpable" = 0;
       "fs.protected_fifos" = 2;
       "fs.protected_regular" = 2;
+      "dev.tty.legacy_tiocsti" = 0; # Prevent TIOCSTI keystroke injection across privilege/sandbox boundaries
       # Network stack hardening (rp_filter=2 loose mode for WireGuard/VPN compatibility)
       "net.ipv4.conf.all.rp_filter" = 2;
       "net.ipv4.conf.default.rp_filter" = 2;

@@ -176,6 +176,12 @@
     };
 
     # Managed by system-level syncthing-gate (runs only on trusted networks)
-    systemd.user.services.syncthing.Install.WantedBy = lib.mkForce [ ];
+    systemd.user.services = {
+      syncthing.Install.WantedBy = lib.mkForce [ ];
+      syncthing-init = {
+        Unit.PartOf = [ "syncthing.service" ];
+        Install.WantedBy = lib.mkForce [ "syncthing.service" ];
+      };
+    };
   };
 }
