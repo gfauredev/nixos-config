@@ -38,10 +38,29 @@ in
   };
 
   # Cross-build ARM images on servers too
-  boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
+  boot = {
+    binfmt.emulatedSystems = [ "aarch64-linux" ];
+    # Enable remote SSH LUKS unlock in initrd automatically whenever authorizedKeys/Files are set in private config
+    initrd.network =
+      let
+        hasInitrdSshKeys =
+          config.boot.initrd.network.ssh.authorizedKeys != [ ]
+          || config.boot.initrd.network.ssh.authorizedKeyFiles != [ ];
+      in
+      {
+        enable = lib.mkDefault hasInitrdSshKeys;
+        ssh = {
+          enable = lib.mkDefault hasInitrdSshKeys;
+          port = lib.mkDefault 2222;
+          ignoreEmptyHostKeys = lib.mkDefault false;
+        };
+      };
+  };
 
   services = {
     nfs.server.enable = lib.mkDefault false;
+    # Notify active SSH terminals on SMART failures; configure services.smartd.notifications.mail in private config for remote alerts
+    smartd.notifications.wall.enable = lib.mkDefault true;
     openssh = {
       enable = lib.mkDefault false; # Do not enable the OpenSSH daemon by default
       settings = {

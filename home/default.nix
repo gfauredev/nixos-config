@@ -6,8 +6,7 @@
   ...
 }: # Headless base Home Manager configuration (shared by servers and desktops)
 let
-  inherit (config.lib.sandbox) mkCli mkIsolatedCli;
-  proton-drive-pkg = pkgs.callPackage ./module/proton-drive.nix { };
+  inherit (config.lib.sandbox) mkIsolatedCli;
 
   chawan-sandboxed = mkIsolatedCli (
     { sloth, ... }:
@@ -20,33 +19,6 @@ let
       bubblewrap.bind.rw = [
         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/chawan"))
         (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/chawan"))
-      ];
-    }
-  );
-
-  proton-drive-sandboxed = mkCli (
-    { sloth, ... }:
-    {
-      app.package = proton-drive-pkg;
-      flatpak.appId = "me.proton.DriveCLI";
-      dbus = {
-        enable = true;
-        policies = {
-          # Use XDG Secret portal (per-app key via libsecret + /.flatpak-info) instead of unrestricted org.freedesktop.secrets
-          "org.freedesktop.portal.Desktop" = "talk";
-        };
-      };
-      bubblewrap.bind.rw = [
-        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/proton-drive"))
-        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive"))
-        [
-          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive/keyrings"))
-          (sloth.concat' sloth.xdgDataHome "/keyrings")
-        ]
-        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/proton-drive"))
-        (sloth.mkdir (sloth.concat' sloth.homeDir "/author"))
-        (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
-        (sloth.mkdir (sloth.concat' sloth.homeDir "/shelve"))
       ];
     }
   );
@@ -63,7 +35,7 @@ in
   imports = [
     ./options.nix # Homes default options
     ./module/sandbox.nix # NixPak bubblewrap sandboxing helpers
-    ./module/shell # Interactive POSIX shell(s)
+    ./module/shell # Interactive POSIX shell(s) (acknowledged: fish completion bridge also included on servers)
     ./module/editor # CLI and GUI text editors
   ];
 
@@ -97,13 +69,9 @@ in
       download = config.user.home;
       publicShare = config.user.home;
     };
-    configFile = {
-      "ltex/fr.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/dict/fr";
-      "ltex/en-GB.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/dict/en";
-      "ltex/en-US.dict".source = config.lib.file.mkOutOfStoreSymlink "${config.location}/dict/en";
-    };
   };
 
+  # Acknowledged: shared base package set (incl. samba, imagemagick/mediainfo/exiftool, gitFull) trades extra server closure size for consistent tooling across hosts
   home.packages =
     with pkgs;
     [
@@ -127,12 +95,11 @@ in
       rustic # Restic compatible pure Rust backup tool TEST me
       testdisk # Recover deleted files
       exfatprogs # Tools for exfat FS
-      proton-drive-sandboxed # Sandboxed Proton Drive CLI
       imagemagick # CLI image edition
       mediainfo # info about audio or video
       exiftool # Edit EXIF
       pkgs-unstable._7zz-rar # Extracts archives & VM disk images (qcow2/vmdk/vhd/ext4/ntfs)
-      samba
+      samba # SMB3 client tools (`smbclient`)
       qemu-utils # Lightweight qemu-nbd / qemu-img to mount VM disk images (replaces libguestfs-with-appliance)
     ];
 

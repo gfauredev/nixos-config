@@ -30,6 +30,7 @@
           }) hostNames
         ))
         // {
+          # Acknowledged: embeds private `self` (including private/user.nix & ./system) unencrypted into the Live ISO; keep built ISO / USB media physically secured
           live = extendSystem "live" [
             { environment.etc.nix-flake.source = self; } # Include this repo
           ];

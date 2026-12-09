@@ -1,11 +1,61 @@
 # Example private system configuration
 _: {
-  # Networks trusted for LAN sharing (Syncthing, LocalSend firewall rules + Syncthing gating)
+  # Networks trusted for LAN sharing (Syncthing & SMB3 firewall rules + Syncthing gating)
   # List NetworkManager connection UUIDs with: nmcli -f NAME,UUID,TYPE con show
   # trusted-networks = {
   #   uuids = [ "550e8400-e29b-41d4-a716-446655440000" ];
   #   interfaces = [ "wg0" ];
   # };
+
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved
   # dns.privateDomains = [ "corp.example.com" ];
+
+  # Pin qBittorrent strictly to a single VPN interface (re-applied on every start/reboot by NixOS)
+  # and use a single VPN provider DNS to avoid multi-provider resolver fallback stalls
+  # torrent = {
+  #   interface = "wg0-mullvad";
+  #   dnsServers = [ "10.64.0.1" ]; # Mullvad WireGuard DNS (or 10.2.0.1 for Proton VPN)
+  # };
+  # services.qbittorrent.serverConfig = {
+  #   Preferences.WebUI = {
+  #     Username = "admin";
+  #     # Generate with `qbittorrent_password` or from an initial WebUI run
+  #     Password_PBKDF2 = "@ByteArray(...)";
+  #   };
+  #   BitTorrent.Session = {
+  #     DefaultSavePath = "/srv/torrents/complete";
+  #     TempPathEnabled = true;
+  #     TempPath = "/srv/torrents/incomplete";
+  #   };
+  # };
+
+  # Hardened SMB3-only file sharing (TCP/445 opens automatically on trusted-networks when enabled;
+  # create Samba user password once with `sudo smbpasswd -a <user>`)
+  # Mount from a Linux client with:
+  #   sudo mount -t cifs //server/share /mnt/share -o vers=3.1.1,seal,username=<user>,uid=$(id -u),gid=$(id -g)
+  # services.samba = {
+  #   enable = true;
+  #   settings.share = {
+  #     path = "/srv/share";
+  #     browseable = "yes";
+  #     "read only" = "no";
+  #     "valid users" = "gf";
+  #     "create mask" = "0640";
+  #     "directory mask" = "0750";
+  #   };
+  # };
+
+  # Headless server remote LUKS unlock (setting authorizedKeys auto-enables initrd SSH on port 2222)
+  # and SMART failure email notifications (configure an MTA / msmtp alongside)
+  # boot.initrd = {
+  #   availableKernelModules = [ "igc" ]; # Add server NIC driver
+  #   network.ssh = {
+  #     authorizedKeys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA..." ];
+  #     hostKeys = [ "/etc/secrets/initrd/ssh_host_ed25519_key" ];
+  #   };
+  # };
+  # services.smartd.notifications.mail = {
+  #   enable = true;
+  #   recipient = "me@mydoma.in";
+  # };
 }

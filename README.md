@@ -200,9 +200,8 @@ is needed, as depicted for example in `private/`.
 
 ## To Do
 
-- [ ] Declaratively configure qBittorent, partly in private
-  - Ensure it stays strictly enforced to VPN network interface across
-    restarts/reboots
+- [x] Declaratively configure qBittorrent, partly in private (`torrent.interface` + `private/system/default.nix`)
+  - Enforced to VPN network interface across restarts/reboots via `serverConfig` + fail-closed `nftables` killswitch
 - [ ] (Hyprland) When window is moved out of group via vertical/horizontal move
       keybind, divide the own group height/width to fit that window; especially,
       should properly place window above/below group when removed via up/down

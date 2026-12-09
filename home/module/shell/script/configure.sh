@@ -65,7 +65,7 @@ trap _cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
 show_help() {
-  echo "Default: edit the configuration, amend or commit the changes, rebuild."
+  echo "Default: edit the configuration and amend or commit changes (pass r/s to rebuild)."
   echo "Defined arguments can be passed in any order before a commit message."
   echo
   echo "- c[d]:       Open the default shell ($SHELL) in the flake config dir."
@@ -188,9 +188,10 @@ update_subflake_inputs() {
     printf '%s: Update flake inputs\n' "$SUBFLAKE"
     regular
     nix flake update --flake "./$SUBFLAKE" --commit-lock-file || return
+    update_toplevel_inputs || return
     if has_repo_changed . "$SUBFLAKE" flake.lock; then
       emph
-      printf 'top-level: Commit updated %s submodule\n' "$SUBFLAKE"
+      printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
       regular
       git add "$SUBFLAKE" flake.lock
       git commit --message "flake.lock: update inputs"
@@ -234,6 +235,8 @@ commit_all_changes() {
     emph
     printf '\t❯ gitleaks git --staged (%s)\n' "$repo_path"
     regular
+    # Acknowledged: runs gitleaks with default rules (no explicit --config .gitleaks.toml)
+    # and leaves files staged if gitleaks fails
     (cd "$repo_path" && gitleaks git --staged --no-banner) || return
   fi
   emph
@@ -315,6 +318,7 @@ amend_all() {
   if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE"; then
     extract_last_commit_msg "$SUBFLAKE"
   fi
+  # Acknowledged: `|| true` treats "no changes" (exit 1) and commit/gitleaks failures identically
   protected_amend . || true
 }
 

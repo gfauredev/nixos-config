@@ -1,5 +1,6 @@
 {
   pkgs-unstable,
+  vicinae-extensions,
   config,
   lib,
   ...
@@ -56,14 +57,8 @@ in
     package = pkgs-unstable.vicinae;
 
     extensions =
-      with pkgs-unstable;
       let
-        vicinae-store = fetchFromGitHub {
-          owner = "vicinaehq";
-          repo = "extensions";
-          rev = "ca74eede9a778a9373c8f5fd221b0a5026dcd1ef";
-          hash = "sha256-fzPBEJZiRvc/FNMdpbdcfaZzF01U4IQenHW9IQFzhos=";
-        };
+        vicinae-store = vicinae-extensions;
       in
       [
         (
@@ -126,7 +121,7 @@ in
     settings = {
       close_on_focus_loss = true;
       search_files_in_root = true;
-      font.normal.size = 11;
+      font.normal.size = lib.mkForce 11;
       telemetry.system_info = false;
       launcher_window = {
         client_side_decorations.enabled = true;

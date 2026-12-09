@@ -376,7 +376,8 @@
         "nixpak": "nixpak",
         "nixpkgs": "nixpkgs",
         "stylix": "stylix",
-        "unstablepkgs": "unstablepkgs"
+        "unstablepkgs": "unstablepkgs",
+        "vicinae-extensions": "vicinae-extensions"
       }
     },
     "rust-overlay": {
@@ -527,6 +528,23 @@
         "owner": "nixos",
         "ref": "nixos-unstable",
         "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "vicinae-extensions": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1784504910,
+        "narHash": "sha256-fzPBEJZiRvc/FNMdpbdcfaZzF01U4IQenHW9IQFzhos=",
+        "owner": "vicinaehq",
+        "repo": "extensions",
+        "rev": "ca74eede9a778a9373c8f5fd221b0a5026dcd1ef",
+        "type": "github"
+      },
+      "original": {
+        "owner": "vicinaehq",
+        "repo": "extensions",
+        "rev": "ca74eede9a778a9373c8f5fd221b0a5026dcd1ef",
         "type": "github"
       }
     }

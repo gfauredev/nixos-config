@@ -28,7 +28,11 @@
   };
 
   boot = {
-    loader.systemd-boot.enable = lib.mkDefault true; # Lightweight boot manager
+    loader.systemd-boot = {
+      enable = lib.mkDefault true; # Lightweight boot manager
+      editor = lib.mkDefault false; # Prevent boot-time kernel cmdline injection (e.g. init=/bin/sh)
+      configurationLimit = lib.mkDefault 6; # Limit prev confs
+    };
     # loader.efi.canTouchEfiVariables = lib.mkDefault true; # Ok for proper UEFI
     kernel.sysctl = {
       "vm.swappiness" = 80; # Favor compressed zswap RAM cache over disk thrashing
@@ -39,7 +43,6 @@
       "zswap.max_pool_percent=20" # Zswap allowed RAM%
       "zswap.shrinker_enabled=1" # Shrink pool proactively on high memory demand
     ];
-    loader.systemd-boot.configurationLimit = lib.mkDefault 6; # Limit prev confs
     consoleLogLevel = 3; # Quiet boot while still surfacing kernel errors
   };
 

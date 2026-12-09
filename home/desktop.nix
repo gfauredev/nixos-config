@@ -6,7 +6,40 @@
   ...
 }: # Desktop GUI Home Manager layer (imported by PCs/laptops)
 let
-  inherit (config.lib.sandbox) mkGui mkIsolatedGui wrapFlags;
+  inherit (config.lib.sandbox)
+    mkCli
+    mkGui
+    mkIsolatedGui
+    wrapFlags
+    ;
+  proton-drive-pkg = pkgs.callPackage ./module/proton-drive.nix { };
+
+  proton-drive-sandboxed = mkCli (
+    { sloth, ... }:
+    {
+      app.package = proton-drive-pkg;
+      flatpak.appId = "me.proton.DriveCLI";
+      dbus = {
+        enable = true;
+        policies = {
+          # Use XDG Secret portal (per-app key via libsecret + /.flatpak-info) instead of unrestricted org.freedesktop.secrets
+          "org.freedesktop.portal.Desktop" = "talk";
+        };
+      };
+      bubblewrap.bind.rw = [
+        (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/proton-drive"))
+        (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive"))
+        [
+          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/proton-drive/keyrings"))
+          (sloth.concat' sloth.xdgDataHome "/keyrings")
+        ]
+        (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/proton-drive"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/author"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/collect"))
+        (sloth.mkdir (sloth.concat' sloth.homeDir "/shelve"))
+      ];
+    }
+  );
 
   bottles-sandboxed = mkIsolatedGui (
     { sloth, ... }:
@@ -108,6 +141,7 @@ in
   ];
 
   # Heavy desktop LSPs/runtimes (kept off headless servers like cerberus)
+  # Acknowledged: deno (used for Markdown formatting) and ltex-ls-plus (embedded JVM alongside pkgs-unstable.signal-cli) trade closure size for editor ergonomics
   editor.commonPackages = with pkgs; [
     deno # Runtime for LSPs and formatters
     ltex-ls-plus # Text grammar checker LSP using embedded LanguageTool (Java, slow)
@@ -248,6 +282,7 @@ in
     ++ [
       proton-pass-sandboxed # Sandboxed Proton password manager
       proton-authenticator-sandboxed # Sandboxed Proton 2FA
+      proton-drive-sandboxed # Sandboxed Proton Drive CLI (uses XDG Secret portal, desktop-only)
     ] # Messaging & Social
     ++ [
       signal-sandboxed # Sandboxed secure messaging GUI

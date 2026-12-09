@@ -5,8 +5,16 @@
   ...
 }: # Live ISO to install NixOS
 let
+  # NOTE: Live ISO intentionally shares pkgs-unstable.helix (via system/default.nix) and pkgs-unstable._7zz-rar (via lib/scripts.nix),
+  # accepting a dual nixpkgs/unstablepkgs closure in exchange for parity with installed hosts.
   commonLib = import ../lib { inherit lib; };
-  inherit (commonLib) readScript swapfileInstructions;
+  inherit (commonLib) swapfileInstructions;
+  inherit (import ../lib/scripts.nix { inherit lib pkgs pkgs-unstable; })
+    dateEdit
+    extract
+    usbMount
+    timezone
+    ;
 
   liveAliases = import ../home/module/shell/alias-set.nix {
     editor = "hx";
@@ -74,57 +82,6 @@ let
       nixos-install-helper
       cd /etc/nix-flake || exit 1
       exec "${pkgs.nushell}/bin/nu"
-    '';
-  };
-
-  dateEdit = pkgs.writeShellApplication {
-    name = "de";
-    runtimeInputs = [ pkgs.coreutils ];
-    text = readScript ../home/module/shell/script/date-edit.sh;
-  };
-
-  extract = pkgs.writeShellApplication {
-    name = "ex";
-    runtimeInputs = with pkgs; [
-      pkgs-unstable._7zz-rar
-      brotli
-      bzip2
-      coreutils
-      gzip
-      libarchive
-      lz4
-      squashfsTools
-      trash-cli
-      xz
-      zstd
-    ];
-    text = readScript ../home/module/shell/script/extract.sh;
-  };
-
-  usbMount = pkgs.writeShellApplication {
-    name = "mount.usb";
-    runtimeInputs = with pkgs; [
-      coreutils
-      gnugrep
-      smartmontools
-      udisks
-      util-linux
-    ];
-    text = readScript ../home/module/shell/script/usb.sh;
-  };
-
-  timezone = pkgs.writeShellApplication {
-    name = "tz";
-    runtimeInputs = with pkgs; [
-      curl
-      gnugrep
-      systemd
-    ];
-    text = ''
-      tz=$(curl -fsS https://ipapi.co/timezone) &&
-        [ -n "$tz" ] &&
-        timedatectl list-timezones | grep -Fxq "$tz" &&
-        timedatectl set-timezone "$tz"
     '';
   };
 in
