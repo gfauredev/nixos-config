@@ -199,6 +199,9 @@
             systemNixosConfigs = lib.filterAttrs (
               _: cfg: cfg.pkgs.stdenv.hostPlatform.system == system
             ) nixosConfigurations;
+            systemHomeConfigs = lib.filterAttrs (
+              _: cfg: cfg.pkgs.stdenv.hostPlatform.system == system
+            ) homeConfigurations;
 
             nixosEvals = lib.mapAttrs' (
               hostName: cfg:
@@ -208,6 +211,32 @@
                 ''
               )
             ) systemNixosConfigs;
+
+            # Synthetic evaluation exercising all non-empty trusted-networks nftables & script branches in public CI
+            trustedNetworksCheck = lib.optionalAttrs (systemNixosConfigs ? griffin) (
+              let
+                cfg = systemNixosConfigs.griffin.extendModules {
+                  modules = [
+                    {
+                      trusted-networks = {
+                        uuids = lib.mkForce [ "550e8400-e29b-41d4-a716-446655440000" ];
+                        ssids = lib.mkForce [ "TestSSID" ];
+                        subnets = lib.mkForce [
+                          "fd00::/8"
+                          "192.0.2.0/24"
+                        ];
+                        interfaces = lib.mkForce [ "wg0" ];
+                      };
+                    }
+                  ];
+                };
+              in
+              {
+                eval-nixos-griffin-trusted-networks = pkgs.runCommand "eval-nixos-griffin-trusted-networks" { } ''
+                  printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath} > $out
+                '';
+              }
+            );
 
             homeEvals = lib.mapAttrs' (
               homeName: cfg:
@@ -219,7 +248,7 @@
                   printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.activationPackage.drvPath} > $out
                 ''
               )
-            ) (lib.filterAttrs (_: cfg: cfg.pkgs.stdenv.hostPlatform.system == system) homeConfigurations);
+            ) systemHomeConfigs;
 
             # Pure declarative security invariant audit across every NixOS host
             auditHost =
@@ -243,6 +272,7 @@
               ++ check ((sysctl."net.core.bpf_jit_harden" or 0) == 2) "net.core.bpf_jit_harden must be 2"
               ++ check ((sysctl."kernel.kexec_load_disabled" or 0) == 1) "kernel.kexec_load_disabled must be 1"
               ++ check ((sysctl."fs.suid_dumpable" or 1) == 0) "fs.suid_dumpable must be 0"
+              ++ check ((sysctl."dev.tty.legacy_tiocsti" or 1) == 0) "dev.tty.legacy_tiocsti must be 0"
               ++ check (
                 (c.services.resolved.settings.Resolve.LLMNR or true) == false
               ) "systemd-resolved LLMNR must be disabled"
@@ -292,7 +322,25 @@
                 )
               );
 
-            securityFailures = lib.concatLists (lib.mapAttrsToList auditHost systemNixosConfigs);
+            # Declarative security invariants across Home Manager configurations
+            auditHome =
+              homeName: cfg:
+              let
+                c = cfg.config;
+                check = cond: msg: lib.optional (!cond) "${homeName}: ${msg}";
+              in
+              lib.optionals (c.services.syncthing.enable && c.services.syncthing.settings != { }) (
+                check (
+                  (c.systemd.user.services.syncthing.Install.WantedBy or [ ]) == [ ]
+                ) "syncthing.service must not auto-start on default.target"
+                ++ check (
+                  (c.systemd.user.services.syncthing-init.Install.WantedBy or [ ]) == [ "syncthing.service" ]
+                ) "syncthing-init.service must only be wanted by syncthing.service"
+              );
+
+            securityFailures = lib.concatLists (
+              lib.mapAttrsToList auditHost systemNixosConfigs ++ lib.mapAttrsToList auditHome systemHomeConfigs
+            );
           in
           {
             formatting = pkgs.runCommand "check-nixfmt" { nativeBuildInputs = [ pkgs-unstable.nixfmt ]; } ''
@@ -336,6 +384,7 @@
             );
           }
           // nixosEvals
+          // trustedNetworksCheck
           // homeEvals
         );
     in
@@ -359,7 +408,19 @@
 
       # NixOS config, enable: `nixos-rebuild --flake .#hostname` as root
       nixosConfigurations = lib.mapAttrs (_: host: mkSystem { inherit host; }) allHosts;
-      packages.x86_64-linux.default = self.nixosConfigurations.live.config.system.build.isoImage;
+      packages = pkgsFor (
+        {
+          system,
+          pkgs,
+          ...
+        }:
+        {
+          inherit (pkgs) trivy vulnix;
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          default = self.nixosConfigurations.live.config.system.build.isoImage;
+        }
+      );
 
       # home-manager config, enable: `home-manager --flake .#username@hostname`
       homeConfigurations = builtins.listToAttrs (
@@ -414,7 +475,11 @@
               })
               (writeShellApplication {
                 name = "hyprunlock";
-                runtimeInputs = [ hyprland ];
+                runtimeInputs = [
+                  coreutils
+                  gawk
+                  hyprland
+                ];
                 text = readScript ./script/hyprunlock.sh;
               })
               (writeShellApplication {

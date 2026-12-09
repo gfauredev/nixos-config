@@ -40,7 +40,7 @@ jobs:
 
       - name: Run Trivy config & secret scan (with live checks bundle)
         run: |
-          nix run .#nixosConfigurations.griffin.pkgs.trivy -- fs \
+          nix run .#trivy -- fs \
             --scanners misconfig,secret \
             --severity HIGH,CRITICAL \
             --skip-version-check \
@@ -128,7 +128,7 @@ jobs:
           {
             echo "### Vulnix CVE Report (${{ matrix.name }})"
             echo '```'
-            nix run .#nixosConfigurations.griffin.pkgs.vulnix -- "${paths[@]}" || true
+            nix run .#vulnix -- "${paths[@]}" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
