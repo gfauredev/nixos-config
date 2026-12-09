@@ -59,9 +59,10 @@ in
     };
     torrent = {
       vpnInterfaces = mkOption {
-        type = types.listOf (types.strMatching "^[a-zA-Z0-9._*-]+$");
+        type = types.listOf (types.strMatching "^[a-zA-Z0-9._-]+[*]?$");
         default = [
           "proton*"
+          "wg0-mullvad"
           "wg-mullvad*"
           "mullvad*"
           "awg*"
@@ -71,7 +72,7 @@ in
           "proton*"
           "wg-torrent"
         ];
-        description = "VPN interface patterns allowed for outbound qBittorrent/Autobrr traffic in torrent-killswitch";
+        description = "VPN interface patterns (exact or trailing * prefix for nftables) allowed for outbound qBittorrent/Autobrr traffic in torrent-killswitch";
       };
       dnsServers = mkOption {
         type = types.listOf (types.strMatching "^[0-9a-fA-F:.]+$");
@@ -118,7 +119,7 @@ in
         description = "Optional trusted IPv4/IPv6 CIDR subnets allowed to reach local LAN sharing ports (prefer uuids/interfaces over RFC1918 subnets)";
       };
       interfaces = mkOption {
-        type = types.listOf (types.strMatching "^[a-zA-Z0-9._*-]+$");
+        type = types.listOf (types.strMatching "^[a-zA-Z0-9._-]+[*]?$");
         default = [ ];
         example = [
           "wg0"

@@ -183,8 +183,8 @@ in
   };
   security.pam = {
     services = {
-      login.fprintAuth = false; # fprint auth for unlock, sudo … NOT for login (allow keystore unlock)
-      hyprlock = { }; # Hyprland screen locker
+      login.fprintAuth = false; # Password login unlocks GNOME Keyring via pam_gnome_keyring (sudo still uses fprintd)
+      hyprlock.fprintAuth = false; # Hyprlock uses native parallel D-Bus fprintd auth (pam_fprintd would fight over the reader)
     };
     loginLimits = [
       {
@@ -198,18 +198,6 @@ in
         item = "memlock";
         type = "-";
         value = "unlimited"; # Required for low-latency DAW/JACK audio buffers
-      }
-      {
-        domain = "@audio";
-        item = "nofile";
-        type = "soft";
-        value = "99999";
-      }
-      {
-        domain = "@audio";
-        item = "nofile";
-        type = "hard";
-        value = "99999";
       }
     ];
   };
@@ -299,6 +287,7 @@ in
     geoclue2.enable = lib.mkDefault false; # Disabled to avoid periodic Wi-Fi BSSID uploads
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
     gvfs.enable = lib.mkDefault true; # Samba client
+    smartd.notifications.systembus-notify.enable = true; # Desktop SMART failure notifications
     udev.extraRules = ''
       KERNEL=="rtc0", GROUP="audio"
       KERNEL=="hpet", GROUP="audio"
@@ -317,38 +306,67 @@ in
       "nosuid"
       "noatime"
       "nofail"
+      "x-systemd.requires=create-flatpak-dir.service"
+      "x-systemd.after=create-flatpak-dir.service"
     ];
   };
 
   systemd = {
-    tmpfiles.rules = [ "d /var/lib/flatpak 0755 root root -" ];
-    # Re-populate dynamic @trusted-lan-ifaces immediately whenever nftables starts or reloads
-    services.nftables.serviceConfig = lib.mkIf (trusted.uuids != [ ]) {
-      ExecStartPost = [ "-${lib.getExe syncthingGate}" ];
-      ExecReload = lib.mkAfter [ "-${lib.getExe syncthingGate}" ];
-    };
-    services.syncthing-gate = {
-      description = "Reconcile trusted-network nftables set and user Syncthing service";
-      after = [
-        "NetworkManager.service"
-        "nftables.service"
-      ];
-      wantedBy = [
-        "multi-user.target"
-        "post-resume.target"
-        "nftables.service"
-      ];
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = lib.getExe syncthingGate;
+    services = {
+      # Pre-create /var/lib/flatpak before local-fs.target so the exec bind mount succeeds on first boot
+      create-flatpak-dir = {
+        description = "Create /var/lib/flatpak mountpoint before bind-mounting";
+        before = [ "local-fs.target" ];
+        wantedBy = [ "local-fs.target" ];
+        unitConfig.DefaultDependencies = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root /var/lib/flatpak";
+        };
+      };
+      # Re-populate dynamic @trusted-lan-ifaces asynchronously whenever nftables reloads (startup is handled by syncthing-gate.service)
+      nftables.serviceConfig = lib.mkIf (trusted.uuids != [ ]) {
+        ExecReload = lib.mkAfter [
+          "-${pkgs.systemd}/bin/systemctl --no-block start syncthing-gate.service"
+        ];
+      };
+      syncthing-gate = {
+        description = "Reconcile trusted-network nftables set and user Syncthing service";
+        after = [
+          "NetworkManager.service"
+          "nftables.service"
+        ];
+        wantedBy = [
+          "multi-user.target"
+          "post-resume.target"
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe syncthingGate;
+        };
       };
     };
-    user.services.syncthing-gate-login = {
-      description = "Evaluate trusted-network Syncthing gate on user login";
-      wantedBy = [ "default.target" ];
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${lib.getExe syncthingGate} --current-user";
+    user.services = {
+      # Connect PAM-started `gnome-keyring-daemon --login` to session D-Bus before it times out on non-GNOME compositors
+      gnome-keyring-init = {
+        description = "Attach PAM-unlocked GNOME Keyring daemon to graphical session D-Bus";
+        partOf = [ "graphical-session.target" ];
+        after = [ "graphical-session-pre.target" ];
+        wantedBy = [ "graphical-session.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "/run/wrappers/bin/gnome-keyring-daemon --start --components=secrets,pkcs11";
+        };
+      };
+      syncthing-gate-login = {
+        description = "Evaluate trusted-network Syncthing gate on user login";
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${lib.getExe syncthingGate} --current-user";
+        };
       };
     };
     oomd = {

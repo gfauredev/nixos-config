@@ -53,7 +53,6 @@
     smartd = {
       enable = true; # SMART Hard drive monitoring
       autodetect = true;
-      notifications.systembus-notify.enable = true;
     };
   };
 
