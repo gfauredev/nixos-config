@@ -238,6 +238,7 @@ is needed, as depicted for example in `private/`.
   - Consider switching to Kanata
 - [ ] Package local French grammar checker grammalecte CLI/server and Chromium
       extension, configure it for text editors and Chromium
+- [ ] Setup impermanence "github:nix-community/impermanence" amnesiac root
 
 ## Documentation and learning resources
 

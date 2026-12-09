@@ -11,7 +11,6 @@
     hardware.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     nixpak.url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
     nixpak.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
-    # impermanence.url = "github:nix-community/impermanence"; # Amnesiac root TODO configure
     stylix.url = "github:danth/stylix/release-26.11"; # Color themes & fonts
     stylix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
   };
