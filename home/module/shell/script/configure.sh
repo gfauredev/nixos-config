@@ -1,15 +1,8 @@
 #!/bin/sh
 set -eu
-# This script allows to easily manage Nix flake system & home configs.
-# It supports having a sub flake (eg. public) used as input by the top-level.
-# TODO make this script able to install NixOS from live ISO if autodected in
-#   this situation; clone the latest config (+ needed Git token)
-#   into the writeable /mnt/config and falls back to copying the
-#   readonly /etc/config-flake into /mnt/config after a 3s timeout
-
-# Global CONSTANTS
-SUBFLAKE='public' # Sub flake (usually public config) location
-# Global variables
+# Ease management of Nix system and home configurations flakes, supporting a
+# "sub" flake (e.g. a public one) used as input by the top-level one.
+# TODO Ensure it works for new sibling private/ public/ repos architecture (previously public was a submodule of private)
 commit_msg=''  # Message to be constructed with remaining arguments
 commit_type='' # Type of commit, new feature, bugfix…
 has_subflake=false

@@ -46,7 +46,8 @@ in
           systemd
         ];
         text = ''
-          cd ${lib.escapeShellArg config.location} || exit 1
+          cd ${lib.escapeShellArg config.location.root} || exit 1
+          SUBFLAKE=${config.location.public}
           ${readScript ./script/configure.sh}
         '';
       };

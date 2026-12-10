@@ -30,9 +30,26 @@
         description = "Home user definition (including email…)";
       };
       location = mkOption {
-        type = types.str;
-        default = "${config.user.home}/author/configureNix/public";
-        description = "Configuration Flake repository full path";
+        type = types.submodule {
+          freeformType = types.attrsOf types.anything;
+          options = {
+            root = mkOption {
+              type = types.str;
+              default = "${config.user.home}/author/configureNix";
+              description = "Dir from which both public and private Nix configurations are editable full path";
+            };
+            private = mkOption {
+              type = types.str;
+              default = "${config.location.root}/private";
+              description = "Private Nix configurations flake repository full path";
+            };
+            public = mkOption {
+              type = types.str;
+              default = "${config.location.root}/public";
+              description = "Public Nix configurations flake repository full path";
+            };
+          };
+        };
       };
       dev-templates = mkOption {
         type = types.str;

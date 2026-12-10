@@ -210,6 +210,8 @@ is needed, as in the example `private/`.
 
 ## To Do
 
+- [ ] Ensure `configure.sh` works for new sibling private/ public/ repos
+      architecture (previously public was a submodule of private)
 - [ ] Allow offline rebuilds with `configure.sh`, probably something like
       `--override-input public path:../public`
 - [ ] Sandbox antigravity, claude, codex
