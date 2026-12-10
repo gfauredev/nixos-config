@@ -1,8 +1,7 @@
 {
-  description = "Example Private NixOS Configurations";
+  description = "Example Private Nix Configurations Flake";
   inputs = {
-    self.submodules = true; # Force usage of git submodules sub flakes
-    public.url = ./public; # Most of the config in this public Git repository
+    public.url = "github:gfauredev/nixos-config"; # Most of config in this public Git repo
     # sops.url = "github:Mic92/sops-nix"; # Encrypted secrets management
   };
   outputs =

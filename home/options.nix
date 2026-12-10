@@ -31,17 +31,12 @@
       };
       location = mkOption {
         type = types.str;
-        default = "${config.user.home}/.nix-flake";
+        default = "${config.user.home}/author/configureNix/public";
         description = "Configuration Flake repository full path";
-      };
-      publicLocation = mkOption {
-        type = types.str;
-        default = config.location;
-        description = "Public configuration flake path (override to \"\${config.location}/public\" in private flake)";
       };
       dev-templates = mkOption {
         type = types.str;
-        default = "${config.user.home}/.nix-env";
+        default = "${config.user.home}/author/configureEnv";
         description = "Dev environments templates Flake repository full path";
       };
       sync = {

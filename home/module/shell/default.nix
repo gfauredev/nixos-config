@@ -31,7 +31,7 @@ in
         ];
         text = readScript ./script/backup.sh;
       };
-      # TODO make this script a package available in this flake’s nix shell (dev environment)
+      # Consider making this script a package available in this flake’s nix shell (dev environment)
       configure = writeShellApplication {
         name = "cfg";
         runtimeInputs = [

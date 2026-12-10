@@ -210,6 +210,9 @@ is needed, as in the example `private/`.
 
 ## To Do
 
+- [ ] Allow offline rebuilds with `configure.sh`, probably something like
+      `--override-input public path:../public`
+- [ ] Sandbox antigravity, claude, codex
 - [ ] (Hyprland) When window is moved out of group via vertical/horizontal move
       keybind, divide the own group height/width to fit that window; especially,
       should properly place window above/below group when removed via up/down
@@ -247,6 +250,8 @@ is needed, as in the example `private/`.
 - [ ] Package local French grammar checker grammalecte CLI/server and Chromium
       extension, configure it for text editors and Chromium
 - [ ] Setup impermanence "github:nix-community/impermanence" amnesiac root
+- [ ] Consider replacing parts of `configure.sh` with `nh`
+- [ ] Consider replacing parts of `configure.sh` with Git hooks
 
 ## Documentation and learning resources
 

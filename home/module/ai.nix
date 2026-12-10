@@ -55,8 +55,8 @@ in
     pi-sandboxed # Sandboxed coding agent CLI
     pkgs-unstable.llama-cpp
     pkgs-unstable.whisper-cpp # STT
-    pkgs-unstable.antigravity-cli # TODO Sandbox, allow unfree
-    pkgs-unstable.claude-code # TODO Sandbox, allow unfree
-    pkgs-unstable.codex # TODO Sandbox, allow unfree
+    pkgs-unstable.antigravity-cli # TODO Sandbox
+    pkgs-unstable.claude-code # TODO Sandbox
+    pkgs-unstable.codex # TODO Sandbox
   ];
 }
