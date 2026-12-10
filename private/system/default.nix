@@ -29,7 +29,7 @@ _: {
   #   };
   # };
 
-  # Hardened SMB3-only file sharing (TCP/445 opens automatically on trusted-networks when enabled;
+  # Hardened SMB3-only file sharing (TCP/445 opens automatically on trusted-networks on PCs and on LAN on servers;
   # create Samba user password once with `sudo smbpasswd -a <user>`)
   # Mount from a Linux client with:
   #   sudo mount -t cifs //server/share /mnt/share -o vers=3.1.1,seal,username=<user>,uid=$(id -u),gid=$(id -g)

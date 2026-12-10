@@ -223,9 +223,9 @@ in
   };
 
   services = {
-    # Hardened SMB3-only defaults whenever Samba file sharing is enabled (restricted to trusted-networks)
+    # Hardened SMB3-only defaults whenever Samba file sharing is enabled (trusted-networks on PCs, LAN on servers)
     samba = {
-      openFirewall = lib.mkDefault false; # Never expose TCP/445 globally; trusted-networks gates LAN access
+      openFirewall = lib.mkDefault false; # Never expose TCP/445 globally; gated to trusted-networks (PCs) or LAN (servers)
       nmbd.enable = lib.mkDefault false; # Disable legacy NetBIOS name daemon (SMB3 on TCP/445 only)
       settings.global = {
         "client min protocol" = lib.mkDefault "SMB3";

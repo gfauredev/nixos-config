@@ -344,6 +344,15 @@ in
           ExecStart = lib.getExe syncthingGate;
         };
       };
+      # Propagate cgroup v2 MemoryLow floor across the PID 1 -> user@.service boundary so session.slice is actually protected
+      "user@".serviceConfig.MemoryLow = "512M";
+    };
+    slices = {
+      "user".sliceConfig.MemoryLow = "512M";
+      "user-" = {
+        overrideStrategy = "asDropin";
+        sliceConfig.MemoryLow = "512M";
+      };
     };
     user.services = {
       # Connect PAM-started `gnome-keyring-daemon --login` to session D-Bus before it times out on non-GNOME compositors

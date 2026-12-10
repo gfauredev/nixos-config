@@ -98,6 +98,8 @@ in
       shell = lib.mkForce pkgs.nushell;
     };
   };
+  # Match installation-cd-minimal passwordless sudo for autologged-in `nixos` (upstream only sets legacy security.sudo)
+  security.sudo-rs.wheelNeedsPassword = false;
   systemd = {
     services.sshd.wantedBy = pkgs.lib.mkForce [ "multi-user.target" ];
     targets = {

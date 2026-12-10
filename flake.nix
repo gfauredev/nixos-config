@@ -326,6 +326,9 @@
                   ++ check (
                     (c.services.samba.settings.global."smb encrypt" or "") == "required"
                   ) "Samba smb encrypt must be required"
+                  ++ lib.optionals c.isServer (
+                    check (lib.hasInfix "445" c.networking.firewall.extraInputRules) "Server with Samba enabled must allow TCP/445 on LAN in extraInputRules"
+                  )
                 )
                 ++ lib.optionals c.services.qbittorrent.enable (
                   check (
@@ -362,6 +365,11 @@
                     c.systemd.services.autobrr.bindsTo or [ ]
                   )) "Autobrr must bind fail-closed to nftables.service"
                 )
+              )
+              ++ lib.optionals isLive (
+                check (
+                  !c.security.sudo-rs.wheelNeedsPassword
+                ) "Live ISO must set security.sudo-rs.wheelNeedsPassword = false"
               );
 
             # Declarative security invariants across Home Manager configurations
@@ -378,6 +386,16 @@
                 ++ check (
                   (c.systemd.user.services.syncthing-init.Install.WantedBy or [ ]) == [ "syncthing.service" ]
                 ) "syncthing-init.service must only be wanted by syncthing.service"
+              )
+              ++ lib.optionals (c.services.activitywatch.enable && c.services.activitywatch.watchers ? awatcher) (
+                check (
+                  (c.systemd.user.services.activitywatch-watcher-awatcher.Install.WantedBy or [ ]) == [
+                    "graphical-session.target"
+                  ]
+                ) "activitywatch-watcher-awatcher.service must be wanted by graphical-session.target"
+                ++ check (
+                  c.xdg.configFile ? "awatcher/config.toml"
+                ) "awatcher config must be written to ~/.config/awatcher/config.toml"
               );
 
             securityFailures = lib.concatLists (

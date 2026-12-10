@@ -118,11 +118,6 @@
         watchers.awatcher = {
           package = pkgs.awatcher; # Native Wayland/Hyprland active-window + idle tracker
           executable = "awatcher";
-          settings = {
-            idle-timeout-seconds = 180;
-            poll-time-idle-seconds = 30;
-            poll-time-window-seconds = 30;
-          };
         };
       };
       etesync-dav.enable = false; # E2E PIM sync
@@ -175,8 +170,39 @@
       };
     };
 
-    # Managed by system-level syncthing-gate (runs only on trusted networks)
+    # awatcher reads ~/.config/awatcher/config.toml (not ~/.config/activitywatch/awatcher/awatcher.toml)
+    xdg.configFile."awatcher/config.toml".source =
+      (pkgs.formats.toml { }).generate "awatcher-config.toml"
+        {
+          server = {
+            host = config.services.activitywatch.settings.address;
+            inherit (config.services.activitywatch.settings) port;
+          };
+          awatcher = {
+            idle-timeout-seconds = 180;
+            poll-time-idle-seconds = 30;
+            poll-time-window-seconds = 30;
+          };
+        };
+
     systemd.user.services = {
+      # Start awatcher only once Hyprland/UWSM exports WAYLAND_DISPLAY and restart on transient failures
+      activitywatch-watcher-awatcher = {
+        Unit = {
+          After = lib.mkForce [
+            "activitywatch.service"
+            "graphical-session.target"
+          ];
+          PartOf = [ "graphical-session.target" ];
+          X-Restart-Triggers = [ "${config.xdg.configFile."awatcher/config.toml".source}" ];
+        };
+        Service = {
+          Restart = "on-failure";
+          RestartSec = 5;
+        };
+        Install.WantedBy = lib.mkForce [ "graphical-session.target" ];
+      };
+      # Managed by system-level syncthing-gate (runs only on trusted networks)
       syncthing.Install.WantedBy = lib.mkForce [ ];
       syncthing-init = {
         Unit.PartOf = [ "syncthing.service" ];

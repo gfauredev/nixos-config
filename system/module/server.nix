@@ -1,6 +1,8 @@
 { config, lib, ... }:
 let
   sshPorts = lib.concatMapStringsSep ", " toString config.services.openssh.ports;
+  lanPortsTcp = if config.services.samba.enable then "{ 445, 22000 }" else "{ 22000 }"; # SMB3 (when enabled), Syncthing sync
+  lanPortsUdp = "{ 21027, 22000 }"; # Syncthing local discovery & QUIC sync
 in
 {
   imports = [ ./machine.nix ];
@@ -11,6 +13,14 @@ in
     networkmanager.enable = lib.mkOverride 900 false; # Prefer systemd-networkd with stable MAC on servers
     useNetworkd = lib.mkDefault true;
     useDHCP = lib.mkDefault true;
+
+    # Servers stay on trusted networks: open Syncthing (and SMB3 when enabled) to LAN without NetworkManager gating
+    firewall.extraInputRules = ''
+      ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport ${lanPortsTcp} accept
+      ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } udp dport ${lanPortsUdp} accept
+      ip6 saddr { fc00::/7, fe80::/10 } tcp dport ${lanPortsTcp} accept
+      ip6 saddr { fc00::/7, fe80::/10 } udp dport ${lanPortsUdp} accept
+    '';
 
     # Native nftables rate-limiting for new SSH connections (replaces root Python fail2ban daemon)
     nftables.tables.ssh-ratelimit = lib.mkIf config.services.openssh.enable {

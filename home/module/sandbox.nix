@@ -55,7 +55,7 @@ let
       fonts.enable = true;
       locale.enable = true;
       timeZone.enable = true;
-      etc.sslCertificates.enable = true;
+      etc.sslCertificates.enable = false; # Bind host /etc/ssl & /etc/pki directly so security.pki.certificates aren’t overmounted by stock pkgs.cacert
 
       dbus = {
         enable = true;
@@ -82,7 +82,10 @@ let
         ];
         bind.ro = [
           "/etc/ssl/certs" # Include host-trusted CAs (e.g. Caddy local root CA)
-          "/etc/static/ssl" # Resolve NixOS /etc/ssl/certs -> /etc/static/ssl symlinks inside sandbox
+          "/etc/ssl/trust-source" # Host p11-kit trust store (Firefox ImportEnterpriseRoots / Chromium NSS)
+          "/etc/pki" # Host PKI compatibility symlinks (/etc/pki/tls/certs/ca-bundle.crt)
+          "/etc/static/ssl" # Resolve NixOS /etc/ssl/* -> /etc/static/ssl symlinks inside sandbox
+          "/etc/static/pki" # Resolve NixOS /etc/pki/* -> /etc/static/pki symlinks inside sandbox
           "/run/current-system/sw/share/icons"
           "/run/current-system/sw/share/themes"
           (sloth.concat' sloth.xdgConfigHome "/fontconfig")
@@ -251,7 +254,12 @@ let
 
   # Wrap every entrypoint of a NixPak package inside a pasta user+netns with LAN/loopback egress blocked
   wrapIsolatedNet =
-    pkg:
+    pkgOrPak:
+    let
+      pkg = if pkgOrPak ? config && pkgOrPak.config ? env then pkgOrPak.config.env else pkgOrPak;
+      # NixPak rewrites absolute Exec= paths in .desktop files to config.script (not config.env)
+      scriptOut = lib.attrByPath [ "config" "script" ] null pkgOrPak;
+    in
     pkgs.symlinkJoin {
       name = "${pkg.pname or pkg.name}-net-isolated";
       paths = [ pkg ];
@@ -261,7 +269,15 @@ let
           rm -rf "$out/share/applications"
           mv "$out/share/applications.tmp" "$out/share/applications"
           for f in "$out/share/applications"/*.desktop; do
-            [ -f "$f" ] && substituteInPlace "$f" --replace-quiet "${pkg}" "$out"
+            [ -f "$f" ] || continue
+            substituteInPlace "$f" --replace-quiet "${pkg}" "$out"
+            ${lib.optionalString (scriptOut != null) ''
+              substituteInPlace "$f" --replace-quiet "${scriptOut}" "$out"
+            ''}
+            if grep -E '^[[:space:]]*Exec=' "$f" | grep -F '/nix/store/' | grep -Fvq "$out/bin/"; then
+              echo "wrapIsolatedNet: unrewritten /nix/store Exec= path in $f" >&2
+              exit 1
+            fi
           done
         fi
         if [ -d "$out/bin" ]; then
@@ -325,14 +341,13 @@ in
 
     mkIsolatedGui =
       module:
-      wrapIsolatedNet
-        (mkNixPak {
-          config.imports = [
-            guiBase
-            isolatedNetModule
-            module
-          ];
-        }).config.env;
+      wrapIsolatedNet (mkNixPak {
+        config.imports = [
+          guiBase
+          isolatedNetModule
+          module
+        ];
+      });
 
     mkMinimalGui =
       module:
@@ -345,14 +360,13 @@ in
 
     mkIsolatedMinimalGui =
       module:
-      wrapIsolatedNet
-        (mkNixPak {
-          config.imports = [
-            minimalGuiBase
-            isolatedNetModule
-            module
-          ];
-        }).config.env;
+      wrapIsolatedNet (mkNixPak {
+        config.imports = [
+          minimalGuiBase
+          isolatedNetModule
+          module
+        ];
+      });
 
     mkCli =
       module:
@@ -365,14 +379,13 @@ in
 
     mkIsolatedCli =
       module:
-      wrapIsolatedNet
-        (mkNixPak {
-          config.imports = [
-            cliBase
-            isolatedNetModule
-            module
-          ];
-        }).config.env;
+      wrapIsolatedNet (mkNixPak {
+        config.imports = [
+          cliBase
+          isolatedNetModule
+          module
+        ];
+      });
 
     # Hardened Bubblewrap + pasta sandbox for AI coding agents:
     # - Refuses launch unless $PWD is >= 2 levels below $HOME and has NO hidden path component
