@@ -229,8 +229,9 @@ let
         type filter hook output priority filter; policy accept;
         oifname "lo" accept
         ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
+        meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
         ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
-        ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.168.0.0/112 } reject with icmpv6 type admin-prohibited
+        ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
       }
     }
   '';
@@ -515,8 +516,9 @@ in
               type filter hook output priority filter; policy accept;
               oifname "lo" accept
               ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
+              meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
           ''${lan_allow_rules}    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
-              ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.168.0.0/112 } reject with icmpv6 type admin-prohibited
+              ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
             }
           }
           EOF

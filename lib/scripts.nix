@@ -1,0 +1,60 @@
+{
+  lib,
+  pkgs,
+  pkgs-unstable,
+}:
+let
+  inherit (import ./default.nix { inherit lib; }) readScript;
+in
+{
+  dateEdit = pkgs.writeShellApplication {
+    name = "de";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = readScript ../home/module/shell/script/date-edit.sh;
+  };
+
+  extract = pkgs.writeShellApplication {
+    name = "ex";
+    runtimeInputs = with pkgs; [
+      pkgs-unstable._7zz-rar
+      brotli
+      bzip2
+      coreutils
+      gzip
+      libarchive
+      lz4
+      squashfsTools
+      trash-cli
+      xz
+      zstd
+    ];
+    text = readScript ../home/module/shell/script/extract.sh;
+  };
+
+  usbMount = pkgs.writeShellApplication {
+    name = "mount.usb";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      smartmontools
+      udisks
+      util-linux
+    ];
+    text = readScript ../home/module/shell/script/usb.sh;
+  };
+
+  timezone = pkgs.writeShellApplication {
+    name = "tz";
+    runtimeInputs = with pkgs; [
+      curl
+      gnugrep
+      systemd
+    ];
+    text = ''
+      tz=$(curl -fsS --connect-timeout 5 --max-time 15 https://ipapi.co/timezone) &&
+        [ -n "$tz" ] &&
+        timedatectl list-timezones | grep -Fxq "$tz" &&
+        timedatectl set-timezone "$tz"
+    '';
+  };
+}

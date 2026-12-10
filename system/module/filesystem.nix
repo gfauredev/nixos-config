@@ -203,7 +203,7 @@ in
       allowDiscards = true; # Trade some confidentiality for performance and durability
       bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
     };
-    resumeDevice = lib.mkDefault config.filesystem.cryptrootDevice;
+    resumeDevice = lib.mkIf (!config.isServer) (lib.mkDefault config.filesystem.cryptrootDevice);
     # Set resume_offset kernelParams to resume after hibernating into swapfile
   };
 

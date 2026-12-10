@@ -90,6 +90,7 @@ in
       # To enable when widely supported: "ca-derivations"
     ];
     # Appends after cache.nixos.org (priority 40) so official NixOS binary cache lookups are never hindered
+    # NOTE: cache.nix-ci.com is a third-party multi-tenant cache trusted globally via extra-trusted-public-keys (accepted supply-chain trade-off)
     extra-substituters = [
       "https://cache.nix-ci.com"
       "https://gfauredev.cachix.org"
@@ -120,6 +121,9 @@ in
     tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
     services.nix-daemon.serviceConfig = {
       MemoryHigh = lib.mkDefault "75%";
+      MemoryMax = lib.mkDefault "80%";
+      ManagedOOMMemoryPressure = "kill";
+      ManagedOOMMemoryPressureLimit = "50%";
       OOMScoreAdjust = 500; # Sacrifice Nix builds before interactive desktop apps under memory pressure
     };
   };
@@ -181,6 +185,7 @@ in
     ];
     supportedFilesystems = [
       "btrfs" # To try: "bcachefs" "zfs"
+      "cifs" # SMB3 / CIFS network mounts (also pulls cifs-utils into system.fsPackages)
     ];
     swraid.enable = lib.mkDefault false; # FIX for some issue with mdadm
     zfs.forceImportRoot = false; # FIX data loss risk
@@ -218,12 +223,29 @@ in
   };
 
   services = {
+    # Hardened SMB3-only defaults whenever Samba file sharing is enabled (restricted to trusted-networks)
+    samba = {
+      openFirewall = lib.mkDefault false; # Never expose TCP/445 globally; trusted-networks gates LAN access
+      nmbd.enable = lib.mkDefault false; # Disable legacy NetBIOS name daemon (SMB3 on TCP/445 only)
+      settings.global = {
+        "client min protocol" = lib.mkDefault "SMB3";
+        "client smb encrypt" = lib.mkDefault "desired";
+        "server min protocol" = lib.mkDefault "SMB3";
+        "smb encrypt" = lib.mkDefault "required";
+        "disable netbios" = lib.mkDefault "yes";
+        "smb ports" = lib.mkDefault "445";
+        "map to guest" = lib.mkDefault "never";
+      };
+    };
+
     # Local DNS resolver: encrypted → AP provided (captive portals), private/VPN via resolved
     blocky = {
       enable = lib.mkDefault true;
       settings = {
         ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
         upstreams = {
+          # NOTE: Keeping dns.provided in groups.default permits silent active downgrade to plaintext AP/DHCP DNS
+          # (including on servers) if an on-path attacker blocks/RSTs the encrypted upstreams (accepted captive-portal trade-off).
           strategy = "strict"; # In order: encrypted DoH/DoT first, AP/VPN DNS only when unreachable
           timeout = "1500ms"; # 3 × 1.5s = 4.5s to reach captive-portal fallback under resolv.conf timeout:6
           init.strategy = "fast"; # Don’t block or fail boot when offline
@@ -287,14 +309,6 @@ in
     };
   };
 
-  # Everything goes through Blocky, never directly to resolved (thus AP provided DNS)
-  environment.etc."resolv.conf" = lib.mkIf config.services.blocky.enable {
-    source = lib.mkForce (
-      pkgs.writeText "resolv.conf" ''
-        ${lib.concatMapStrings (ip: "nameserver ${ip}\n") local}options edns0 timeout:6 attempts:2
-      ''
-    );
-  };
   # Remove systemd-resolved NSS module ("resolve"), which would bypass Blocky
   system.nssDatabases.hosts = lib.mkIf config.services.blocky.enable (
     lib.mkForce (
@@ -327,6 +341,24 @@ in
   };
 
   environment = {
+    etc = {
+      # Enforce SMB3 minimum for smbclient/gvfs even when local Samba server is disabled
+      "samba/smb.conf" = lib.mkIf (!config.services.samba.enable) {
+        text = ''
+          [global]
+            client min protocol = SMB3
+            client smb encrypt = desired
+        '';
+      };
+      # Everything goes through Blocky, never directly to resolved (thus AP provided DNS)
+      "resolv.conf" = lib.mkIf config.services.blocky.enable {
+        source = lib.mkForce (
+          pkgs.writeText "resolv.conf" ''
+            ${lib.concatMapStrings (ip: "nameserver ${ip}\n") local}options edns0 timeout:6 attempts:2
+          ''
+        );
+      };
+    };
     shells = with pkgs; [ dash ]; # Only allowed login shell
     binsh = "${pkgs.dash}/bin/dash"; # Light POSIX shell
     defaultPackages = lib.mkForce [ ]; # Remove default packages

@@ -1,15 +1,8 @@
 #!/bin/sh
 set -eu
-# This script allows to easily manage Nix flake system & home configs.
-# It supports having a sub flake (eg. public) used as input by the top-level.
-# TODO make this script able to install NixOS from live ISO if autodected in
-#   this situation; clone the latest config (+ needed Git token)
-#   into the writeable /mnt/config and falls back to copying the
-#   readonly /etc/config-flake into /mnt/config after a 3s timeout
-
-# Global CONSTANTS
-SUBFLAKE='public' # Sub flake (usually public config) location
-# Global variables
+# Ease management of Nix system and home configurations flakes, supporting a
+# "sub" flake (e.g. a public one) used as input by the top-level one.
+# TODO Ensure it works for new sibling private/ public/ repos architecture (previously public was a submodule of private)
 commit_msg=''  # Message to be constructed with remaining arguments
 commit_type='' # Type of commit, new feature, bugfix…
 has_subflake=false
@@ -65,7 +58,7 @@ trap _cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
 show_help() {
-  echo "Default: edit the configuration, amend or commit the changes, rebuild."
+  echo "Default: edit the configuration and amend or commit changes (pass r/s to rebuild)."
   echo "Defined arguments can be passed in any order before a commit message."
   echo
   echo "- c[d]:       Open the default shell ($SHELL) in the flake config dir."
@@ -188,9 +181,10 @@ update_subflake_inputs() {
     printf '%s: Update flake inputs\n' "$SUBFLAKE"
     regular
     nix flake update --flake "./$SUBFLAKE" --commit-lock-file || return
+    update_toplevel_inputs || return
     if has_repo_changed . "$SUBFLAKE" flake.lock; then
       emph
-      printf 'top-level: Commit updated %s submodule\n' "$SUBFLAKE"
+      printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
       regular
       git add "$SUBFLAKE" flake.lock
       git commit --message "flake.lock: update inputs"
@@ -234,6 +228,8 @@ commit_all_changes() {
     emph
     printf '\t❯ gitleaks git --staged (%s)\n' "$repo_path"
     regular
+    # Acknowledged: runs gitleaks with default rules (no explicit --config .gitleaks.toml)
+    # and leaves files staged if gitleaks fails
     (cd "$repo_path" && gitleaks git --staged --no-banner) || return
   fi
   emph
@@ -315,6 +311,7 @@ amend_all() {
   if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE"; then
     extract_last_commit_msg "$SUBFLAKE"
   fi
+  # Acknowledged: `|| true` treats "no changes" (exit 1) and commit/gitleaks failures identically
   protected_amend . || true
 }
 

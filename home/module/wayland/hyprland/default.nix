@@ -316,7 +316,7 @@ in
     settings.general = {
       lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${config.wayland.lock}";
       unlock_cmd = "${pkgs.procps}/bin/pkill -USR1 hyprlock";
-      before_sleep_cmd = "${audio.play.pause}; ${config.wayland.lock-session}";
+      before_sleep_cmd = "${config.wayland.lock-session}; (${pkgs.coreutils}/bin/timeout 2 ${audio.play.pause} >/dev/null 2>&1 &)";
       after_sleep_cmd = "${pkgs.hyprland}/bin/hyprctl dispatch dpms on";
       inhibit_sleep = 3; # Wait for hyprlock to lock before suspending
       ignore_dbus_inhibit = false;

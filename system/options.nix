@@ -58,6 +58,12 @@ in
       };
     };
     torrent = {
+      interface = mkOption {
+        type = types.nullOr (types.strMatching "^[a-zA-Z0-9._-]+$");
+        default = null;
+        example = "wg0-mullvad";
+        description = "Exact VPN network interface name to bind qBittorrent BitTorrent traffic to across restarts (null = rely on nftables torrent-killswitch only)";
+      };
       vpnInterfaces = mkOption {
         type = types.listOf (types.strMatching "^[a-zA-Z0-9._-]+[*]?$");
         default = [
@@ -82,10 +88,9 @@ in
           "10.64.0.1"
         ];
         example = [
-          "10.2.0.1"
           "10.64.0.1"
         ];
-        description = "DNS server IPs written to the isolated torrent-stack resolv.conf (routed strictly inside the VPN tunnel)";
+        description = "DNS server IPs written to the isolated torrent-stack resolv.conf (routed strictly inside the VPN tunnel; override to a single VPN DNS IP in private config)";
       };
     };
     dns.privateDomains = mkOption {
@@ -105,12 +110,6 @@ in
         default = [ ];
         example = [ "550e8400-e29b-41d4-a716-446655440000" ];
         description = "Trusted NetworkManager connection UUIDs (dynamically allow LAN sharing ports and start Syncthing)";
-      };
-      ssids = mkOption {
-        type = types.listOf (types.strMatching ".+");
-        default = [ ];
-        example = [ "HomeWiFi" ];
-        description = "Optional trusted Wi-Fi SSIDs for Syncthing gating (prefer uuids for authenticated profile matching)";
       };
       subnets = mkOption {
         type = types.listOf (types.strMatching "^[0-9a-fA-F:.]+/[0-9]{1,3}$");

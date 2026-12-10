@@ -1,8 +1,7 @@
 {
-  description = "Example Private NixOS Configurations";
+  description = "Example Private Nix Configurations Flake";
   inputs = {
-    self.submodules = true; # Force usage of git submodules sub flakes
-    public.url = ./public; # Most of the config in this public Git repository
+    public.url = "git+https://github.com/gfauredev/nixos-config"; # Most of config in this public Git repo
     # sops.url = "github:Mic92/sops-nix"; # Encrypted secrets management
   };
   outputs =
@@ -30,6 +29,7 @@
           }) hostNames
         ))
         // {
+          # Acknowledged: embeds private `self` (including private/user.nix & ./system) unencrypted into the Live ISO; keep built ISO / USB media physically secured
           live = extendSystem "live" [
             { environment.etc.nix-flake.source = self; } # Include this repo
           ];

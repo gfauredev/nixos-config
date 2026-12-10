@@ -8,11 +8,10 @@ let
   trusted = config.trusted-networks;
   ipv4Subnets = builtins.filter (s: !(lib.hasInfix ":" s)) trusted.subnets;
   ipv6Subnets = builtins.filter (lib.hasInfix ":") trusted.subnets;
-  lanPortsTcp = "{ 22000, 53317 }"; # Syncthing sync, LocalSend
-  lanPortsUdp = "{ 5353, 21027, 22000, 53317 }"; # Avahi mDNS, Syncthing discovery & sync, LocalSend
+  lanPortsTcp = if config.services.samba.enable then "{ 445, 22000 }" else "{ 22000 }"; # SMB3 (when enabled), Syncthing sync
+  lanPortsUdp = "{ 5353, 21027, 22000 }"; # Avahi mDNS, Syncthing discovery & sync
 
   trustedUuidsFile = pkgs.writeText "trusted-uuids" (lib.concatStringsSep "\n" trusted.uuids + "\n");
-  trustedSsidsFile = pkgs.writeText "trusted-ssids" (lib.concatStringsSep "\n" trusted.ssids + "\n");
   trustedSubnetsFile = pkgs.writeText "trusted-subnets" (
     lib.concatStringsSep "\n" trusted.subnets + "\n"
   );
@@ -26,7 +25,6 @@ let
       pkgs.coreutils
       pkgs.gawk
       pkgs.gnugrep
-      pkgs.gnused
       pkgs.iproute2
       pkgs.networkmanager
       pkgs.nftables
@@ -75,12 +73,6 @@ let
       is_trusted_network() {
         ${lib.optionalString (trusted.uuids != [ ]) ''
           if [ -n "$(trusted_uuid_ifaces)" ]; then
-            return 0
-          fi
-        ''}
-        ${lib.optionalString (trusted.ssids != [ ]) ''
-          active_ssids=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | sed 's/\\:/:/g' || true)
-          if [ -n "$active_ssids" ] && printf '%s\n' "$active_ssids" | grep -Fxqf "${trustedSsidsFile}"; then
             return 0
           fi
         ''}
@@ -207,7 +199,7 @@ in
     wg = { };
   };
 
-  # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and LocalSend (53317)
+  # Direct LAN transfers for Syncthing (22000 sync, 21027 discovery) and SMB3 (445 when services.samba.enable)
   # Restricted strictly to networks declared in `trusted-networks` (closed by default on untrusted Wi-Fi)
   networking = {
     nftables.tables."nixos-fw".content = lib.mkIf (trusted.uuids != [ ]) (
@@ -264,10 +256,6 @@ in
     udisks2.enable = true; # Mount USB without privileges
     libinput.enable = true; # Enable touchpad support
     gnome.gnome-keyring.enable = true; # Manage secrets for apps
-    mullvad-vpn = {
-      enable = lib.mkDefault true; # Mullvad daemon + CLI (no Electron GUI)
-      package = pkgs.mullvad;
-    };
     pipewire = {
       enable = true; # Enable modern audio system PipeWire
       wireplumber = {
@@ -286,13 +274,20 @@ in
     };
     geoclue2.enable = lib.mkDefault false; # Disabled to avoid periodic Wi-Fi BSSID uploads
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
-    gvfs.enable = lib.mkDefault true; # Samba client
+    gvfs.enable = lib.mkDefault true; # SMB3/Samba client
     smartd.notifications.systembus-notify.enable = true; # Desktop SMART failure notifications
     udev.extraRules = ''
       KERNEL=="rtc0", GROUP="audio"
       KERNEL=="hpet", GROUP="audio"
       DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
-    '';
+    ''
+    + lib.optionalString (trusted.interfaces != [ ]) (
+      "\n"
+      + lib.concatMapStringsSep "\n" (iface: ''
+        SUBSYSTEM=="net", ACTION=="add|remove", KERNEL=="${iface}", RUN+="${pkgs.systemd}/bin/systemctl --no-block start syncthing-gate.service"
+      '') trusted.interfaces
+      + "\n"
+    );
   };
   # Allow system Flatpaks to execute despite noexec on /
   fileSystems."/var/lib/flatpak" = {
@@ -325,8 +320,11 @@ in
           ExecStart = "${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root /var/lib/flatpak";
         };
       };
-      # Re-populate dynamic @trusted-lan-ifaces asynchronously whenever nftables reloads (startup is handled by syncthing-gate.service)
+      # Re-populate dynamic @trusted-lan-ifaces asynchronously whenever nftables starts/restarts or reloads
       nftables.serviceConfig = lib.mkIf (trusted.uuids != [ ]) {
+        ExecStartPost = lib.mkAfter [
+          "-${pkgs.systemd}/bin/systemctl --no-block start syncthing-gate.service"
+        ];
         ExecReload = lib.mkAfter [
           "-${pkgs.systemd}/bin/systemctl --no-block start syncthing-gate.service"
         ];
@@ -372,6 +370,7 @@ in
     oomd = {
       enable = true;
       enableRootSlice = true;
+      enableSystemSlice = true; # Monitor system.slice so nix-daemon is sacrificed before interactive app.slice
       enableUserSlices = true;
     };
     user.slices = {

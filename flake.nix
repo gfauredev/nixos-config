@@ -1,10 +1,9 @@
 {
   description = "Guilhem Fauré’s NixOS and Home-manager Configurations";
   inputs = {
-    # self.submodules = true; # Use Git submodules from flake
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05"; # NixOS Stable
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11"; # NixOS Stable
     unstablepkgs.url = "github:nixos/nixpkgs/nixos-unstable"; # NixOS Unstable
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
+    home-manager.url = "github:nix-community/home-manager/release-26.11";
     home-manager.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     lanzaboote.url = "github:nix-community/lanzaboote/v1.2.0"; # Secure Boot
     lanzaboote.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
@@ -12,10 +11,12 @@
     hardware.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     nixpak.url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
     nixpak.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
-    # impermanence.url = "github:nix-community/impermanence"; # Amnesiac root TODO configure
-    # musnix.url = "github:musnix/musnix"; # Music production, audio perf
-    stylix.url = "github:danth/stylix/release-26.05"; # Color themes & fonts
+    stylix.url = "github:danth/stylix/release-26.11"; # Color themes & fonts
     stylix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
+    vicinae-extensions = {
+      url = "github:vicinaehq/extensions/ca74eede9a778a9373c8f5fd221b0a5026dcd1ef"; # Pinned with npmDepsHash in vicinae/default.nix
+      flake = false;
+    };
   };
   outputs =
     {
@@ -27,16 +28,14 @@
       hardware,
       nixpak,
       stylix,
+      vicinae-extensions,
     }:
     let
       inherit (nixpkgs) lib;
-      systems = [
-        "x86_64-linux" # 64-bit Intel/AMD Linux
-        # "riscv64-linux" # 64-bit RISC-V Linux
-        # "aarch64-linux" # 64-bit ARM Linux
-      ];
+      systems = [ "x86_64-linux" ]; # 64-bit Intel/AMD Linux
       unfreepkgs = [
-        "gitbutler" # Functional Source License, Version 1.1, MIT Future License
+        "antigravity-cli" # Coding agent CLI (home/module/ai.nix)
+        "claude-code" # Coding agent CLI (home/module/ai.nix)
         "steam" # Gaming
         "steam-original" # Gaming
         "steam-unwrapped" # Gaming
@@ -81,7 +80,7 @@
         };
         # Laptop: Chimera, a flying creature
         chimera = {
-          stateVersion = "26.05";
+          stateVersion = "26.11";
           system = "x86_64-linux";
           nixosModules = [
             ./system/chimera.nix
@@ -92,7 +91,7 @@
         };
         # Server: Cerberus, a powerful creature with multiple heads
         cerberus = {
-          stateVersion = "26.05";
+          stateVersion = "26.11";
           system = "x86_64-linux";
           nixosModules = [
             ./system/cerberus.nix
@@ -144,7 +143,7 @@
           inherit (perSystem.${host.system}) pkgs;
           extraSpecialArgs = {
             inherit (perSystem.${host.system}) pkgs-unstable;
-            inherit nixpak;
+            inherit nixpak vicinae-extensions;
           };
           modules = [
             { user = lib.mkDefault u; }
@@ -212,31 +211,49 @@
               )
             ) systemNixosConfigs;
 
-            # Synthetic evaluation exercising all non-empty trusted-networks nftables & script branches in public CI
-            trustedNetworksCheck = lib.optionalAttrs (systemNixosConfigs ? griffin) (
-              let
-                cfg = systemNixosConfigs.griffin.extendModules {
+            # Synthetic evaluations exercising opt-in private branches (trusted-networks, SMB3, torrent.interface, server OpenSSH)
+            syntheticNixosConfigs =
+              lib.optionalAttrs (systemNixosConfigs ? griffin) {
+                griffin-trusted-networks = systemNixosConfigs.griffin.extendModules {
                   modules = [
                     {
                       trusted-networks = {
                         uuids = lib.mkForce [ "550e8400-e29b-41d4-a716-446655440000" ];
-                        ssids = lib.mkForce [ "TestSSID" ];
                         subnets = lib.mkForce [
                           "fd00::/8"
                           "192.0.2.0/24"
                         ];
                         interfaces = lib.mkForce [ "wg0" ];
                       };
+                      services.samba.enable = true;
+                      torrent.interface = "wg0-mullvad";
                     }
                   ];
                 };
-              in
-              {
-                eval-nixos-griffin-trusted-networks = pkgs.runCommand "eval-nixos-griffin-trusted-networks" { } ''
-                  printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath} > $out
-                '';
               }
-            );
+              // lib.optionalAttrs (systemNixosConfigs ? cerberus) {
+                cerberus-openssh = systemNixosConfigs.cerberus.extendModules {
+                  modules = [
+                    {
+                      services = {
+                        openssh.enable = true;
+                        samba.enable = true;
+                        qbittorrent.serverConfig.BitTorrent.Session.DefaultSavePath = "/srv/torrents";
+                      };
+                      torrent.interface = "wg0-mullvad";
+                    }
+                  ];
+                };
+              };
+
+            syntheticEvals = lib.mapAttrs' (
+              hostName: cfg:
+              lib.nameValuePair "eval-nixos-${hostName}" (
+                pkgs.runCommand "eval-nixos-${hostName}" { } ''
+                  printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.config.system.build.toplevel.drvPath} > $out
+                ''
+              )
+            ) syntheticNixosConfigs;
 
             homeEvals = lib.mapAttrs' (
               homeName: cfg:
@@ -285,6 +302,10 @@
                   c.users.users.root.hashedPassword == null && c.users.users.root.password == null
                 ) "root login password must be disabled"
                 ++ check c.networking.firewall.enable "networking.firewall must be enabled"
+                ++ check (!c.boot.loader.systemd-boot.editor) "systemd-boot editor must be disabled"
+                ++ lib.optionals c.boot.lanzaboote.enable (
+                  check (!(c.boot.lanzaboote.settings.editor or true)) "Lanzaboote boot entry editor must be disabled"
+                )
                 ++ lib.optionals c.services.openssh.enable (
                   check (
                     (c.services.openssh.settings.PasswordAuthentication or true) == false
@@ -296,6 +317,16 @@
                 ++ lib.optionals c.services.avahi.enable (
                   check (!c.services.avahi.openFirewall) "services.avahi.openFirewall must be false"
                 )
+                ++ lib.optionals c.services.samba.enable (
+                  check (!c.services.samba.openFirewall) "services.samba.openFirewall must be false"
+                  ++ check (!c.services.samba.nmbd.enable) "services.samba.nmbd must be disabled"
+                  ++ check (
+                    (c.services.samba.settings.global."server min protocol" or "") == "SMB3"
+                  ) "Samba server min protocol must be SMB3"
+                  ++ check (
+                    (c.services.samba.settings.global."smb encrypt" or "") == "required"
+                  ) "Samba smb encrypt must be required"
+                )
                 ++ lib.optionals c.services.qbittorrent.enable (
                   check (
                     (c.services.qbittorrent.serverConfig.Preferences.WebUI.Address or "") == "127.0.0.1"
@@ -303,6 +334,14 @@
                   ++ check (
                     (c.services.qbittorrent.serverConfig.Preferences.WebUI.LocalHostAuth or false) == true
                   ) "qBittorrent WebUI LocalHostAuth must be enabled"
+                  ++ check (builtins.elem "nftables.service" (
+                    c.systemd.services.qbittorrent.bindsTo or [ ]
+                  )) "qBittorrent must bind fail-closed to nftables.service"
+                  ++ lib.optionals (c.torrent.interface != null) (
+                    check (
+                      (c.services.qbittorrent.serverConfig.BitTorrent.Session.Interface or "") == c.torrent.interface
+                    ) "qBittorrent must bind BitTorrent.Session.Interface to torrent.interface"
+                  )
                 )
                 ++ lib.optionals c.services.languagetool.enable (
                   check (!c.services.languagetool.public) "LanguageTool must not be public"
@@ -319,6 +358,9 @@
                   check (
                     (c.systemd.services.autobrr.serviceConfig.StateDirectoryMode or "") == "0700"
                   ) "Autobrr must set StateDirectoryMode = 0700"
+                  ++ check (builtins.elem "nftables.service" (
+                    c.systemd.services.autobrr.bindsTo or [ ]
+                  )) "Autobrr must bind fail-closed to nftables.service"
                 )
               );
 
@@ -339,7 +381,8 @@
               );
 
             securityFailures = lib.concatLists (
-              lib.mapAttrsToList auditHost systemNixosConfigs ++ lib.mapAttrsToList auditHome systemHomeConfigs
+              lib.mapAttrsToList auditHost (systemNixosConfigs // syntheticNixosConfigs)
+              ++ lib.mapAttrsToList auditHome systemHomeConfigs
             );
           in
           {
@@ -384,7 +427,7 @@
             );
           }
           // nixosEvals
-          // trustedNetworksCheck
+          // syntheticEvals
           // homeEvals
         );
     in

@@ -31,7 +31,7 @@ in
         ];
         text = readScript ./script/backup.sh;
       };
-      # TODO make this script a package available in this flake’s nix shell (dev environment)
+      # Consider making this script a package available in this flake’s nix shell (dev environment)
       configure = writeShellApplication {
         name = "cfg";
         runtimeInputs = [
@@ -46,7 +46,8 @@ in
           systemd
         ];
         text = ''
-          cd ${lib.escapeShellArg config.location} || exit 1
+          cd ${lib.escapeShellArg config.location.root} || exit 1
+          SUBFLAKE=${config.location.public}
           ${readScript ./script/configure.sh}
         '';
       };
@@ -65,11 +66,12 @@ in
             direnv allow
         '';
       };
-      date-edit = writeShellApplication {
-        name = "de";
-        runtimeInputs = [ coreutils ];
-        text = readScript ./script/date-edit.sh;
-      };
+      inherit (import ../../../lib/scripts.nix { inherit lib pkgs pkgs-unstable; })
+        dateEdit
+        extract
+        usbMount
+        timezone
+        ;
       drive = writeShellApplication {
         name = "drive";
         runtimeInputs = [
@@ -77,23 +79,6 @@ in
           rclone
         ];
         text = readScript ./script/drive.sh;
-      };
-      extract = writeShellApplication {
-        name = "ex";
-        runtimeInputs = [
-          pkgs-unstable._7zz-rar
-          brotli
-          bzip2
-          coreutils
-          gzip
-          libarchive
-          lz4
-          squashfsTools
-          trash-cli
-          xz
-          zstd
-        ];
-        text = readScript ./script/extract.sh;
       };
       inhibit = writeShellApplication {
         name = "inhib";
@@ -130,44 +115,19 @@ in
         ];
         text = readScript ./script/typ.sh;
       };
-      usb-mount = writeShellApplication {
-        name = "mount.usb";
-        runtimeInputs = [
-          coreutils
-          gnugrep
-          smartmontools
-          udisks
-          util-linux
-        ];
-        text = readScript ./script/usb.sh;
-      };
-      timezone = writeShellApplication {
-        name = "tz";
-        runtimeInputs = [
-          curl
-          gnugrep
-          systemd
-        ];
-        text = ''
-          tz=$(curl -fsS https://ipapi.co/timezone) &&
-            [ -n "$tz" ] &&
-            timedatectl list-timezones | grep -Fxq "$tz" &&
-            timedatectl set-timezone "$tz"
-        '';
-      };
     in
     [
       backup # Backup with restic or rsync
       develop # Quickly copy and start dev template
       configure # Configure this flake config
-      date-edit # Open text files, prepend current date to the first one
+      dateEdit # Open text files, prepend current date to the first one
       drive # Rclone sync to drive (like proton)
       extract # Extract any compressed file
       inhibit # Quickly inhibit sleep, idle, shutdown
       smart-commit # Quickly commit or amend, lint message
       smart-terminal # Open a terminal quickly with first parameter always cd
       typst-compile # Compile the latest edited Typst file in current dir
-      usb-mount # Quickly mount or unmount a USB device in ~/usb
+      usbMount # Quickly mount or unmount a USB device in ~/usb
       ripgrep-all # ripgrep for non-text files
       trash-cli # Manage a trash from CLI, used in scripts, not nush
       timezone # Set timezone according to IP geolocation

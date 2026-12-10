@@ -9,11 +9,13 @@ lang: en
 - [Conventions of this repository](#conventions-of-this-repository)
 - [NixOS’ setup instructions](#nixos-setup-instructions)
   - [_0._ Build the installer image](#0-build-the-installer-image)
-  - [_1._ Partition, encrypt, format disks](#1-partition-encrypt-format-disks)
-  - [_2._ Other hardware configuration](#2-other-hardware-configuration)
-  - [_3._ Install from the Nix flake](#3-install-from-the-nix-flake)
-  - [_4._ Set up Secure Boot](#4-set-up-secure-boot)
+  - [_1._ Boot, prepare Secure Boot setup](#1-boot-prepare-secure-boot-setup)
+  - [_2._ Partition, encrypt, format disks](#2-partition-encrypt-format-disks)
+  - [_3._ Other hardware configuration](#3-other-hardware-configuration)
+  - [_4._ Install from the Nix flake](#4-install-from-the-nix-flake)
+  - [_5._ Set up Secure Boot](#5-set-up-secure-boot)
 - [Other configuration repositories](#other-configuration-repositories)
+- [To Do](#to-do)
 - [Documentation and learning resources](#documentation-and-learning-resources)
 
 <!--toc:end-->
@@ -33,7 +35,7 @@ optimized layouts worth considering, such as [Ergopti](https://ergopti.fr) or
 
 Added to that, the amazing [keyd](https://github.com/rvaiya/keyd) kernel-level
 key remapping daemon, that allows me to define system-wide Vim-like motions and
-chords.
+chords. Also considering [kanata](https://github.com/jtroo/kanata).
 
 [Hyprland](https://hyprland.org) dynamic Wayland **window manager**, to
 efficiently organize apps on monitors and workspace with the keyboard,
@@ -97,9 +99,9 @@ screens for power saving, I always set background to pitch black `#000000`.
 <!-- - [Libre Baskerville]() Serif font, for paragraphs… -->
 <!-- - [FiraCode]() `Nerd Font` Mono font, for code, terminal… -->
 
-I also am a big fan of [direnv](https://direnv.net) along Nix flake’s dev shells
-to manage all my development environments declaratively, and activate them
-effortlessly with my `dev` command (defined in `home/module/shell`).
+Nix flake’s dev shells to manage all my development environments declaratively,
+and [direnv](https://direnv.net) allows activating them effortlessly with my
+`dev` command (defined in `home/module/shell`).
 
 ## Conventions of this repository
 
@@ -123,21 +125,31 @@ like [Ventoy]).
 It should contain a `cfg` installation helper script that among other niceties
 brings you to this current flake embedded at `/etc/nix-flake`.
 
-### _1._ Partition, encrypt, format disks
+### _1._ Boot, prepare Secure Boot setup
 
-Partition the disks (and label them), like `fdisk /dev/mapper/cryptroot` or
-`cfdisk /dev/mapper/cryptroot` for the LUKS encrypted partition.
+Before booting the installer, consider booting to the UEFI Setup if further
+Secure Boot is wanted. If so, remove existing keys (Reset to Setup, Erase all
+Settings…), and make sure Secure Boot is enabled.
+
+Then, boot the installer image.
+
+### _2._ Partition, encrypt, format disks
+
+Partition the disks (and label them), like `fdisk /dev/…` or `cfdisk /dev/…`
+with at least one EFI System Partition (ESP) about 500 Mo and one for
+(encrypted) root.
 
 Setup encryption, like `cryptsetup luksFormat /dev/…` if the chosen file system
 doesn’t support its own encryption. Use `cryptsetup open /dev/… cryptroot` to
 open (decrypt) it.
 
-Format the partitions, like `mkfs.fat -F 32 /dev/… -n ESP` for the `/boot` one.
+Format the partitions, like `mkfs.fat -F 32 -n ESP /dev/…` for the `/boot` one,
+or `mkfs.btrfs --label ROOT --compress zstd:1 --subvol root …` for the root.
 
-Consider creating and mounting **subvolumes** (for root, [Nix] store, users,
-logs at `/var/log`, swap at `/swap`…) with file system specific commands. For a
-Btrfs swapfile supporting hibernation (no `size` in NixOS `swapDevices` so the
-offset never shifts), create it with:
+Consider creating and mounting **subvolumes** (root, [Nix] store, users, logs
+`/var/log`, swap `/swap`…) with file system specific commands. For a Btrfs
+swapfile supporting hibernation (no `size` in NixOS `swapDevices` so the offset
+never shifts), create it with:
 
 ```sh
 sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile
@@ -145,7 +157,7 @@ sudo swapon /swap/swapfile
 sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # to set resume_offset kernel param
 ```
 
-### _2._ Other hardware configuration
+### _3._ Other hardware configuration
 
 Run the command `nixos-generate-config --root /mnt --dir .` to create a hardware
 config in the working directory. Then, compare with chosen system hardware
@@ -153,18 +165,18 @@ configuration and fix it if needed.
 
 Set partitions UUIDs after obtaining them with `lsblk -o NAME,SIZE,UUID,LABEL`.
 
-### _3._ Install from the Nix flake
+### _4._ Install from the Nix flake
 
-Use the command `nixos-install -v --root /mnt --flake '~/.nix-flake#HOST'` to
+Use the command `nixos-install -v --root /mnt --flake '/etc/nix-flake#HOST'` to
 install the `HOST` specific NixOS System from this flake.
 
 Then user home(s) can be installed with
-`home-manager switch --flake ~/.nix-flake#USER@HOST`, and the system can be
+`home-manager switch --flake /etc/nix-flake#USER@HOST`, and the system can be
 updated with my custom helper tool located at
 `home/module/shell/script/configure.sh` and mapped to the command `cfg` (`cfg h`
 to display usage).
 
-### _4._ Set up Secure Boot
+### _5._ Set up Secure Boot
 
 Create Secure Boot keys with `sudo sbctl create-keys`, keeping them in the
 default `/var/lib/sbctl` place.
@@ -174,9 +186,7 @@ Import the Secure Boot module into the system configuration by adding
 system with this new configuration.
 
 Check if the machine is ready for Secure Boot enforcement with `sbctl verify`,
-if not (which should be the case if you are here, the system booted) reboot to
-the UEFI Setup, remove existing keys (Reset to Setup, Erase all Settings…), and
-make sure Secure Boot is enabled.
+which should be the case if you followed step _1._.
 
 Finally, enforce Secure Boot with `sudo sbctl enroll-keys`, then reboot (and
 definitively enable Secure Boot in UEFI if needed). You can now check if Secure
@@ -191,11 +201,59 @@ directly included in this flake:
   [environments templates](https://github.com/gfauredev/dev-templates)
   - Used with the command `dev <stack>` (defined in `home/module/shell`)
 - My [Typst library](https://gitlab.com/gfauredev/typst-lib)
-  - Cloned at `$XDG_DATA_HOME/typst/packages/local`
+  - Submoduled [in this repository](./home/module/typst/)
+  - Symlinked at `$XDG_DATA_HOME/typst/packages/local`
 
 Additionally, I use a flake in a private repository for private configuration.
 It takes this (public) flake as input and extends it where private configuration
-is needed, as depicted for example in `private/`.
+is needed, as in the example `private/`.
+
+## To Do
+
+- [ ] Ensure `configure.sh` works for new sibling private/ public/ repos
+      architecture (previously public was a submodule of private)
+- [ ] Allow offline rebuilds with `configure.sh`, probably something like
+      `--override-input public path:../public`
+- [ ] Sandbox antigravity, claude, codex
+- [ ] (Hyprland) When window is moved out of group via vertical/horizontal move
+      keybind, divide the own group height/width to fit that window; especially,
+      should properly place window above/below group when removed via up/down
+      keybind, even if there’s no window above/below it currently
+- [ ] In text editors, start harper LSP automatically in supported files, don’t
+      start ltex-ls-plus automatically but allow starting it manually at will
+- [ ] Ensure proper dark theme everywhere, prevent bugs like background and
+      foreground with same lightness / illegibly low contrast
+- [ ] Implement web apps with no (or electron) desktop version as Firefox
+      Taskbar Tabs (potentially in Containers), with quick launch desktop
+      entries
+  - [ProtonMail](https://mail.proton.me)
+  - [Framagenda](https://framagenda.org)
+  - [Discord](https://discord.com)
+  - [Fluxer](https://fluxer.com)
+  - [WhatsApp](https://web.whatsapp.com)
+  - [Teams](https://teams.cloud.microsoft)
+  - Actual [localhost](https://actual.localhost) /
+    [demo](https://demo.actualbudget.org)
+  - Implement also as Chromium PWAs to compare
+- [ ] Fix completions after sudo in Nushell
+- [ ] Ensure Nushell properly uses all the fish and carapace completions,
+      currently, a lot don’t work properly like ip, nft…
+- [ ] Ensure closing laptop lid while no external monitors are plugged always
+      locks session, even with active idle or sleep inhibitors
+- [ ] Keyd
+  - Make `[` Select until letter preceded by space instead
+  - Space/Esc double tap toggle
+    - `overload(control, timeout(oneshot(capslock), 80, esc))`
+    - press space, < 150ms, release space: type space
+    - press space, > 150ms, release space: noop
+    - press space, press a symbol: use a helixmode binding
+    - press a symbol, < 35ms, press space: type space
+  - Consider switching to Kanata
+- [ ] Package local French grammar checker grammalecte CLI/server and Chromium
+      extension, configure it for text editors and Chromium
+- [ ] Setup impermanence "github:nix-community/impermanence" amnesiac root
+- [ ] Consider replacing parts of `configure.sh` with `nh`
+- [ ] Consider replacing parts of `configure.sh` with Git hooks
 
 ## Documentation and learning resources
 
