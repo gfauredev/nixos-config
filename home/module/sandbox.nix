@@ -271,6 +271,10 @@ let
             rm -f "$bin"
             cat > "$bin" <<EOF
         #!${pkgs.dash}/bin/dash
+        # pasta maps the caller to uid 0 (with full caps) in its userns: after loading nft rules,
+        # map back to the real uid/gid so the app never runs as namespace root (Chromium/Electron refuse it)
+        outer_uid=\$(${pkgs.coreutils}/bin/id -u)
+        outer_gid=\$(${pkgs.coreutils}/bin/id -g)
         exec ${pkgs.passt}/bin/pasta \
           --quiet \
           --config-net \
@@ -284,9 +288,11 @@ let
           -U none -- \
           ${pkgs.dash}/bin/dash -eu -c '
             "\$1" -f "\$2"
-            shift 2
-            exec "\$@"
-          ' _ ${pkgs.nftables}/bin/nft ${isolatedNetNftFile} "$target" "\$@"
+            uid="\$3"
+            gid="\$4"
+            shift 4
+            exec ${pkgs.util-linux}/bin/unshare --user --map-user="\$uid" --map-group="\$gid" -- "\$@"
+          ' _ ${pkgs.nftables}/bin/nft ${isolatedNetNftFile} "\$outer_uid" "\$outer_gid" "$target" "\$@"
         EOF
             chmod 0755 "$bin"
           done
