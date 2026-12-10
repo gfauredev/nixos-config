@@ -212,6 +212,9 @@ in
       wifi.macAddress = lib.mkDefault "stable-ssid";
     };
     nftables.enable = lib.mkDefault true;
+    # Strict nftables rpfilter (default true) drops replies of fwmark policy-routed full tunnels
+    # (NetworkManager WireGuard/ProtonVPN, AmneziaWG, wg-quick): loose still drops unroutable sources
+    firewall.checkReversePath = lib.mkDefault "loose";
   };
 
   services = {
