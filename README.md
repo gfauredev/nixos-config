@@ -201,7 +201,7 @@ directly included in this flake:
   [environments templates](https://github.com/gfauredev/dev-templates)
   - Used with the command `dev <stack>` (defined in `home/module/shell`)
 - My [Typst library](https://gitlab.com/gfauredev/typst-lib)
-  - Submodulend [in this repository](./home/module/typst/)
+  - Submoduled [in this repository](./home/module/typst/)
   - Symlinked at `$XDG_DATA_HOME/typst/packages/local`
 
 Additionally, I use a flake in a private repository for private configuration.

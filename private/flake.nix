@@ -1,7 +1,7 @@
 {
   description = "Example Private Nix Configurations Flake";
   inputs = {
-    public.url = "github:gfauredev/nixos-config"; # Most of config in this public Git repo
+    public.url = "git+https://github.com/gfauredev/nixos-config"; # Most of config in this public Git repo
     # sops.url = "github:Mic92/sops-nix"; # Encrypted secrets management
   };
   outputs =
