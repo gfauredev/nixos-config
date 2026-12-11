@@ -426,7 +426,7 @@ amend_all() {
   if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE_DIR"; then
     extract_last_commit_msg "$SUBFLAKE_DIR"
   fi
-  # Acknowledged: `|| true` treats "no changes" (exit 1) and commit/gitleaks failures identically
+  # `|| true` treats "no changes" (exit 1) and commit/gitleaks failures identically
   protected_amend "$TOPLEVEL_DIR" || true
 }
 

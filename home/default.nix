@@ -35,7 +35,7 @@ in
   imports = [
     ./options.nix # Homes default options
     ./module/sandbox.nix # NixPak bubblewrap sandboxing helpers
-    ./module/shell # Interactive POSIX shell(s) (acknowledged: fish completion bridge also included on servers)
+    ./module/shell # Interactive POSIX shell(s) (fish completion bridge also included on servers)
     ./module/editor # CLI and GUI text editors
   ];
 
@@ -71,7 +71,8 @@ in
     };
   };
 
-  # Acknowledged: shared base package set (incl. samba, imagemagick/mediainfo/exiftool, gitFull) trades extra server closure size for consistent tooling across hosts
+  # Shared base package set (incl. samba, imagemagick/mediainfo/exiftool, gitFull)
+  # trades extra server closure size for consistent tooling across hosts
   home.packages =
     with pkgs;
     [

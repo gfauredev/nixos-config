@@ -141,7 +141,8 @@ in
   ];
 
   # Heavy desktop LSPs/runtimes (kept off headless servers like cerberus)
-  # Acknowledged: deno (used for Markdown formatting) and ltex-ls-plus (embedded JVM alongside pkgs-unstable.signal-cli) trade closure size for editor ergonomics
+  # Deno (used for Markdown formatting) and ltex-ls-plus (embedded JVM
+  # alongside pkgs-unstable.signal-cli) trade closure size for editor ergonomics
   editor.commonPackages = with pkgs; [
     deno # Runtime for LSPs and formatters
     ltex-ls-plus # Text grammar checker LSP using embedded LanguageTool (Java, slow)

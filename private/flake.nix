@@ -36,8 +36,8 @@
           }) hostNames
         ))
         // {
-          # Acknowledged: embeds private `self` into the Live ISO (secrets in ./secret/ remain SOPS-encrypted,
-          # and sops-nix is omitted from `live` so no host decryption keys are embedded); keep USB media secured
+          # WARN Embeds private `self` into the Live ISO (secrets remain SOPS-encrypted,
+          # sops-nix is omitted from `live` so no host decryption keys are embedded); keep USB media secured
           live = extendSystem "live" [
             { environment.etc.nix-flake.source = self; } # Include this repo
           ];

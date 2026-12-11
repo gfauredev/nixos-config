@@ -60,7 +60,7 @@ _rsync() {
     --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_IMG" "$@"
 }
 
-# Acknowledged: RESTIC_PASSWORD / RESTIC_FROM_PASSWORD are passed via process env
+# WARN RESTIC_PASSWORD / RESTIC_FROM_PASSWORD are passed via process env
 # (inherited by child `rclone serve restic` processes spawned by restic's rclone backend)
 # rather than via a temporary --password-file
 _restic_env() {
@@ -297,8 +297,7 @@ case "$1" in
   else
     # shellcheck disable=SC2086
     _restic "$local_repo" $IMPORTANT $ARCHIVE
-    # Acknowledged: marks ARCHIVE eligible for trash cleanup even though EXCLUDE_COMMON
-    # skips .git/**, *.local, *.ignore, etc., and even on single-copy (no cloud remote) runs
+    # Excluded files (.git/**, *.local, *.ignore…) can be trashed even though they’re not backed up
     ARCHIVE_BACKED_UP=1
   fi
   for drive_dest in "$@"; do
