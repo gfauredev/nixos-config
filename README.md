@@ -210,6 +210,23 @@ is needed, as in the example `private/`.
 
 ## To Do
 
+- [ ] Ensure single press of power button suspends the PC
+- [ ] Keyd
+  - Make `[` Select until letter preceded by space instead
+  - Space/Esc double tap toggle
+    - `overload(control, timeout(oneshot(capslock), 80, esc))`
+    - press space, < 150ms, release space: type space
+    - press space, > 150ms, release space: noop
+    - press space, press a symbol: use a helixmode binding
+    - press a symbol, < 35ms, press space: type space
+  - Consider switching to Kanata
+- [ ] Package local French grammar checker grammalecte CLI/server and Chromium
+      extension, configure it for text editors and Chromium
+- [ ] Setup impermanence "github:nix-community/impermanence" amnesiac root
+- [ ] Consider replacing parts of `configure.sh` with `nh`
+- [ ] Consider replacing parts of `configure.sh` with Git hooks
+- [ ] Setup GitHub to GitLab push mirroring for this config
+- [ ] Package nym (Super-anonymous routing protocol) desktop apps
 - [x] Ensure `configure.sh` works for new sibling private/ public/ repos
       architecture (previously public was a submodule of private)
 - [x] Allow offline rebuilds with `configure.sh`, probably something like
@@ -238,29 +255,11 @@ is needed, as in the example `private/`.
   - Actual [localhost](https://actual.localhost) /
     [demo](https://demo.actualbudget.org)
   - Implement also as Chromium PWAs to compare
-
 - [x] Fix completions after sudo in Nushell
 - [x] Ensure Nushell properly uses all the fish and carapace completions,
       currently, a lot don’t work properly like ip, nft…
 - [x] Ensure closing laptop lid while no external monitors are plugged always
       locks session, even with active idle or sleep inhibitors
-
-- [ ] Keyd
-  - Make `[` Select until letter preceded by space instead
-  - Space/Esc double tap toggle
-    - `overload(control, timeout(oneshot(capslock), 80, esc))`
-    - press space, < 150ms, release space: type space
-    - press space, > 150ms, release space: noop
-    - press space, press a symbol: use a helixmode binding
-    - press a symbol, < 35ms, press space: type space
-  - Consider switching to Kanata
-- [ ] Package local French grammar checker grammalecte CLI/server and Chromium
-      extension, configure it for text editors and Chromium
-- [ ] Setup impermanence "github:nix-community/impermanence" amnesiac root
-- [ ] Consider replacing parts of `configure.sh` with `nh`
-- [ ] Consider replacing parts of `configure.sh` with Git hooks
-- [ ] Setup GitHub to GitLab push mirroring for this config
-- [ ] Package nym (Super-anonymous routing protocol) desktop apps
 
 ## Documentation and learning resources
 
