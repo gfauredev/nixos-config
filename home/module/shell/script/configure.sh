@@ -1,11 +1,20 @@
 #!/bin/sh
 set -eu
-# Ease management of Nix system and home configurations flakes, supporting a
-# "sub" flake (e.g. a public one) used as input by the top-level one.
-# TODO Ensure it works for new sibling private/ public/ repos architecture (previously public was a submodule of private)
+# Ease management of Nix system and home configurations flakes, supporting both
+# sibling private/ & public/ repositories (with public as a flake input of private)
+# and standalone single-repository checkouts.
 commit_msg=''  # Message to be constructed with remaining arguments
 commit_type='' # Type of commit, new feature, bugfix…
 has_subflake=false
+is_submodule=false
+ROOT_DIR="${ROOT_DIR:-$PWD}"
+PRIVATE_DIR="${PRIVATE_DIR:-$ROOT_DIR/private}"
+PUBLIC_DIR="${PUBLIC_DIR:-$ROOT_DIR/public}"
+SUBFLAKE_INPUT="${SUBFLAKE_INPUT:-public}"
+TOPLEVEL_DIR=""
+SUBFLAKE_DIR=""
+SUBFLAKE_OVERRIDE=""
+EDIT_DIR=""
 INHIBIT_PID=""
 SUDO_KEEPALIVE_PID=""
 STTY_SAVE=""
@@ -61,14 +70,15 @@ show_help() {
   echo "Default: edit the configuration and amend or commit changes (pass r/s to rebuild)."
   echo "Defined arguments can be passed in any order before a commit message."
   echo
-  echo "- c[d]:       Open the default shell ($SHELL) in the flake config dir."
-  echo "- l[og]:      Display Git logs and status of the configuration’s repo."
+  echo "- c[d] [sub]: Open the default shell ($SHELL) in the flake config dir (or subdir)."
+  echo "- l[og]:      Display Git logs and status of the configuration’s repo(s)."
   echo "- p[ush]:     Push the Git repositories after successful rebuild."
   echo
   echo "- re[build]:  Rebuild home config without opening the editor."
   echo "- s[ystem]:   Rebuild the NixOS system with nixos-rebuild (asks sudo)."
   echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
-  echo "- loc[al]:    Evaluate local ./public tree without pushing (auto-enabled offline)."
+  echo "- loc[al]:    Evaluate local public repo via --override-input without pushing."
+  echo "- offl[ine]:  Full offline rebuild (--offline + --override-input + no fetch/push)."
   echo
   echo "- [--]h[elp]: Show this help message (and exit)."
   echo
@@ -92,47 +102,118 @@ regular() {
   printf '\033[0m' # Standard text, remove any style
 }
 
-# Show configuration Git logs and status
-public_logs_status() {
-  target='.'
-  if [ "$has_subflake" = true ]; then
-    target="$SUBFLAKE"
+repo_label() {
+  if [ "$has_subflake" = true ] && [ "$1" = "$SUBFLAKE_DIR" ]; then
+    printf '%s' "$SUBFLAKE_INPUT"
+  else
+    printf 'top-level'
   fi
-  git -C "$target" log --oneline || exit
-  git -C "$target" status || exit
 }
 
-# Fetch the current Git repository’s origin, recursing into submodules (bounded timeout, works behind ICMP-blocking firewalls)
-fetch_recurse() {
-  emph
-  printf 'top-level: Fetch latest changes (timeout 10s, recurses into submodules)\n'
-  regular
-  if timeout 10 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=5 -o BatchMode=yes" \
-    git fetch --all --recurse-submodules=yes; then
-    :
+# Detect sibling private/ + public/, legacy submodule, or standalone checkout layout
+detect_layout() {
+  if [ -d "$PRIVATE_DIR" ] && [ -e "$PRIVATE_DIR/.git" ] &&
+    [ -d "$PUBLIC_DIR" ] && [ -e "$PUBLIC_DIR/.git" ]; then
+    has_subflake=true
+    is_submodule=false
+    TOPLEVEL_DIR="$PRIVATE_DIR"
+    SUBFLAKE_DIR="$PUBLIC_DIR"
+    EDIT_DIR="$ROOT_DIR"
+    if [ "$(dirname -- "$PRIVATE_DIR")" = "$(dirname -- "$PUBLIC_DIR")" ]; then
+      SUBFLAKE_OVERRIDE="path:../$(basename -- "$PUBLIC_DIR")"
+    else
+      SUBFLAKE_OVERRIDE="path:$PUBLIC_DIR"
+    fi
+  elif [ -e "$ROOT_DIR/.git" ] && [ -d "$PUBLIC_DIR" ] && [ -e "$PUBLIC_DIR/.git" ]; then
+    has_subflake=true
+    is_submodule=true
+    TOPLEVEL_DIR="$ROOT_DIR"
+    SUBFLAKE_DIR="$PUBLIC_DIR"
+    EDIT_DIR="$ROOT_DIR"
+    SUBFLAKE_OVERRIDE="path:$PUBLIC_DIR"
+  elif [ -e "$ROOT_DIR/.git" ] && [ -f "$ROOT_DIR/flake.nix" ]; then
+    TOPLEVEL_DIR="$ROOT_DIR"
+    EDIT_DIR="$ROOT_DIR"
+  elif [ -e "$PRIVATE_DIR/.git" ] && [ -f "$PRIVATE_DIR/flake.nix" ]; then
+    TOPLEVEL_DIR="$PRIVATE_DIR"
+    EDIT_DIR="$PRIVATE_DIR"
+  elif [ -e "$PUBLIC_DIR/.git" ] && [ -f "$PUBLIC_DIR/flake.nix" ]; then
+    TOPLEVEL_DIR="$PUBLIC_DIR"
+    EDIT_DIR="$PUBLIC_DIR"
   else
+    printf 'cfg: no Nix flake Git repository found in %s (checked %s and %s)\n' \
+      "$ROOT_DIR" "$PRIVATE_DIR" "$PUBLIC_DIR" >&2
+    exit 1
+  fi
+}
+
+# Show configuration Git logs and status
+public_logs_status() {
+  if [ "$has_subflake" = true ]; then
+    strong
+    printf '=== %s (%s) ===\n' "$SUBFLAKE_INPUT" "$SUBFLAKE_DIR"
+    regular
+    git -C "$SUBFLAKE_DIR" log -n 20 --oneline || exit
+    git -C "$SUBFLAKE_DIR" status || exit
+    strong
+    printf '\n=== top-level (%s) ===\n' "$TOPLEVEL_DIR"
+    regular
+    git -C "$TOPLEVEL_DIR" log -n 20 --oneline || exit
+    git -C "$TOPLEVEL_DIR" status || exit
+  else
+    git -C "$TOPLEVEL_DIR" log -n 20 --oneline || exit
+    git -C "$TOPLEVEL_DIR" status || exit
+  fi
+}
+
+# Fetch a Git repository’s origin with a bounded timeout (works behind ICMP-blocking firewalls)
+fetch_one_repo() {
+  repo="$1"
+  label=$(repo_label "$repo")
+  emph
+  printf '%s: Fetch latest changes (timeout 10s, recurses into submodules)\n' "$label"
+  regular
+  timeout 10 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=5 -o BatchMode=yes" \
+    git -C "$repo" fetch --all --recurse-submodules=yes
+}
+
+# Fetch top-level and (in sibling mode) public repository; auto-enable offline mode if unreachable
+fetch_repos() {
+  fetch_failed=false
+  if ! fetch_one_repo "$TOPLEVEL_DIR"; then
+    fetch_failed=true
+  fi
+  if [ "$has_subflake" = true ] && [ "$is_submodule" = false ]; then
+    if ! fetch_one_repo "$SUBFLAKE_DIR"; then
+      fetch_failed=true
+    fi
+  fi
+  if [ "$fetch_failed" = true ]; then
     emph
-    printf 'Remote not reachable or fetch timed out, enabling local mode (--override-input)\n'
+    printf 'Remote not reachable or fetch timed out, enabling offline/local mode (--offline --override-input)\n'
     regular
     local_mode=true
+    offline_mode=true
   fi
 }
 
 ensure_default_branch() {
-  printf '%s: Check which branch we use to build\n' "$1"
-  current_branch=$(git -C "$1" symbolic-ref --short HEAD 2>/dev/null || true)
+  repo="$1"
+  label=$(repo_label "$repo")
+  printf '%s: Check which branch we use to build\n' "$label"
+  current_branch=$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || true)
   if [ -z "$current_branch" ]; then
     echo "Result: Detached HEAD state (not on any branch)."
     return 1
   fi
   # Read server’s default branch
-  default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+  default_branch=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
   # If origin/HEAD is missing locally, try querying origin with a short timeout (don't fail offline)
-  if [ -z "$default_branch" ]; then
+  if [ -z "$default_branch" ] && [ "$offline_mode" = false ]; then
     echo "Querying 'origin', local cache missing default branch ref" >&2
     timeout 5 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=3 -o BatchMode=yes" \
-      git -C "$1" remote set-head origin --auto >/dev/null 2>&1 || true
-    default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+      git -C "$repo" remote set-head origin --auto >/dev/null 2>&1 || true
+    default_branch=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
   fi
   if [ -z "$default_branch" ]; then
     echo "WARN: Cannot determine remote default branch (offline or no 'origin' remote), continuing on $current_branch" >&2
@@ -163,59 +244,94 @@ ensure_default_branch() {
   fi
 }
 
-# Return 0 if the local subflake directory must override flake.lock (offline, dirty, or unpushed commits)
+# Return 0 if the local public repo must override flake.lock (offline/local, dirty, unpushed, or locked rev mismatch)
 subflake_needs_override() {
   [ "$has_subflake" = true ] || return 1
-  if [ "$local_mode" = true ] ||
-    has_repo_changed "$SUBFLAKE" ||
-    [ -n "$(git -C "$SUBFLAKE" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+  if [ "$local_mode" = true ] || [ "$offline_mode" = true ] ||
+    has_repo_changed "$SUBFLAKE_DIR" ||
+    [ -n "$(git -C "$SUBFLAKE_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
     return 0
   fi
-  return 1
-}
-
-# Update public config and top-level flake inputs (never pushes before rebuild succeeds)
-update_subflake_inputs() {
-  if [ "$has_subflake" = true ]; then
-    emph
-    printf '%s: Update flake inputs\n' "$SUBFLAKE"
-    regular
-    nix flake update --flake "./$SUBFLAKE" --commit-lock-file || return
-    update_toplevel_inputs || return
-    if has_repo_changed . "$SUBFLAKE" flake.lock; then
-      emph
-      printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE"
-      regular
-      git add "$SUBFLAKE" flake.lock
-      git commit --message "flake.lock: update inputs"
-    fi
-  else
-    update_toplevel_inputs || return
-    if has_repo_changed . flake.lock; then
-      git add flake.lock
-      git commit --message "flake.lock: update inputs"
+  if [ -f "$TOPLEVEL_DIR/flake.lock" ] && command -v jq >/dev/null 2>&1; then
+    locked_rev=$(jq -r --arg inp "$SUBFLAKE_INPUT" \
+      '.nodes[.nodes.root.inputs[$inp] // $inp].locked.rev // empty' \
+      "$TOPLEVEL_DIR/flake.lock" 2>/dev/null || true)
+    local_rev=$(git -C "$SUBFLAKE_DIR" rev-parse HEAD 2>/dev/null || true)
+    if [ -n "$locked_rev" ] && [ -n "$local_rev" ] && [ "$locked_rev" != "$local_rev" ]; then
+      return 0
     fi
   fi
+  return 1
 }
 
 # Update top-level config flake inputs (pass optional input name(s) to restrict update)
 update_toplevel_inputs() {
   emph
-  printf 'top-level: Update %s flake inputs%s\n' "$(pwd)" "${*:+ ($*)}"
+  printf 'top-level: Update %s flake inputs%s\n' "$TOPLEVEL_DIR" "${*:+ ($*)}"
   regular
-  nix flake update "$@"
+  nix flake update --flake "$TOPLEVEL_DIR" "$@"
+}
+
+# Update public config and top-level flake inputs (never pushes before rebuild succeeds)
+update_subflake_inputs() {
+  if [ "$offline_mode" = true ]; then
+    printf 'cfg: cannot update flake inputs in offline mode\n' >&2
+    return 1
+  fi
+  if [ "$has_subflake" = true ]; then
+    emph
+    printf '%s: Update flake inputs\n' "$SUBFLAKE_INPUT"
+    regular
+    nix flake update --flake "$SUBFLAKE_DIR" --commit-lock-file || return
+    if [ "$is_submodule" = true ]; then
+      update_toplevel_inputs || return
+      if has_repo_changed "$TOPLEVEL_DIR" "$SUBFLAKE_DIR" flake.lock; then
+        emph
+        printf 'top-level: Commit updated %s submodule and flake.lock\n' "$SUBFLAKE_INPUT"
+        regular
+        git -C "$TOPLEVEL_DIR" add "$SUBFLAKE_DIR" flake.lock
+        git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update inputs"
+      fi
+    else
+      # In sibling mode, update non-public inputs in top-level (public input is synced on push
+      # after public's new lock commit is pushed; rebuilds use --override-input until then)
+      other_inputs=""
+      if [ -f "$TOPLEVEL_DIR/flake.lock" ] && command -v jq >/dev/null 2>&1; then
+        other_inputs=$(jq -r --arg inp "$SUBFLAKE_INPUT" \
+          '.nodes.root.inputs // {} | keys[] | select(. != $inp)' \
+          "$TOPLEVEL_DIR/flake.lock" 2>/dev/null || true)
+      fi
+      if [ -n "$other_inputs" ]; then
+        # shellcheck disable=SC2086
+        update_toplevel_inputs $other_inputs || return
+      fi
+      if has_repo_changed "$TOPLEVEL_DIR" flake.lock; then
+        emph
+        printf 'top-level: Commit updated flake.lock\n'
+        regular
+        git -C "$TOPLEVEL_DIR" add flake.lock
+        git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update inputs"
+      fi
+    fi
+  else
+    update_toplevel_inputs || return
+    if has_repo_changed "$TOPLEVEL_DIR" flake.lock; then
+      git -C "$TOPLEVEL_DIR" add flake.lock
+      git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update inputs"
+    fi
+  fi
 }
 
 # Return 0 if there are uncommitted changes, 1 otherwise
-# @param 1 (sub)directory containing Git repository to test
-# @param * eventual (sub)directories to which restrict the test for changes
+# @param 1 directory containing Git repository to test
+# @param * optional paths to which restrict the test for changes
 has_repo_changed() {
   repo_path="$1"
   shift
   [ -n "$(git -C "$repo_path" status --porcelain -- "$@")" ]
 }
 
-# @param 1 (sub)directory containing Git repository to commit
+# @param 1 directory containing Git repository to commit
 # @param * remaining parameters passed to Git (--amend, --message <string>)
 commit_all_changes() {
   repo_path="$1"
@@ -228,9 +344,11 @@ commit_all_changes() {
     emph
     printf '\t❯ gitleaks git --staged (%s)\n' "$repo_path"
     regular
-    # Acknowledged: runs gitleaks with default rules (no explicit --config .gitleaks.toml)
-    # and leaves files staged if gitleaks fails
-    (cd "$repo_path" && gitleaks git --staged --no-banner) || return
+    if [ -f "$repo_path/.gitleaks.toml" ]; then
+      (cd "$repo_path" && gitleaks git --staged --no-banner --config .gitleaks.toml) || return
+    else
+      (cd "$repo_path" && gitleaks git --staged --no-banner) || return
+    fi
   fi
   emph
   printf '\t❯ git -C %s commit %s\n' "$repo_path" "$*"
@@ -242,56 +360,53 @@ commit_all_changes() {
 commit_all() {
   if [ "$has_subflake" = true ]; then
     emph
-    ensure_default_branch "$SUBFLAKE"
+    ensure_default_branch "$SUBFLAKE_DIR"
     regular
-    emph
-    printf '%s: Commit flake repository\n' "$SUBFLAKE"
-    regular
-    if has_repo_changed "$SUBFLAKE"; then
-      commit_all_changes "$SUBFLAKE" --message "$1" || return
+    if has_repo_changed "$SUBFLAKE_DIR"; then
+      emph
+      printf '%s: Commit flake repository\n' "$SUBFLAKE_INPUT"
+      regular
+      commit_all_changes "$SUBFLAKE_DIR" --message "$1" || return
     fi
-  else
-    emph
-    ensure_default_branch .
-    regular
   fi
-  if has_repo_changed .; then
+  emph
+  ensure_default_branch "$TOPLEVEL_DIR"
+  regular
+  if has_repo_changed "$TOPLEVEL_DIR"; then
     emph
     printf 'top-level: Commit flake repository (including eventual inputs update)\n'
     regular
-    commit_all_changes . --message "$1"
+    commit_all_changes "$TOPLEVEL_DIR" --message "$1"
   fi
 }
 
 # Add changes made in a Git repo to the last commit, but
 # - Fails (return 1) if there are no changes to be added to the last commit
 # - Creates a new commit if commits are already pushed, to prevent conflicts
-# @param 1 (sub)directory containing Git repo to amend
+# @param 1 directory containing Git repo to amend
 protected_amend() {
-  DIR="$1"
-  if [ "$1" = "." ]; then
-    DIR="top-level"
-  fi
-  if ! has_repo_changed "$1"; then
+  repo="$1"
+  label=$(repo_label "$repo")
+  if ! has_repo_changed "$repo"; then
     emph
-    printf '%s: No uncommitted changes, not amending\n' "$DIR"
+    printf '%s: No uncommitted changes, not amending\n' "$label"
     regular
     return 1
   fi
-  if [ -n "$(git -C "$1" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+  if [ -n "$(git -C "$repo" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
     emph
-    printf '%s: Last commit is not pushed, amending\n' "$DIR"
+    printf '%s: Last commit is not pushed, amending\n' "$label"
     regular
-    commit_all_changes "$1" --amend || return
+    commit_all_changes "$repo" --amend || return
   else
     emph
-    printf '%s: All commits pushed, no one to amend, create new commit instead\n' "$DIR"
+    printf '%s: All commits pushed, no one to amend, create new commit instead\n' "$label"
     regular
-    commit_all_changes "$1" || return
+    commit_all_changes "$repo" || return
   fi
 }
 
-# @param 1 sub-directory containing Git repository to commit
+# @param 1 directory containing Git repository to inspect
 extract_last_commit_msg() {
   commit_msg=$(git -C "$1" log -1 --pretty=format:%s)
   commit_type="${commit_msg%%[(:]*}"
@@ -302,17 +417,17 @@ extract_last_commit_msg() {
 
 edit() {
   emph
-  printf 'Start default text editor\n'
+  printf 'Start default text editor in %s\n' "$EDIT_DIR"
   regular
-  "${EDITOR:-hx}" .
+  (cd "$EDIT_DIR" && "${EDITOR:-hx}" .)
 }
 
 amend_all() {
-  if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE"; then
-    extract_last_commit_msg "$SUBFLAKE"
+  if [ "$has_subflake" = true ] && protected_amend "$SUBFLAKE_DIR"; then
+    extract_last_commit_msg "$SUBFLAKE_DIR"
   fi
   # Acknowledged: `|| true` treats "no changes" (exit 1) and commit/gitleaks failures identically
-  protected_amend . || true
+  protected_amend "$TOPLEVEL_DIR" || true
 }
 
 rebuild_system_cmd() {
@@ -323,12 +438,18 @@ rebuild_system_cmd() {
   fi
   set -- --flake .
   if subflake_needs_override; then
-    set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
+    set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
+  fi
+  if [ "$offline_mode" = true ]; then
+    set -- "$@" --offline
+    if ! subflake_needs_override; then
+      set -- "$@" --no-write-lock-file
+    fi
   fi
   emph
-  printf 'NixOS system rebuild: "sudo nixos-rebuild %s %s"\n' "$*" "$action"
+  printf 'NixOS system rebuild (%s): "sudo nixos-rebuild %s %s"\n' "$TOPLEVEL_DIR" "$*" "$action"
   regular
-  if ! sudo nixos-rebuild "$@" "$action"; then
+  if ! (cd "$TOPLEVEL_DIR" && sudo nixos-rebuild "$@" "$action"); then
     emph
     printf 'Failed update, exiting\n'
     regular
@@ -341,12 +462,18 @@ rebuild_home_cmd() {
   backup_ext="hm-backup-$(date +%Y%m%d%H%M%S)"
   set -- --flake .
   if subflake_needs_override; then
-    set -- "$@" --override-input "$SUBFLAKE" "path:./$SUBFLAKE"
+    set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
+  fi
+  if [ "$offline_mode" = true ]; then
+    set -- "$@" --offline
+    if ! subflake_needs_override; then
+      set -- "$@" --no-write-lock-file
+    fi
   fi
   emph
-  printf 'Home Manager home rebuild: "home-manager %s switch -b %s"\n' "$*" "$backup_ext"
+  printf 'Home Manager home rebuild (%s): "home-manager %s switch -b %s"\n' "$TOPLEVEL_DIR" "$*" "$backup_ext"
   regular
-  home-manager "$@" switch -b "$backup_ext" || return
+  (cd "$TOPLEVEL_DIR" && home-manager "$@" switch -b "$backup_ext") || return
 }
 
 rebase_unpushed() {
@@ -364,31 +491,28 @@ rebase_all() {
   msg=""
   if [ "$has_subflake" = true ]; then
     emph
-    printf '%s: Rebase unpushed commits\n' "$SUBFLAKE"
+    printf '%s: Rebase unpushed commits\n' "$SUBFLAKE_INPUT"
     regular
-    rebase_unpushed "$SUBFLAKE" || return
-    msg=$(git -C "$SUBFLAKE" log --not --remotes -1 --pretty=format:%s HEAD 2>/dev/null || true)
-    git -C "$SUBFLAKE" push || return
+    rebase_unpushed "$SUBFLAKE_DIR" || return
+    msg=$(git -C "$SUBFLAKE_DIR" log --not --remotes -1 --pretty=format:%s HEAD 2>/dev/null || true)
+    git -C "$SUBFLAKE_DIR" push || return
   fi
   emph
   printf 'top-level: Rebase unpushed commits\n'
   regular
-  if [ -n "$msg" ] &&
-    [ -n "$(git log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
-    if [ "$has_subflake" = true ]; then
-      git add "$SUBFLAKE"
-    fi
+  if [ "$is_submodule" = true ] && [ -n "$msg" ] &&
+    [ -n "$(git -C "$TOPLEVEL_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+    git -C "$TOPLEVEL_DIR" add "$SUBFLAKE_DIR"
     # Mirror last submodule’s Git commit message on top-level’s last commit
-    git commit --amend --message "$msg"
+    git -C "$TOPLEVEL_DIR" commit --amend --message "$msg"
   fi
-  rebase_unpushed .
+  rebase_unpushed "$TOPLEVEL_DIR"
 }
 
-if [ -d "$SUBFLAKE" ] && [ -e "$SUBFLAKE/.git" ]; then
-  has_subflake=true
-else
+detect_layout
+if [ "$has_subflake" = false ]; then
   emph
-  printf 'No %s Git submodule found in %s (standalone mode)\n' "$SUBFLAKE" "$(pwd)"
+  printf 'Single flake repo mode (%s)\n' "$TOPLEVEL_DIR"
   regular
 fi
 
@@ -396,7 +520,8 @@ update_inputs=false     # Whether to update flake inputs
 rebuild_system=false    # Has the user explicitly asked to rebuild the system
 rebuild_home=false      # Has the user explicitly asked to rebuild the home
 push_repositories=false # Whether to push the Git repositories after update
-local_mode=false        # Override ./public locally without pushing (auto-enabled offline)
+local_mode=false        # Override local public repo without pushing
+offline_mode=false      # Full offline rebuild (--offline, auto-enabled when fetch fails)
 power_state=''          # Whether to suspend, turn off or reboot the computer
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -408,6 +533,7 @@ while [ "$#" -gt 0 ]; do
     emph
     printf 'You can exit the shell to get back to previous working directory\n'
     regular
+    cd "$EDIT_DIR" || exit
     if [ -n "${2:-}" ] && [ -d "$2" ]; then
       cd "$2" || exit
     fi
@@ -433,8 +559,12 @@ while [ "$#" -gt 0 ]; do
   p | pu | push)
     push_repositories=true
     ;;
-  loc | local | offline)
+  loc | local)
     local_mode=true
+    ;;
+  offl | offline)
+    local_mode=true
+    offline_mode=true
     ;;
   sus | sleep | suspend)
     power_state="suspend"
@@ -463,13 +593,17 @@ if [ -n "$commit_msg" ] || {
 fi
 
 strong
+printf 'Layout: %s (top-level: %s%s)\n' \
+  "$(if [ "$has_subflake" = true ]; then if [ "$is_submodule" = true ]; then printf 'submodule'; else printf 'sibling'; fi; else printf 'standalone'; fi)" \
+  "$TOPLEVEL_DIR" \
+  "$(if [ "$has_subflake" = true ]; then printf ', %s: %s' "$SUBFLAKE_INPUT" "$SUBFLAKE_DIR"; fi)"
 printf 'Update Nix Flake inputs: %s\n' "$update_inputs"
 printf 'Rebuild NixOS system: %s\n' "$rebuild_system"
 printf 'Rebuild Home Manager home: %s\n' "$rebuild_home"
 printf 'Commit message: "%s"\n' "$commit_msg"
 printf 'Commit type: "%s"\n' "$commit_type"
 printf 'Push Git repositories: %s\n' "$push_repositories"
-printf 'Local/offline mode: %s\n' "$local_mode"
+printf 'Local mode: %s (offline: %s)\n' "$local_mode" "$offline_mode"
 printf 'Power state change: "%s"\n' "$power_state"
 regular
 
@@ -481,8 +615,8 @@ fi
 _inhibit_start
 
 # Fetch synchronously before mutating git to avoid index.lock races and garbled output
-if [ "$local_mode" = false ]; then
-  fetch_recurse || true
+if [ "$local_mode" = false ] && [ "$offline_mode" = false ]; then
+  fetch_repos || true
 fi
 if [ "$update_inputs" = true ]; then
   update_subflake_inputs || exit
@@ -507,9 +641,9 @@ if [ "$rebuild_home" = true ]; then
   rebuild_home_cmd || exit
 fi
 if [ "$push_repositories" = true ]; then
-  if [ "$local_mode" = true ]; then
+  if [ "$local_mode" = true ] || [ "$offline_mode" = true ]; then
     emph
-    printf 'Local mode: skipping git push\n'
+    printf 'Local/offline mode: skipping git push\n'
     regular
   else
     # Rebase interactively before pushing, if not doing any other operations
@@ -520,24 +654,33 @@ if [ "$push_repositories" = true ]; then
     fi
     if [ "$has_subflake" = true ]; then
       emph
-      printf '%s: Push subflake repository\n' "$SUBFLAKE"
+      printf '%s: Push subflake repository\n' "$SUBFLAKE_INPUT"
       regular
-      git -C "$SUBFLAKE" push || exit
+      git -C "$SUBFLAKE_DIR" push || exit
       # Sync top-level flake.lock with the newly pushed subflake revision if needed
-      update_toplevel_inputs "$SUBFLAKE" || exit
-      if has_repo_changed . "$SUBFLAKE" flake.lock; then
-        git add "$SUBFLAKE" flake.lock
-        if [ -n "$(git log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
-          git commit --amend --no-edit
+      update_toplevel_inputs "$SUBFLAKE_INPUT" || exit
+      if [ "$is_submodule" = true ]; then
+        if has_repo_changed "$TOPLEVEL_DIR" "$SUBFLAKE_DIR" flake.lock; then
+          git -C "$TOPLEVEL_DIR" add "$SUBFLAKE_DIR" flake.lock
+          if [ -n "$(git -C "$TOPLEVEL_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+            git -C "$TOPLEVEL_DIR" commit --amend --no-edit
+          else
+            git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update $SUBFLAKE_INPUT"
+          fi
+        fi
+      elif has_repo_changed "$TOPLEVEL_DIR" flake.lock; then
+        git -C "$TOPLEVEL_DIR" add flake.lock
+        if [ -n "$(git -C "$TOPLEVEL_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+          git -C "$TOPLEVEL_DIR" commit --amend --no-edit
         else
-          git commit --message "flake.lock: update $SUBFLAKE"
+          git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update $SUBFLAKE_INPUT"
         fi
       fi
     fi
     emph
     printf 'top-level: Push flake repository\n'
     regular
-    git push
+    git -C "$TOPLEVEL_DIR" push
   fi
 fi
 if [ -n "$power_state" ]; then

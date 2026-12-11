@@ -40,14 +40,17 @@ in
           gitleaks
           gnused
           home-manager
+          jq
           nix
           nixos-rebuild
           openssh
           systemd
         ];
         text = ''
-          cd ${lib.escapeShellArg config.location.root} || exit 1
-          SUBFLAKE=${config.location.public}
+          ROOT_DIR=${lib.escapeShellArg config.location.root}
+          PRIVATE_DIR=${lib.escapeShellArg config.location.private}
+          PUBLIC_DIR=${lib.escapeShellArg config.location.public}
+          SUBFLAKE_INPUT="public"
           ${readScript ./script/configure.sh}
         '';
       };
