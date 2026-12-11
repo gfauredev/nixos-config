@@ -239,10 +239,10 @@ is needed, as in the example `private/`.
     [demo](https://demo.actualbudget.org)
   - Implement also as Chromium PWAs to compare
 
-- [ ] Fix completions after sudo in Nushell
-- [ ] Ensure Nushell properly uses all the fish and carapace completions,
+- [x] Fix completions after sudo in Nushell
+- [x] Ensure Nushell properly uses all the fish and carapace completions,
       currently, a lot don’t work properly like ip, nft…
-- [ ] Ensure closing laptop lid while no external monitors are plugged always
+- [x] Ensure closing laptop lid while no external monitors are plugged always
       locks session, even with active idle or sleep inhibitors
 
 - [ ] Keyd

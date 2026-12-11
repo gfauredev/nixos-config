@@ -372,6 +372,15 @@
                     c.systemd.services.autobrr.bindsTo or [ ]
                   )) "Autobrr must bind fail-closed to nftables.service"
                 )
+                ++ check (builtins.elem "/share/fish" (
+                  c.environment.pathsToLink or [ ]
+                )) "environment.pathsToLink must include /share/fish for completion discovery"
+                ++ lib.optionals ((c.services.logind.settings.Login.HandleLidSwitch or "") == "suspend") (
+                  check c.services.acpid.enable "laptop must enable services.acpid for inhibitor-proof lid-close locking"
+                  ++ check (
+                    c.services.acpid.handlers ? lid-close-lock
+                  ) "laptop must define services.acpid.handlers.lid-close-lock"
+                )
               )
               ++ lib.optionals isLive (
                 check (
@@ -417,6 +426,11 @@
                 check (
                   (c.programs.firefox.policies.Preferences."browser.taskbarTabs.enabled" or false) == true
                 ) "Firefox Taskbar Tabs must be enabled"
+              )
+              ++ lib.optionals (c.programs.carapace.enable or false) (
+                check (
+                  c.xdg.configFile ? "carapace/specs/nft.yaml"
+                ) "Carapace nft.yaml completion spec must be installed"
               );
 
             securityFailures = lib.concatLists (
