@@ -66,12 +66,56 @@ let
   mouse = {
     mouse = true;
   };
+  lidCloseLock = pkgs.writeShellApplication {
+    name = "lid-close-lock";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+      pkgs.playerctl
+      pkgs.procps
+      pkgs.systemd
+    ];
+    text = ''
+      drm_dir="''${DRM_CLASS_DIR:-/sys/class/drm}"
+      saw_drm=0
+      for status_file in "$drm_dir"/card*-*/status; do
+        [ -r "$status_file" ] || continue
+        saw_drm=1
+        conn=$(basename "$(dirname "$status_file")")
+        conn="''${conn#card*-}"
+        case "$conn" in
+        eDP-* | LVDS-* | DSI-* | Writeback-* | Virtual-*) continue ;;
+        esac
+        if [ "$(cat "$status_file" 2>/dev/null || true)" = "connected" ]; then
+          exit 0
+        fi
+      done
+      if [ "$saw_drm" -eq 0 ] && command -v hyprctl >/dev/null 2>&1; then
+        ext_count=$(hyprctl monitors -j 2>/dev/null | jq '[.[] | select((.disabled // false | not) and (.name | test("^(eDP|LVDS|DSI|FALLBACK|HEADLESS|NOOP)") | not))] | length' 2>/dev/null || printf '0')
+        if [ "''${ext_count:-0}" -gt 0 ]; then
+          exit 0
+        fi
+      fi
+      # Lock immediately (bypasses idle/sleep/lid inhibitors); fall back to direct hyprlock if hypridle is inactive
+      ${config.wayland.lock-session} || true
+      (timeout 2 ${audio.play.pause} >/dev/null 2>&1 &)
+      if ! pidof hyprlock >/dev/null 2>&1; then
+        (
+          sleep 0.25
+          if ! pidof hyprlock >/dev/null 2>&1; then
+            exec ${config.wayland.lock}
+          fi
+        ) >/dev/null 2>&1 </dev/null &
+      fi
+    '';
+  };
 in
 {
   home.packages = with pkgs; [
     jq # Interpret `hyprctl -j` JSON in keybindings
     hyprutils # Hypr ecosystem utilities
     hyprcursor # Modern cursor engine
+    lidCloseLock # Lock on lid close when no external monitor is plugged
   ];
 
   wayland.windowManager.hyprland = {
@@ -218,6 +262,10 @@ in
           (mkExecBindOpts repeatingLocked "F15" audio.speaker.lower "Reduce default speaker volume")
           (mkExecBindOpts repeatingLocked "F17" audio.mic.LOWER "Reduce strongly default microphone volume")
           (mkExecBindOpts repeatingLocked "F19" audio.mic.lower "Reduce default microphone volume")
+          # Laptop lid switch (always locks when undocked, even with active idle/sleep inhibitors)
+          (mkExecBindOpts locked "switch:on:Lid Switch" (lib.getExe lidCloseLock)
+            "Lock session on lid close when no external monitor is plugged"
+          )
           # Mouse
           (mkBindOpts mouse "SUPER + mouse:272" "hl.dsp.window.drag()" "Drag window with mouse (left click)")
           (mkBindOpts mouse "SUPER + mouse:273" "hl.dsp.window.resize()"

@@ -1,7 +1,32 @@
 {
   lib,
+  pkgs,
   ...
 }: # Common configuration for laptops
+let
+  lidCloseLock = pkgs.writeShellApplication {
+    name = "lid-close-lock-system";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.systemd
+    ];
+    text = ''
+      drm_dir="''${DRM_CLASS_DIR:-/sys/class/drm}"
+      for status_file in "$drm_dir"/card*-*/status; do
+        [ -r "$status_file" ] || continue
+        conn=$(basename "$(dirname "$status_file")")
+        conn="''${conn#card*-}"
+        case "$conn" in
+        eDP-* | LVDS-* | DSI-* | Writeback-* | Virtual-*) continue ;;
+        esac
+        if [ "$(cat "$status_file" 2>/dev/null || true)" = "connected" ]; then
+          exit 0
+        fi
+      done
+      exec loginctl lock-sessions
+    '';
+  };
+in
 {
   imports = [ ./pc.nix ];
   nix.settings = {
@@ -13,6 +38,20 @@
   services = {
     fprintd.enable = lib.mkDefault true; # Support fingerprint readers
     illum.enable = true; # Brightness control
-    logind.settings.Login.HandleLidSwitch = "suspend";
+    logind.settings.Login = {
+      HandleLidSwitch = "suspend";
+      HandleLidSwitchExternalPower = "suspend";
+      HandleLidSwitchDocked = "ignore";
+      LidSwitchIgnoreInhibited = true;
+    };
+    # Always lock all sessions on lid close when no external monitors are plugged,
+    # even when sleep/idle/lid inhibitors (e.g. inhib, backup, cfg, media) block suspend
+    acpid = {
+      enable = true;
+      handlers.lid-close-lock = {
+        event = "button/lid.*close";
+        action = lib.getExe lidCloseLock;
+      };
+    };
   };
 }
