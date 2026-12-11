@@ -431,6 +431,7 @@ in
         runtimeInputs = [
           pkgs.bubblewrap
           pkgs.coreutils
+          pkgs.direnv
           pkgs.findutils
           pkgs.nftables
           pkgs.passt
@@ -657,6 +658,9 @@ in
               \( -name '.*' -prune -print0 \)
           )
           LC_ALL=C sort -o "$dotfiles_before" "$dotfiles_before"
+          # Reference time for the direnv check below (compared to ctime, which the agent cannot backdate)
+          session_stamp=$(mktemp)
+          trap 'rm -f "$dotfiles_before" "$dotfiles_after" "$session_stamp"' EXIT
 
           # Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
           rc=0
@@ -675,6 +679,25 @@ in
           if [ -n "$new_dotfiles" ]; then
             printf '\nWARN (%s): new hidden path(s) created in workspace (inspect before opening in hx/direnv/git):\n%s\n' \
               "${prog}" "$new_dotfiles" >&2
+          fi
+
+          # direnv trusts only the .envrc content, but `use flake` evaluates flake.nix/devShell shellHook
+          # unsandboxed on the next `cd`: revoke the allow when the agent touched Nix environment files
+          changed_env=$(find "$pwd_real" -mindepth 1 \
+            \( -type d \( -name node_modules -o -name target -o -name __pycache__ -o -name '.*' \) -prune \) -o \
+            \( -type f \( -name '*.nix' -o -name flake.lock -o -name 'devenv.*' -o -name devshell.toml \) \
+            -cnewer "$session_stamp" -print \) 2>/dev/null || true)
+          if [ -n "$changed_env" ]; then
+            rc_dir="$pwd_real"
+            while [ "$rc_dir" != "$home_real" ] && [ "$rc_dir" != / ]; do
+              if [ -f "$rc_dir/.envrc" ]; then
+                direnv deny "$rc_dir/.envrc" 2>/dev/null || true
+                printf '\nWARN (%s): Nix environment file(s) changed, direnv allow revoked for %s (review, then run "direnv allow"):\n%s\n' \
+                  "${prog}" "$rc_dir/.envrc" "$changed_env" >&2
+                break
+              fi
+              rc_dir=$(dirname -- "$rc_dir")
+            done
           fi
           exit "$rc"
         '';
