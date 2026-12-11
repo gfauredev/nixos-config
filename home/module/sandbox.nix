@@ -295,7 +295,6 @@ let
         exec ${pkgs.passt}/bin/pasta \
           --quiet \
           --config-net \
-          --no-pidns \
           --map-host-loopback none \
           --map-guest-addr none \
           --dns-forward 169.254.1.1 \
@@ -466,7 +465,6 @@ in
           pasta_args=(
             --quiet
             --config-net
-            --no-pidns
             --map-host-loopback none
             --map-guest-addr none
             --dns-forward 169.254.1.1
