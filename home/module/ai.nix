@@ -48,15 +48,122 @@ let
       }
     ];
   };
+  antigravity-sandboxed = mkAgent {
+    package = pkgs-unstable.antigravity-cli;
+    stateDirs = [
+      {
+        base = "home";
+        path = ".gemini";
+      }
+      {
+        base = "xdgConfig";
+        path = "Antigravity";
+      }
+      {
+        base = "xdgConfig";
+        path = "antigravity";
+      }
+      {
+        base = "xdgData";
+        path = "antigravity";
+      }
+      {
+        base = "xdgState";
+        path = "antigravity";
+      }
+      {
+        base = "xdgCache";
+        path = "antigravity";
+      }
+    ];
+    allowedEnvVars = [
+      "ANTIGRAVITY_API_KEY"
+      "GEMINI_API_KEY"
+      "GOOGLE_API_KEY"
+      "GOOGLE_CLOUD_LOCATION"
+      "GOOGLE_CLOUD_PROJECT"
+    ];
+  };
+  claude-sandboxed = mkAgent {
+    package = pkgs-unstable.claude-code;
+    stateDirs = [
+      {
+        base = "home";
+        path = ".claude";
+      }
+      {
+        base = "xdgConfig";
+        path = "claude";
+      }
+      {
+        base = "xdgData";
+        path = "claude";
+      }
+      {
+        base = "xdgState";
+        path = "claude";
+      }
+      {
+        base = "xdgCache";
+        path = "claude";
+      }
+    ];
+    stateFiles = [
+      {
+        base = "home";
+        path = ".claude.json";
+        defaultContent = "{}\n";
+      }
+    ];
+    allowedEnvVars = [
+      "ANTHROPIC_API_KEY"
+      "ANTHROPIC_BASE_URL"
+      "ANTHROPIC_MODEL"
+      "CLAUDE_CODE_USE_BEDROCK"
+      "CLAUDE_CODE_USE_VERTEX"
+      "CLAUDE_CONFIG_DIR"
+    ];
+  };
+  codex-sandboxed = mkAgent {
+    package = pkgs-unstable.codex;
+    stateDirs = [
+      {
+        base = "home";
+        path = ".codex";
+      }
+      {
+        base = "xdgConfig";
+        path = "codex";
+      }
+      {
+        base = "xdgData";
+        path = "codex";
+      }
+      {
+        base = "xdgState";
+        path = "codex";
+      }
+      {
+        base = "xdgCache";
+        path = "codex";
+      }
+    ];
+    allowedEnvVars = [
+      "AZURE_OPENAI_API_KEY"
+      "CODEX_API_KEY"
+      "CODEX_HOME"
+      "OPENAI_API_KEY"
+    ];
+  };
 in
 {
   home.packages = [
     opencode-sandboxed # Sandboxed LLM coding agent CLI
     pi-sandboxed # Sandboxed coding agent CLI
+    antigravity-sandboxed # Sandboxed Antigravity coding agent CLI
+    claude-sandboxed # Sandboxed Claude Code coding agent CLI
+    codex-sandboxed # Sandboxed OpenAI Codex coding agent CLI
     pkgs-unstable.llama-cpp
     pkgs-unstable.whisper-cpp # STT
-    pkgs-unstable.antigravity-cli # TODO Sandbox
-    pkgs-unstable.claude-code # TODO Sandbox
-    pkgs-unstable.codex # TODO Sandbox
   ];
 }

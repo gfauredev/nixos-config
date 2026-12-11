@@ -81,6 +81,8 @@ let
           "/dev/shm"
         ];
         bind.ro = [
+          "/etc/passwd"
+          "/etc/group"
           "/etc/ssl/certs" # Include host-trusted CAs (e.g. Caddy local root CA)
           "/etc/ssl/trust-source" # Host p11-kit trust store (Firefox ImportEnterpriseRoots / Chromium NSS)
           "/etc/pki" # Host PKI compatibility symlinks (/etc/pki/tls/certs/ca-bundle.crt)
@@ -88,10 +90,17 @@ let
           "/etc/static/pki" # Resolve NixOS /etc/pki/* -> /etc/static/pki symlinks inside sandbox
           "/run/current-system/sw/share/icons"
           "/run/current-system/sw/share/themes"
+          (sloth.concat' sloth.homeDir "/.themes")
+          (sloth.concat' sloth.homeDir "/.nix-profile/share/icons")
+          (sloth.concat' sloth.homeDir "/.nix-profile/share/themes")
           (sloth.concat' sloth.xdgConfigHome "/fontconfig")
           (sloth.concat' sloth.xdgConfigHome "/gtk-3.0")
           (sloth.concat' sloth.xdgConfigHome "/gtk-4.0")
           (sloth.concat' sloth.xdgConfigHome "/dconf")
+          (sloth.concat' sloth.xdgConfigHome "/qt5ct")
+          (sloth.concat' sloth.xdgConfigHome "/qt6ct")
+          (sloth.concat' sloth.xdgConfigHome "/Kvantum")
+          (sloth.concat' sloth.xdgConfigHome "/kdeglobals")
         ];
         env = {
           HOME = sloth.homeDir;
@@ -101,13 +110,16 @@ let
           XDG_STATE_HOME = sloth.xdgStateHome;
           XDG_CACHE_HOME = sloth.xdgCacheHome;
           XDG_RUNTIME_DIR = sloth.runtimeDir;
-          XDG_DATA_DIRS = "/run/current-system/sw/share";
+          XDG_DATA_DIRS = sloth.concat' sloth.homeDir "/.nix-profile/share:/run/current-system/sw/share";
           XDG_SESSION_TYPE = sloth.envOr "XDG_SESSION_TYPE" "wayland";
           XDG_CURRENT_DESKTOP = "Hyprland";
           WAYLAND_DISPLAY = sloth.envOr "WAYLAND_DISPLAY" "wayland-0";
           LANG = sloth.envOr "LANG" "en_GB.UTF-8";
           GTK_USE_PORTAL = "1";
           GTK_IM_MODULE = "simple";
+          GTK_THEME = "adw-gtk3-dark";
+          QT_QPA_PLATFORMTHEME = sloth.envOr "QT_QPA_PLATFORMTHEME" "qtct";
+          QT_STYLE_OVERRIDE = sloth.envOr "QT_STYLE_OVERRIDE" "kvantum";
           NIXOS_OZONE_WL = "1";
           XCURSOR_THEME = sloth.envOr "XCURSOR_THEME" "Bibata-Modern-Ice";
           XCURSOR_SIZE = sloth.envOr "XCURSOR_SIZE" "22";
@@ -398,9 +410,11 @@ in
       {
         package,
         stateDirs ? [ ],
+        stateFiles ? [ ],
         allowLocalPorts ? [ ],
         allowLanCidrs ? [ ],
         allowedEnvVars ? [ ],
+        extraEnv ? { },
       }:
       let
         exe = lib.getExe package;
@@ -421,7 +435,34 @@ in
             mkdir -p "$state_dir"
             bwrap_args+=(--bind "$state_dir" "$state_dir")
           '';
+        renderStateFile =
+          entry:
+          let
+            baseVar =
+              stateBaseVar.${entry.base}
+                or (throw "mkAgent: invalid stateFiles base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
+            relPath = lib.removePrefix "/" entry.path;
+            defaultContent = entry.defaultContent or "";
+          in
+          assert lib.assertMsg (
+            !(lib.hasInfix ".." relPath) && relPath != ""
+          ) "mkAgent: stateFiles path must be a non-empty relative path without '..': ${entry.path}";
+          ''
+            state_file="${baseVar}/"${lib.escapeShellArg relPath}
+            mkdir -p "$(dirname -- "$state_file")"
+            if [ ! -e "$state_file" ]; then
+              printf '%s' ${lib.escapeShellArg defaultContent} > "$state_file"
+              chmod 0600 "$state_file"
+            fi
+            bwrap_args+=(--bind "$state_file" "$state_file")
+          '';
         stateDirMounts = lib.concatMapStringsSep "\n" renderStateDir stateDirs;
+        stateFileMounts = lib.concatMapStringsSep "\n" renderStateFile stateFiles;
+        extraEnvFlags = lib.concatStringsSep "\n" (
+          lib.mapAttrsToList (
+            k: v: "bwrap_args+=(--setenv ${lib.escapeShellArg k} ${lib.escapeShellArg v})"
+          ) extraEnv
+        );
         defaultPortsStr = lib.concatMapStringsSep " " toString allowLocalPorts;
         defaultLanCidrsStr = lib.concatStringsSep " " allowLanCidrs;
         defaultEnvVarsStr = lib.concatStringsSep " " allowedEnvVars;
@@ -439,6 +480,8 @@ in
         text = ''
           pwd_real=$(realpath -e "$PWD")
           home_real=$(realpath -e "$HOME")
+          outer_uid=$(id -u)
+          outer_gid=$(id -g)
 
           case "$pwd_real" in
           "$home_real"/*/*) ;;
@@ -538,6 +581,8 @@ in
 
           bwrap_args=(
             --unshare-user
+            --uid "$outer_uid"
+            --gid "$outer_gid"
             --cap-drop ALL
             --unshare-ipc
             --unshare-pid
@@ -605,9 +650,11 @@ in
               bwrap_args+=(--setenv "$var" "''${!var}")
             fi
           done
+          ${extraEnvFlags}
 
-          # Mount only the agent's own state directories
+          # Mount only the agent's own state directories & files
           ${stateDirMounts}
+          ${stateFileMounts}
 
           # Handle hidden entries under $PWD:
           # - .git directories are mounted read-only with hooks & config/config.worktree shadowed
