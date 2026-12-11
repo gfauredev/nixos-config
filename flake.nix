@@ -302,6 +302,13 @@
                   c.users.users.root.hashedPassword == null && c.users.users.root.password == null
                 ) "root login password must be disabled"
                 ++ check c.networking.firewall.enable "networking.firewall must be enabled"
+                ++ check (
+                  c.networking.firewall.checkReversePath == "loose"
+                ) "networking.firewall.checkReversePath must be loose for WireGuard/VPN compatibility"
+                ++ check (lib.hasInfix "wg*" c.networking.firewall.extraReversePathFilterRules) "networking.firewall.extraReversePathFilterRules must allow VPN tunnel interfaces"
+                ++ check (
+                  c.environment.etc ? "request-key.conf"
+                ) "environment.etc.\"request-key.conf\" must configure CIFS kernel upcalls"
                 ++ check (!c.boot.loader.systemd-boot.editor) "systemd-boot editor must be disabled"
                 ++ lib.optionals c.boot.lanzaboote.enable (
                   check (!(c.boot.lanzaboote.settings.editor or true)) "Lanzaboote boot entry editor must be disabled"
@@ -396,6 +403,20 @@
                 ++ check (
                   c.xdg.configFile ? "awatcher/config.toml"
                 ) "awatcher config must be written to ~/.config/awatcher/config.toml"
+              )
+              ++ lib.optionals (c ? stylix && c.stylix.enable) (
+                check ((c.gtk.theme.name or "") == "adw-gtk3-dark") "desktop GTK theme must be adw-gtk3-dark"
+                ++ check (
+                  (c.dconf.settings."org/gnome/desktop/interface".color-scheme or "") == "prefer-dark"
+                ) "desktop dconf color-scheme must be prefer-dark"
+                ++ check (
+                  (c.qt.platformTheme.name or null) == "qtct"
+                ) "desktop Qt platformTheme must be enabled (qtct)"
+              )
+              ++ lib.optionals (c.programs.firefox.enable or false) (
+                check (
+                  (c.programs.firefox.policies.Preferences."browser.taskbarTabs.enabled" or false) == true
+                ) "Firefox Taskbar Tabs must be enabled"
               );
 
             securityFailures = lib.concatLists (

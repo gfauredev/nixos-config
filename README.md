@@ -210,23 +210,23 @@ is needed, as in the example `private/`.
 
 ## To Do
 
-- [ ] Ensure `configure.sh` works for new sibling private/ public/ repos
+- [x] Ensure `configure.sh` works for new sibling private/ public/ repos
       architecture (previously public was a submodule of private)
-- [ ] Allow offline rebuilds with `configure.sh`, probably something like
+- [x] Allow offline rebuilds with `configure.sh`, probably something like
       `--override-input public path:../public`
-- [ ] Ensure SMB/CIFS usable, properly configured
-- [ ] Ensure firewall don’t block VPN, including WireGuard ones
-- [ ] Ensure sandboxed apps don’t run as root, preferably as my user or similar
-- [ ] Sandbox antigravity, claude, codex
-- [ ] (Hyprland) When window is moved out of group via vertical/horizontal move
+- [x] Ensure SMB/CIFS usable, properly configured
+- [x] Ensure firewall don’t block VPN, including WireGuard ones
+- [x] Ensure sandboxed apps don’t run as root, preferably as my user or similar
+- [x] Sandbox antigravity, claude, codex
+- [x] (Hyprland) When window is moved out of group via vertical/horizontal move
       keybind, divide the own group height/width to fit that window; especially,
       should properly place window above/below group when removed via up/down
       keybind, even if there’s no window above/below it currently
-- [ ] In text editors, start harper LSP automatically in supported files, don’t
+- [x] In text editors, start harper LSP automatically in supported files, don’t
       start ltex-ls-plus automatically but allow starting it manually at will
-- [ ] Ensure proper dark theme everywhere, prevent bugs like background and
+- [x] Ensure proper dark theme everywhere, prevent bugs like background and
       foreground with same lightness / illegibly low contrast
-- [ ] Implement web apps with no (or electron) desktop version as Firefox
+- [x] Implement web apps with no (or electron) desktop version as Firefox
       Taskbar Tabs (potentially in Containers), with quick launch desktop
       entries
   - [ProtonMail](https://mail.proton.me)
