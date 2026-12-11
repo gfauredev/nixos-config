@@ -122,7 +122,7 @@ in
     stalled-download-timeout = 30; # Avoid falling back to source builds on transient stalls
     download-attempts = 3; # Quickly go offline if substitute not reachable
     build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
-    netrc-file = "/etc/nix/netrc"; # TODO Verify security, currently owned by root:root, mode 600
+    # netrc-file = "/etc/nix/netrc"; # Owned by root:root, mode 600
   };
   systemd = {
     tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
