@@ -73,7 +73,16 @@ rec {
   };
   p = {
     name = "pim"; # Personal Information Management
-    # empty = config.organization.email.cmd; # Exec if focused + empty
+    empty =
+      if config ? organization && config.organization.email.cmd != null then
+        config.organization.email.cmd
+      else
+        config.launch.app; # Exec if focused + empty
+    already =
+      if config ? organization && config.organization.calendar.cmd != null then
+        config.organization.calendar.cmd
+      else
+        config.launch.app; # Exec if already focusing workspace
     icon = "";
   };
   XF86Mail = p;

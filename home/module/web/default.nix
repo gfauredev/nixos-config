@@ -34,6 +34,7 @@ let
       AutofillCreditCardEnabled = false;
       BlockThirdPartyCookies = true;
       BookmarkBarEnabled = false;
+      BrowserThemeColor = "#000000"; # Pitch-black OLED window chrome
       BuiltInDnsClientEnabled = false;
       DefaultBrowserSettingEnabled = false;
       DnsOverHttpsMode = "off"; # Use system-wide Blocky DoH resolver instead
@@ -55,6 +56,7 @@ let
     {
       app.package = wrapFlags pkgs.ungoogled-chromium [
         "--enable-features=WebRTCPipeWireCapturer"
+        "--force-dark-mode"
       ];
       flatpak.appId = "io.github.ungoogled_software.ungoogled_chromium";
       dbus.policies = {
@@ -78,6 +80,10 @@ let
   );
 in
 {
+  imports = [
+    ./webapp.nix # Firefox Taskbar Tabs & Chromium PWA web apps
+  ];
+
   options.browser =
     with lib;
     let
@@ -246,8 +252,11 @@ in
           Preferences = {
             "browser.download.folderList" = 2;
             "browser.download.useDownloadDir" = false; # Always prompt where to save
+            "browser.taskbarTabs.enabled" = true; # Enable Firefox Web Apps (Taskbar Tabs) on Linux
             # "browser.download.dir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
             # "browser.download.lastDir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
+            "layout.css.prefers-color-scheme.content-override" = 0; # Prefer dark web content
+            "ui.systemUsesDarkTheme" = 1; # Enforce dark Firefox UI
             "media.peerconnection.ice.default_address_only" = true; # Prevent WebRTC local/VPN IP leak
             "media.peerconnection.ice.no_host" = true;
             "media.peerconnection.ice.proxy_only_if_behind_proxy" = true;
@@ -289,6 +298,26 @@ in
               color = "pink";
               icon = "cart";
               id = 5;
+            };
+            discord = {
+              id = 6;
+              color = "purple";
+              icon = "circle";
+            };
+            fluxer = {
+              id = 7;
+              color = "turquoise";
+              icon = "circle";
+            };
+            whatsapp = {
+              id = 8;
+              color = "green";
+              icon = "circle";
+            };
+            teams = {
+              id = 9;
+              color = "blue";
+              icon = "briefcase";
             };
           };
           containersForce = true; # Forces overrides containers config
