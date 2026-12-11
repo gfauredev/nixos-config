@@ -48,6 +48,41 @@ let
       fi
     '';
   };
+  hx-ltex = pkgs.writeShellApplication {
+    name = "hx-ltex";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.git
+    ];
+    text = ''
+      action="''${1:-toggle}"
+      root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+      marker="$root/.ltex.ignore"
+      case "$action" in
+      on | start | enable)
+        : > "$marker"
+        printf 'LTeX+ enabled (%s)\n' "$marker"
+        ;;
+      off | stop | disable)
+        rm -f "$marker" .ltex.ignore
+        printf 'LTeX+ disabled (%s)\n' "$marker"
+        ;;
+      toggle)
+        if [ -e "$marker" ] || [ -e .ltex.ignore ]; then
+          rm -f "$marker" .ltex.ignore
+          printf 'LTeX+ disabled (%s)\n' "$marker"
+        else
+          : > "$marker"
+          printf 'LTeX+ enabled (%s)\n' "$marker"
+        fi
+        ;;
+      *)
+        printf 'Usage: hx-ltex [on|off|toggle]\n' >&2
+        exit 2
+        ;;
+      esac
+    '';
+  };
 in
 {
   programs.helix = {
@@ -56,6 +91,7 @@ in
     defaultEditor = true;
     extraPackages = config.editor.commonPackages ++ [
       hx-blame
+      hx-ltex
       hx-open-latest-pdf
     ];
     settings = {
@@ -182,6 +218,15 @@ in
               # "#" sub mode (shell or files related commands)
               # Open most recently edited PDF file
               p = ":run-shell-command hx-open-latest-pdf";
+              # Start / stop LTeX+ LSP manually on demand (uses gitignored .ltex.ignore marker)
+              l = [
+                ":sh hx-ltex on"
+                ":lsp-restart"
+              ];
+              L = [
+                ":sh hx-ltex off"
+                ":lsp-restart"
+              ];
             };
             z = {
               # View mode
@@ -240,6 +285,17 @@ in
               "--wrap-text"
             ];
           };
+          mkHarperLang = name: language-servers: {
+            inherit name;
+            language-servers = language-servers ++ [ "harper" ];
+          };
+          mkProseLang = name: language-servers: {
+            inherit name;
+            language-servers = language-servers ++ [
+              "harper"
+              "ltex"
+            ];
+          };
         in
         [
           {
@@ -276,28 +332,30 @@ in
             language-servers = [
               "ty"
               "ruff"
+              "harper"
             ];
             auto-format = true;
           }
           {
             name = "typst";
-            # ltex-ls-plus is installed globally and configured below, but omitted here to avoid
-            # JVM autostart on every file; opt in per project via .helix/languages.toml when needed.
+            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l` / `hx-ltex on`
             language-servers = [
               "tinymist"
               "harper"
+              "ltex"
             ];
             formatter = typstyle;
             auto-format = true;
           }
           {
             name = "markdown";
-            # ltex-ls-plus is available on demand via project .helix/languages.toml
+            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l` / `hx-ltex on`
             language-servers = [
               "marksman"
               # "markdown-oxide"
               # "rumdl"
               "harper"
+              "ltex"
             ];
             formatter = deno-fmt;
             auto-format = true;
@@ -306,6 +364,7 @@ in
             name = "cpp";
             language-servers = [
               "clangd"
+              "harper"
             ];
             auto-format = true;
           }
@@ -317,6 +376,7 @@ in
             ];
             language-servers = [
               "clangd"
+              "harper"
             ];
             auto-format = true;
           }
@@ -324,6 +384,7 @@ in
             name = "java";
             language-servers = [
               "jdtls"
+              "harper"
             ];
             formatter = google-java-format;
             auto-format = true;
@@ -341,6 +402,7 @@ in
             language-servers = [
               ts-lsp
               "biome"
+              "harper"
             ];
             auto-format = true;
           }
@@ -349,6 +411,7 @@ in
             language-servers = [
               ts-lsp
               "biome"
+              "harper"
             ];
             auto-format = true;
           }
@@ -357,6 +420,16 @@ in
             language-servers = [
               ts-lsp
               "biome"
+              "harper"
+            ];
+            auto-format = true;
+          }
+          {
+            name = "tsx";
+            language-servers = [
+              ts-lsp
+              "biome"
+              "harper"
             ];
             auto-format = true;
           }
@@ -364,6 +437,7 @@ in
             name = "git-commit";
             language-servers = [
               "harper"
+              "ltex"
             ];
             auto-format = true;
           }
@@ -373,6 +447,15 @@ in
               "harper"
             ];
             auto-format = true;
+          }
+          {
+            name = "plaintext";
+            scope = "text.plain";
+            file-types = [ "txt" ];
+            language-servers = [
+              "harper"
+              "ltex"
+            ];
           }
           {
             name = "plantuml";
@@ -402,6 +485,50 @@ in
             formatter = sql-formatter;
             auto-format = true;
           }
+          # Additional Harper-supported languages (preserving Helix's default LSPs)
+          (mkProseLang "asciidoc" [ ])
+          (mkProseLang "html" [
+            "vscode-html-language-server"
+            "superhtml"
+          ])
+          (mkProseLang "latex" [ "texlab" ])
+          (mkProseLang "mail" [ ])
+          (mkProseLang "org" [ ])
+          (mkHarperLang "c-sharp" [ "omnisharp" ])
+          (mkHarperLang "clojure" [ "clojure-lsp" ])
+          (mkHarperLang "cmake" [
+            "neocmakelsp"
+            "cmake-language-server"
+          ])
+          (mkHarperLang "dart" [ "dart" ])
+          (mkHarperLang "elixir" [ "elixir-ls" ])
+          (mkHarperLang "gleam" [ "gleam" ])
+          (mkHarperLang "go" [
+            "gopls"
+            "golangci-lint-lsp"
+          ])
+          (mkHarperLang "groovy" [ ])
+          (mkHarperLang "haskell" [ "haskell-language-server" ])
+          (mkHarperLang "hcl" [ "terraform-ls" ])
+          (mkHarperLang "jjdescription" [ ])
+          (mkHarperLang "kotlin" [ "kotlin-language-server" ])
+          (mkHarperLang "lua" [ "lua-language-server" ])
+          (mkHarperLang "php" [ "intelephense" ])
+          (mkHarperLang "powershell" [ ])
+          (mkHarperLang "r" [ "r" ])
+          (mkHarperLang "ruby" [
+            "ruby-lsp"
+            "solargraph"
+          ])
+          (mkHarperLang "rust" [ "rust-analyzer" ])
+          (mkHarperLang "scala" [ "metals" ])
+          (mkHarperLang "solidity" [ "solc" ])
+          (mkHarperLang "swift" [ "sourcekit-lsp" ])
+          (mkHarperLang "toml" [
+            "taplo"
+            "tombi"
+          ])
+          (mkHarperLang "zig" [ "zls" ])
         ];
       language-server = {
         biome = {
@@ -426,7 +553,9 @@ in
           # Disable for the rest of the document with a comment like below
           # LTeX: enabled=false
           # Resolved via $PATH (installed only on desktops via home/desktop.nix to keep JVM off headless servers)
+          # Never auto-started: requires gitignored `.ltex.ignore` marker (toggle manually with `# l` / `# L` or `hx-ltex`)
           command = "ltex-ls-plus";
+          required-root-patterns = [ ".ltex.ignore" ];
           config.ltex =
             # let ltexConfig = "${config.home.sessionVariables.XDG_CONFIG_HOME}/ltex"; in
             {
