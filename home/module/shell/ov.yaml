@@ -42,7 +42,7 @@ General:
 # String of the color name: Foreground, Background
 # Boolean: Bold, Blink, Dim, Italic, Underline
 StyleAlternate:
-  Background: "gray"
+  Background: "#181825"
 StyleHeader:
   Bold: true
 StyleOverStrike:
@@ -56,17 +56,19 @@ StyleSearchHighlight:
 StyleColumnHighlight:
   Reverse: true
 StyleMarkLine:
-  Background: "darkgoldenrod"
+  Background: "#f9e2af"
+  Foreground: "#000000"
 StyleSectionLine:
-  Background: "slateblue"
+  Background: "#313244"
+  Foreground: "#cdd6f4"
 StyleMultiColorHighlight:
-  - Foreground: "red"
-  - Foreground: "aqua"
-  - Foreground: "yellow"
-  - Foreground: "fuchsia"
-  - Foreground: "lime"
-  - Foreground: "blue"
-  - Foreground: "grey"
+  - Foreground: "#f38ba8"
+  - Foreground: "#94e2d5"
+  - Foreground: "#f9e2af"
+  - Foreground: "#cba6f7"
+  - Foreground: "#a6e3a1"
+  - Foreground: "#89b4fa"
+  - Foreground: "#bac2de"
 StyleJumpTargetLine:
   Underline: true
 

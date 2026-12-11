@@ -260,9 +260,29 @@ in
       name = "Bibata-Modern-Ice";
       size = 22;
     };
-    # Disabled due to upstream base16 treesitter styling and Firefox profile recursion
-    targets.helix.enable = false;
-    targets.firefox.enable = false;
+    targets = {
+      # Disabled due to upstream base16 treesitter styling and Firefox profile recursion
+      helix.enable = false;
+      firefox.enable = false;
+      # Upstream Stylix maps dark_1..5 to base05 (#cdd6f4, light), causing light-on-light widgets in GTK3/GTK4
+      gtk.extraCss = ''
+        @define-color dark_1 #45475a;
+        @define-color dark_2 #313244;
+        @define-color dark_3 #181825;
+        @define-color dark_4 #11111b;
+        @define-color dark_5 #000000;
+        @define-color light_1 #ffffff;
+        @define-color light_2 #cdd6f4;
+        @define-color light_3 #bac2de;
+        @define-color light_4 #a6adc8;
+        @define-color light_5 #9399b2;
+      '';
+      # Stylix auto-disables qt on standalone HM (nixosConfig == null) for non-NixOS distros; safe on NixOS
+      qt = {
+        enable = true;
+        standardDialogs = "xdgdesktopportal";
+      };
+    };
   };
 
   home.packages =
@@ -305,10 +325,34 @@ in
     mpris-proxy.enable = true;
   };
 
-  programs.git.settings.credential.helper = "${pkgs.gitFull}/bin/git-credential-libsecret";
+  programs = {
+    git.settings.credential.helper = "${pkgs.gitFull}/bin/git-credential-libsecret";
+    # Fix low-contrast / same-lightness Stylix broot skin entries (e.g. light text on #a6e3a1 green, dark gray on #181825)
+    broot.settings.skin =
+      let
+        c = config.stylix.base16Scheme;
+      in
+      {
+        help_code = lib.mkForce "${c.base05} ${c.base02}";
+        hex_ascii_graphic = lib.mkForce "${c.base15} ${c.base00}";
+        mode_command_mark = lib.mkForce "${c.base00} ${c.base08} Bold";
+        parent = lib.mkForce "${c.base15} ${c.base00}";
+        preview_match = lib.mkForce "${c.base00} ${c.base0B} Bold";
+        pruning = lib.mkForce "${c.base15} ${c.base00} Italic";
+        scrollbar_thumb = lib.mkForce "${c.base15} ${c.base00}";
+        status_error = lib.mkForce "${c.base08} ${c.base01} Bold";
+        status_normal = lib.mkForce "${c.base05} ${c.base01}";
+      };
+  };
+
+  dconf.settings."org/gnome/desktop/interface" = {
+    color-scheme = lib.mkForce "prefer-dark";
+    gtk-theme = lib.mkForce "adw-gtk3-dark";
+  };
 
   gtk = {
     enable = true; # Remove this from $HOME
+    theme.name = lib.mkForce "adw-gtk3-dark"; # Use actual dark variant of adw-gtk3
     gtk2.configLocation = "${config.xdg.configHome}/gtk-2.0/settings";
     gtk2.extraConfig = "gtk-application-prefer-dark-theme = 1";
     gtk3.extraConfig.gtk-application-prefer-dark-theme = true;

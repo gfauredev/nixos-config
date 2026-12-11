@@ -217,6 +217,7 @@ in
       #cpu.critical,
       #memory.critical {
         background-color: ${config.stylix.base16Scheme.base08};
+        color: ${config.stylix.base16Scheme.base00};
       }
       #workspaces button {
         padding-left: 0;
