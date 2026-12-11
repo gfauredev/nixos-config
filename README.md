@@ -15,6 +15,7 @@ lang: en
   - [_4._ Install from the Nix flake](#4-install-from-the-nix-flake)
   - [_5._ Set up Secure Boot](#5-set-up-secure-boot)
 - [Other configuration repositories](#other-configuration-repositories)
+- [GitHub to GitLab push mirroring](#github-to-gitlab-push-mirroring)
 - [To Do](#to-do)
 - [Documentation and learning resources](#documentation-and-learning-resources)
 
@@ -33,9 +34,10 @@ optimized for writing French, as well as English and code. There are other
 optimized layouts worth considering, such as [Ergopti](https://ergopti.fr) or
 [Optimot](https://optimot.fr).
 
-Added to that, the amazing [keyd](https://github.com/rvaiya/keyd) kernel-level
-key remapping daemon, that allows me to define system-wide Vim-like motions and
-chords. Also considering [kanata](https://github.com/jtroo/kanata).
+Added to that, the amazing [kanata](https://github.com/jtroo/kanata)
+kernel-level key remapping daemon (replacing [keyd](https://github.com/rvaiya/keyd)),
+that allows me to define system-wide Helix/Vim-like motions, layers, and
+tap-hold chords.
 
 [Hyprland](https://hyprland.org) dynamic Wayland **window manager**, to
 efficiently organize apps on monitors and workspace with the keyboard,
@@ -146,10 +148,13 @@ open (decrypt) it.
 Format the partitions, like `mkfs.fat -F 32 -n ESP /dev/…` for the `/boot` one,
 or `mkfs.btrfs --label ROOT --compress zstd:1 --subvol root …` for the root.
 
-Consider creating and mounting **subvolumes** (root, [Nix] store, users, logs
-`/var/log`, swap `/swap`…) with file system specific commands. For a Btrfs
-swapfile supporting hibernation (no `size` in NixOS `swapDevices` so the offset
-never shifts), create it with:
+Consider creating and mounting **subvolumes** (`root`, `persist` for root
+impermanence, `nix` store, `home` users, `log` `/var/log`, `swap` `/swap`…) with
+file system specific commands. On boot, `system/module/impermanence.nix`
+archives the previous `root` subvolume under `old_roots/` (pruned after 30 days)
+and creates a fresh `root` while keeping `/home` and opt-in `/persist` state
+intact. For a Btrfs swapfile supporting hibernation (no `size` in NixOS
+`swapDevices` so the offset never shifts), create it with:
 
 ```sh
 sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile
@@ -208,12 +213,51 @@ Additionally, I use a flake in a private repository for private configuration.
 It takes this (public) flake as input and extends it where private configuration
 is needed, as in the example `private/`.
 
+## GitHub to GitLab push mirroring
+
+The workflow [`.github/workflows/mirror-gitlab.yml`](./.github/workflows/mirror-gitlab.yml)
+automatically mirrors all branches and tags from this GitHub repository to
+GitLab on every push, ref deletion, or manual `workflow_dispatch`. If the
+secret is not configured yet, the job skips cleanly without failing CI.
+
+### Credentials setup
+
+1. **Create the target repository on GitLab** (e.g.
+   `https://gitlab.com/gfauredev/nixos-config`, initialized empty with no
+   README).
+2. **Create a GitLab access token** (least-privilege recommendation: a
+   **Project Access Token** under the GitLab project’s
+   *Settings → Access Tokens*):
+   - **Role:** `Maintainer` (required to force-push / update protected branches
+     such as `main`, or `Developer` if branch protection allows it)
+   - **Scopes:** `write_repository`
+   - *(Alternatively, use a Personal Access Token with the `write_repository`
+     scope if mirroring to a personal namespace where project tokens are
+     unavailable.)*
+3. **Allow force pushes on protected branches (GitLab):** under the GitLab
+   project’s *Settings → Repository → Protected branches*, enable **Allowed to
+   force push** on `main` (and any protected tags/branches) so history rewrites
+   or branch pruning from GitHub never get rejected.
+4. **Configure GitHub Actions credentials:** in this GitHub repository’s
+   *Settings → Secrets and variables → Actions*:
+   - Under **Repository secrets**, create `GITLAB_TOKEN` containing the GitLab
+     token from step 2. (The workflow passes it via a temporary `GIT_ASKPASS`
+     helper with username `oauth2` so the token never appears in URLs, logs, or
+     `.git/config`.)
+   - *(Optional)* Under **Repository variables**, override `GITLAB_REPO`
+     (default: `${{ github.repository }}`, i.e. `gfauredev/nixos-config`) or
+     `GITLAB_HOST` (default: `gitlab.com`) if the GitLab mirror uses a different
+     path or self-hosted instance.
+5. **Verify & rotate:** trigger **Actions → Mirror to GitLab → Run workflow**
+   once to verify the initial sync, and set a reminder to rotate `GITLAB_TOKEN`
+   before its GitLab expiration date.
+
 ## To Do
 
-- [ ] Ensure cached CI builds (cachix) are used to avoid local builds
-- [ ] Fix GitHub live ISO release to work with immutable releases, keep last 3
-- [ ] Ensure single press of power button suspends the PC
-- [ ] Disable keyd, use kanata instead, configure it to provide same features
+- [x] Ensure cached CI builds (cachix) are used to avoid local builds
+- [x] Fix GitHub live ISO release to work with immutable releases, keep last 3
+- [x] Ensure single press of power button suspends the PC
+- [x] Disable keyd, use kanata instead, configure it to provide same features
   - If possible, make `[` Select until letter preceded by space instead
   - Space/Esc double tap toggle
     - `overload(control, timeout(oneshot(capslock), 80, esc))`
@@ -221,10 +265,10 @@ is needed, as in the example `private/`.
     - press space, > 150ms, release space: noop
     - press space, press a symbol: use a helixmode binding
     - press a symbol, < 35ms, press space: type space
-- [ ] Setup impermanence "github:nix-community/impermanence" for / (not /home)
-- [ ] Install `nh`, configure it, use it in `configure.sh`
-- [ ] Setup GitHub to GitLab push mirroring for this config
-- [ ] Package nym (Super-anonymous routing protocol) desktop apps, install them
+- [x] Setup impermanence "github:nix-community/impermanence" for / (not /home)
+- [x] Install `nh`, configure it, use it in `configure.sh`
+- [x] Setup GitHub to GitLab push mirroring for this config
+- [x] Package nym (Super-anonymous routing protocol) desktop apps, install them
 - [x] Ensure `configure.sh` works for new sibling private/ public/ repos
       architecture (previously public was a submodule of private)
 - [x] Allow offline rebuilds with `configure.sh`, probably something like
