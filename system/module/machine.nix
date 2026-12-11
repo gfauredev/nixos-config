@@ -64,5 +64,6 @@
     smartmontools # Monitor health of drives (accessible to root/sudo)
     wireshark-cli # Wireshark CLI
     kismet # Wireless network sniffer
+    tree # Deep directory listing
   ];
 }

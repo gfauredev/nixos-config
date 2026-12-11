@@ -214,6 +214,11 @@ is needed, as in the example `private/`.
       architecture (previously public was a submodule of private)
 - [ ] Allow offline rebuilds with `configure.sh`, probably something like
       `--override-input public path:../public`
+- [ ] Ensure SMB/CIFS usable, properly configured
+- [ ] Setup GitHub to GitLab push mirroring for this config
+- [ ] Package nym (Super-anonymous routing protocol) desktop apps
+- [ ] Ensure firewall don’t block VPN, including WireGuard ones
+- [ ] Ensure sandboxed apps don’t run as root, preferably as my user or similar
 - [ ] Sandbox antigravity, claude, codex
 - [ ] (Hyprland) When window is moved out of group via vertical/horizontal move
       keybind, divide the own group height/width to fit that window; especially,
