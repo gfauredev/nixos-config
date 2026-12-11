@@ -215,8 +215,6 @@ is needed, as in the example `private/`.
 - [ ] Allow offline rebuilds with `configure.sh`, probably something like
       `--override-input public path:../public`
 - [ ] Ensure SMB/CIFS usable, properly configured
-- [ ] Setup GitHub to GitLab push mirroring for this config
-- [ ] Package nym (Super-anonymous routing protocol) desktop apps
 - [ ] Ensure firewall don’t block VPN, including WireGuard ones
 - [ ] Ensure sandboxed apps don’t run as root, preferably as my user or similar
 - [ ] Sandbox antigravity, claude, codex
@@ -240,6 +238,7 @@ is needed, as in the example `private/`.
   - Actual [localhost](https://actual.localhost) /
     [demo](https://demo.actualbudget.org)
   - Implement also as Chromium PWAs to compare
+
 - [ ] Fix completions after sudo in Nushell
 - [ ] Ensure Nushell properly uses all the fish and carapace completions,
       currently, a lot don’t work properly like ip, nft…
@@ -259,6 +258,8 @@ is needed, as in the example `private/`.
 - [ ] Setup impermanence "github:nix-community/impermanence" amnesiac root
 - [ ] Consider replacing parts of `configure.sh` with `nh`
 - [ ] Consider replacing parts of `configure.sh` with Git hooks
+- [ ] Setup GitHub to GitLab push mirroring for this config
+- [ ] Package nym (Super-anonymous routing protocol) desktop apps
 
 ## Documentation and learning resources
 
