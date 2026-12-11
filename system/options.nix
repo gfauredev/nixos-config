@@ -56,6 +56,23 @@ in
         default = [ ];
         description = "Relative directories inside each user's home bind-mounted with exec over noexec /home";
       };
+      impermanence = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Enable root (/) impermanence with Btrfs subvolume rollback on boot (keeps /home persistent)";
+        };
+        persistPath = mkOption {
+          type = types.str;
+          default = "/persist";
+          description = "Mountpoint for the persistent Btrfs subvolume backing opt-in root state";
+        };
+        oldRootsDays = mkOption {
+          type = types.ints.positive;
+          default = 30;
+          description = "Number of days to keep archived previous root Btrfs subvolumes under old_roots/";
+        };
+      };
     };
     torrent = {
       interface = mkOption {

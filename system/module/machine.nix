@@ -5,7 +5,10 @@
   ...
 }: # Configuration for actual machines, not VMs or live ISOs
 {
-  imports = [ ./filesystem.nix ];
+  imports = [
+    ./filesystem.nix
+    ./impermanence.nix
+  ];
 
   nix = {
     daemonCPUSchedPolicy = "idle";
@@ -14,10 +17,15 @@
       automatic = lib.mkDefault true; # Scheduled hard-link dedup (avoids per-write fsync)
       dates = lib.mkDefault [ "Sun *-*-* 14:00:00" ]; # Run after Saturday GC pass
     };
-    gc = {
-      automatic = lib.mkDefault true;
+    gc.automatic = lib.mkDefault false; # Managed by programs.nh.clean below
+  };
+
+  programs.nh = {
+    enable = lib.mkDefault true;
+    clean = {
+      enable = lib.mkDefault true;
       dates = lib.mkDefault "Sat *-*-* 18:00:00"; # Run after Saturday noon HM autoExpire
-      options = lib.mkDefault "--delete-older-than 7d";
+      extraArgs = lib.mkDefault "--keep-since 7d --keep 5 --no-direnv";
     };
   };
 

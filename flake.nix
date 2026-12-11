@@ -13,6 +13,13 @@
     nixpak.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     stylix.url = "github:danth/stylix/release-26.11"; # Color themes & fonts
     stylix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
+    impermanence = {
+      url = "github:nix-community/impermanence"; # Opt-in root persistence
+      inputs = {
+        nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
+        home-manager.follows = "home-manager"; # Follow Home Manager
+      };
+    };
     vicinae-extensions = {
       url = "github:vicinaehq/extensions/ca74eede9a778a9373c8f5fd221b0a5026dcd1ef"; # Pinned with npmDepsHash in vicinae/default.nix
       flake = false;
@@ -28,6 +35,7 @@
       hardware,
       nixpak,
       stylix,
+      impermanence,
       vicinae-extensions,
     }:
     let
@@ -72,6 +80,7 @@
           system = "x86_64-linux";
           nixosModules = [
             ./system/griffin.nix
+            impermanence.nixosModules.impermanence # Opt-in root persistence
             lanzaboote.nixosModules.lanzaboote # Secure boot
             hardware.nixosModules.framework-12th-gen-intel # The laptop
           ];
@@ -84,6 +93,7 @@
           system = "x86_64-linux";
           nixosModules = [
             ./system/chimera.nix
+            impermanence.nixosModules.impermanence # Opt-in root persistence
             lanzaboote.nixosModules.lanzaboote # Secure boot
           ];
           homeModule = ./home/chimera.nix;
@@ -95,6 +105,7 @@
           system = "x86_64-linux";
           nixosModules = [
             ./system/cerberus.nix
+            impermanence.nixosModules.impermanence # Opt-in root persistence
             lanzaboote.nixosModules.lanzaboote # Secure boot
           ];
           homeModule = ./home/cerberus.nix;
@@ -375,6 +386,43 @@
                 ++ check (builtins.elem "/share/fish" (
                   c.environment.pathsToLink or [ ]
                 )) "environment.pathsToLink must include /share/fish for completion discovery"
+                ++ check (builtins.elem "https://gfauredev.cachix.org" (
+                  c.nix.settings.extra-substituters or [ ]
+                )) "nix.settings.extra-substituters must include https://gfauredev.cachix.org"
+                ++ check (builtins.elem "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=" (
+                  c.nix.settings.extra-trusted-public-keys or [ ]
+                )) "nix.settings.extra-trusted-public-keys must trust gfauredev upstream nix-community key"
+                ++ check (
+                  c.programs.nh.enable && c.programs.nh.clean.enable && !c.nix.gc.automatic
+                ) "machines must enable programs.nh with nh clean replacing nix.gc.automatic"
+                ++ lib.optionals (c.filesystem.impermanence.enable or false) (
+                  check (
+                    (c.fileSystems.${c.filesystem.impermanence.persistPath}.neededForBoot or false) == true
+                  ) "impermanence persist mount must set neededForBoot = true"
+                  ++ check (
+                    c.boot.initrd.systemd.services ? btrfs-wipe-root
+                  ) "impermanence must define initrd btrfs-wipe-root service"
+                  ++ check (
+                    !(builtins.any (d: (if builtins.isAttrs d then d.directory else d) == "/home") (
+                      c.environment.persistence.${c.filesystem.impermanence.persistPath}.directories or [ ]
+                    ))
+                  ) "impermanence must target / and not manage /home"
+                )
+                ++ lib.optionals ((c.services.logind.settings.Login.HandlePowerKey or "") == "suspend") (
+                  check (
+                    (c.services.logind.settings.Login.PowerKeyIgnoreInhibited or false) == true
+                  ) "PC must set PowerKeyIgnoreInhibited = true so single power press suspends"
+                  ++ check (
+                    !c.services.keyd.enable && c.services.kanata.enable
+                  ) "PC must disable keyd and enable kanata"
+                  ++ check (lib.hasInfix "Power Button" (
+                    c.services.kanata.keyboards.default.extraDefCfg or ""
+                  )) "Kanata must exclude Power Button so systemd-logind handles power presses"
+                )
+                ++ lib.optionals (c.services.nym-vpnd.enable or false) (
+                  check (lib.hasInfix "nym*" c.networking.firewall.extraReversePathFilterRules) "firewall extraReversePathFilterRules must allow nym* tunnel interfaces"
+                  ++ check (c.systemd.services ? nym-vpnd) "services.nym-vpnd must define systemd service nym-vpnd"
+                )
                 ++ lib.optionals ((c.services.logind.settings.Login.HandleLidSwitch or "") == "suspend") (
                   check c.services.acpid.enable "laptop must enable services.acpid for inhibitor-proof lid-close locking"
                   ++ check (
@@ -431,7 +479,8 @@
                 check (
                   c.xdg.configFile ? "carapace/specs/nft.yaml"
                 ) "Carapace nft.yaml completion spec must be installed"
-              );
+              )
+              ++ check (c.programs.nh.enable or false) "Home Manager must enable programs.nh";
 
             securityFailures = lib.concatLists (
               lib.mapAttrsToList auditHost (systemNixosConfigs // syntheticNixosConfigs)
@@ -515,6 +564,9 @@
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
           default = self.nixosConfigurations.live.config.system.build.isoImage;
+          nym-vpn-core = pkgs.callPackage ./package/nym-vpn-core.nix { };
+          nym-vpn-app = pkgs.callPackage ./package/nym-vpn-app.nix { };
+          nym-wallet = pkgs.callPackage ./package/nym-wallet.nix { };
         }
       );
 
@@ -545,8 +597,9 @@
               cachix # CLI for Nix binary cache
               home-manager.packages.${system}.default
               libinput # Input debugging
-              keyd # Input debugging
+              kanata # Input remapping & debugging
               lpac # Manage eSIMs in a chip (eUICC LPA)
+              nh # Nix CLI helper
               nvme-cli # NVMe utilities
               sbctl # SecureBoot key manager, used for install with Lanzaboote
               pre-commit # Git pre-commit hook runner

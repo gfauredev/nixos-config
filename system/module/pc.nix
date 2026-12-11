@@ -137,6 +137,7 @@ in
     ./remap.nix # Remaps for PC usability
     ./print-scan.nix # Printing & scanning service
     ./i18n.nix # Internationalization
+    ./nym.nix # NymVPN daemon and CLI
   ];
 
   # Start window managers at login on first TTYs (dash login shell reads /etc/profile)
@@ -249,9 +250,12 @@ in
     fstrim.enable = lib.mkDefault true; # Trim SSDs (better lifespan)
     fwupd.enable = lib.mkDefault true; # Update firmwares
     localtimed.enable = lib.mkDefault false; # Avoid background Wi-Fi BSSID geolocation (use manual `tz`)
+    nym-vpnd.enable = lib.mkDefault true; # Nym mixnet / multi-hop AmneziaWG VPN daemon
     logind.settings.Login = {
       HandlePowerKey = "suspend";
       HandlePowerKeyLongPress = "reboot";
+      PowerKeyIgnoreInhibited = true; # Ensure single power press suspends even when inhibitors are active
+      HoldoffTimeoutSec = "5s"; # Short post-resume holdoff so deliberate presses suspend promptly
     };
     udisks2.enable = true; # Mount USB without privileges
     libinput.enable = true; # Enable touchpad support
@@ -289,37 +293,52 @@ in
       + "\n"
     );
   };
-  # Allow system Flatpaks to execute despite noexec on /
-  fileSystems."/var/lib/flatpak" = {
-    depends = [ "/" ];
-    device = "/var/lib/flatpak";
-    fsType = "none";
-    options = [
-      "bind"
-      "exec"
-      "nodev"
-      "nosuid"
-      "noatime"
-      "nofail"
-      "x-systemd.requires=create-flatpak-dir.service"
-      "x-systemd.after=create-flatpak-dir.service"
-    ];
-  };
+  # Allow system Flatpaks to execute despite noexec on / (and persist across reboots under root impermanence)
+  fileSystems."/var/lib/flatpak" =
+    let
+      imp = config.filesystem.impermanence;
+    in
+    {
+      depends = [ (if imp.enable then imp.persistPath else "/") ];
+      device = if imp.enable then "${imp.persistPath}/var/lib/flatpak" else "/var/lib/flatpak";
+      fsType = "none";
+      options = [
+        "bind"
+        "exec"
+        "nodev"
+        "nosuid"
+        "noatime"
+        "nofail"
+        "x-systemd.requires=create-flatpak-dir.service"
+        "x-systemd.after=create-flatpak-dir.service"
+      ];
+    };
 
   systemd = {
     services = {
-      # Pre-create /var/lib/flatpak before local-fs.target so the exec bind mount succeeds on first boot
-      create-flatpak-dir = {
-        description = "Create /var/lib/flatpak mountpoint before bind-mounting";
-        before = [ "local-fs.target" ];
-        wantedBy = [ "local-fs.target" ];
-        unitConfig.DefaultDependencies = false;
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          ExecStart = "${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root /var/lib/flatpak";
+      # Pre-create /var/lib/flatpak (and persistent backing dir when impermanent) before local-fs.target
+      create-flatpak-dir =
+        let
+          imp = config.filesystem.impermanence;
+          flatpakSrc = if imp.enable then "${imp.persistPath}/var/lib/flatpak" else "/var/lib/flatpak";
+        in
+        {
+          description = "Create /var/lib/flatpak mountpoint before bind-mounting";
+          after = lib.optional imp.enable "${
+            lib.removePrefix "/" (builtins.replaceStrings [ "/" ] [ "-" ] imp.persistPath)
+          }.mount";
+          requires = lib.optional imp.enable "${
+            lib.removePrefix "/" (builtins.replaceStrings [ "/" ] [ "-" ] imp.persistPath)
+          }.mount";
+          before = [ "local-fs.target" ];
+          wantedBy = [ "local-fs.target" ];
+          unitConfig.DefaultDependencies = false;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root /var/lib/flatpak ${lib.escapeShellArg flatpakSrc}";
+          };
         };
-      };
       # Re-populate dynamic @trusted-lan-ifaces asynchronously whenever nftables starts/restarts or reloads
       nftables.serviceConfig = lib.mkIf (trusted.uuids != [ ]) {
         ExecStartPost = lib.mkAfter [

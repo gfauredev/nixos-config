@@ -89,16 +89,23 @@ in
       "flakes"
       # To enable when widely supported: "ca-derivations"
     ];
-    # Appends after cache.nixos.org (priority 40) so official NixOS binary cache lookups are never hindered
-    # NOTE: cache.nix-ci.com is a third-party multi-tenant cache trusted globally via extra-trusted-public-keys (accepted supply-chain trade-off)
+    # Appends after cache.nixos.org (priority 40) so official NixOS binary cache lookups are never hindered.
+    # gfauredev.cachix.org proxies upstream Cachix caches (nix-community, devenv), so all three signing keys must be trusted.
     extra-substituters = [
-      "https://cache.nix-ci.com"
       "https://gfauredev.cachix.org"
+      "https://nix-community.cachix.org"
+    ];
+    trusted-substituters = [
+      "https://cache.nixos.org"
+      "https://gfauredev.cachix.org"
+      "https://nix-community.cachix.org"
     ];
     extra-trusted-public-keys = [
-      "nix-ci:g3xV5BDTLtIBZr/A00IU1x0EtKKlb7YLgBN2SgYgM6A="
       "gfauredev.cachix.org-1:mGOZ5I0bDVatgwLhbuTasIiWpVjgCyMFjfIZEPjmQfM="
+      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+      "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
     ];
+    builders-use-substitutes = true;
     max-jobs = lib.mkDefault 4; # Never start more than 16 processes
     cores = lib.mkDefault 4; # Never start more than 16 processes
     narinfo-cache-negative-ttl = 60; # Check caches more frequently
@@ -226,7 +233,7 @@ in
       # fwmark policy routing) or packets arriving on VPN tunnel interfaces
       extraReversePathFilterRules = ''
         ct state established,related accept
-        iifname { "wg*", "awg*", "amn*", "proton*", "mullvad*", "tun*", "tap*" } accept
+        iifname { "wg*", "awg*", "amn*", "nym*", "proton*", "mullvad*", "tun*", "tap*" } accept
       '';
       # Automatically allow UDP listenPorts of any declaratively configured WireGuard interfaces
       allowedUDPPorts = lib.unique (
