@@ -84,6 +84,7 @@ lib.mkIf cfg.enable {
             var/lib/qBittorrent \
             var/lib/samba \
             var/lib/sbctl \
+            var/lib/sops-nix \
             var/lib/systemd/backlight \
             var/lib/systemd/coredump \
             var/lib/systemd/rfkill \

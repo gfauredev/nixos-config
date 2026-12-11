@@ -133,7 +133,11 @@
         {
           host,
           userDef ? user-def,
-          extraModules ? [ ./private/system ],
+          extraModules ? [
+            ./private/system
+            # Public flake example omits sops-nix; real private flakes pass their own extraModules with sops-nix hashedPasswordFile
+            { users.allowNoPasswordLogin = lib.mkDefault true; }
+          ],
         }:
         lib.nixosSystem {
           modules = [
@@ -599,9 +603,11 @@
               libinput # Input debugging
               kanata # Input remapping & debugging
               lpac # Manage eSIMs in a chip (eUICC LPA)
+              mkpasswd # Generate yescrypt/sha512 password hashes for sops-nix
               nh # Nix CLI helper
               nvme-cli # NVMe utilities
               sbctl # SecureBoot key manager, used for install with Lanzaboote
+              sops # Edit SOPS-encrypted secrets for private flake
               pre-commit # Git pre-commit hook runner
               pkgs-unstable.nixfmt # Nix formatter (used by .pre-commit-config.yaml)
               shellcheck # Shell linter (used by .pre-commit-config.yaml)

@@ -210,7 +210,24 @@ directly included in this flake:
 
 Additionally, I use a flake in a private repository for private configuration.
 It takes this (public) flake as input and extends it where private configuration
-is needed, as in the example `private/`.
+is needed, as in the example `private/`. User passwords are stored encrypted
+with [sops-nix](https://github.com/Mic92/sops-nix) (`private/system/sops.nix`,
+`private/.sops.yaml`, `private/secret/secret.yaml`) using
+`neededForUsers = true` and a host `age` key stored at
+`/persist/var/lib/sops-nix/key.txt` (mounted in initrd, so impermanent roots can
+decrypt passwords before user creation):
+
+```sh
+# 1. On each target host, generate a root-only host age key and print its public key:
+sudo install -d -m 0700 -o root -g root /persist/var/lib/sops-nix
+sudo age-keygen -o /persist/var/lib/sops-nix/key.txt
+sudo chmod 0600 /persist/var/lib/sops-nix/key.txt
+sudo age-keygen -y /persist/var/lib/sops-nix/key.txt
+
+# 2. Put your admin + host public keys in private/.sops.yaml, hash a password, and edit secrets:
+mkpasswd -m yescrypt
+sops private/secret/secret.yaml
+```
 
 ## GitHub to GitLab push mirroring
 
