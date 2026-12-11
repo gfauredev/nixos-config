@@ -19,6 +19,7 @@ in
     nushell = {
       enable = true;
       configFile.source = ./config.nu;
+      loadSessionVariables = false; # Should be done manually below
       environmentVariables = config.home.sessionVariables // {
         PROMPT_COMMAND_RIGHT = ""; # Remove date & time from Nushell prompt
         SWAPFILE_INSTRUCTIONS = swapfileInstructions;
