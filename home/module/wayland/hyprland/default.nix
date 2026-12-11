@@ -13,6 +13,7 @@ let
     mkExecBindOpts
     mkAppExecBind
     mkPopupAppExecBind
+    mkGroupMoveBind
     ;
   workspaceSet = import ./workspace.nix { inherit lib pkgs config; };
   pick = "hyprpicker --autocopy"; # Color picker
@@ -117,19 +118,11 @@ in
           (mkBind "SUPER + t" ''hl.dsp.focus({ direction = "d" })'' "Focus the window below")
           (mkBind "SUPER + s" ''hl.dsp.focus({ direction = "u" })'' "Focus the window above")
           (mkBind "SUPER + r" ''hl.dsp.focus({ direction = "r" })'' "Focus the window on the right")
-          # Move
-          (mkBind "SUPER + SHIFT + c" ''hl.dsp.window.move({ direction = "l", group_aware = true })''
-            "Move focused window to the left"
-          )
-          (mkBind "SUPER + SHIFT + t" ''hl.dsp.window.move({ direction = "d", group_aware = true })''
-            "Move focused window below"
-          )
-          (mkBind "SUPER + SHIFT + s" ''hl.dsp.window.move({ direction = "u", group_aware = true })''
-            "Move focused window above"
-          )
-          (mkBind "SUPER + SHIFT + r" ''hl.dsp.window.move({ direction = "r", group_aware = true })''
-            "Move focused window to the right"
-          )
+          # Move (divides own group width/height when exiting a multi-window group)
+          (mkGroupMoveBind "SUPER + SHIFT + c" "l" "Move focused window to the left")
+          (mkGroupMoveBind "SUPER + SHIFT + t" "d" "Move focused window below")
+          (mkGroupMoveBind "SUPER + SHIFT + s" "u" "Move focused window above")
+          (mkGroupMoveBind "SUPER + SHIFT + r" "r" "Move focused window to the right")
           # Swap
           (mkBind "SUPER + CONTROL + SHIFT + c" ''hl.dsp.window.swap({ direction = "l" })''
             "Swap focused window with the left"
@@ -309,6 +302,8 @@ in
   xdg.configFile."uwsm/env".text = ''
     export NIXOS_OZONE_WL=1
     export GTK_IM_MODULE=simple
+    export QT_QPA_PLATFORMTHEME=qtct
+    export QT_STYLE_OVERRIDE=kvantum
   '';
 
   services.hypridle = {
