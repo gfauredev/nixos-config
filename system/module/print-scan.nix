@@ -13,7 +13,7 @@
       enable = lib.mkDefault true; # Discover printers & scanners on network
       openFirewall = lib.mkDefault false; # Restrict mDNS (UDP/5353) to trusted networks
       nssmdns4 = lib.mkDefault true;
-      settings.publish.disable-publishing = true;
+      settings.publish.disable-publishing = lib.mkForce true;
     };
     ipp-usb.enable = lib.mkDefault true; # USB printers
   };
