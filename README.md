@@ -210,6 +210,7 @@ is needed, as in the example `private/`.
 
 ## To Do
 
+- [ ] Ensure cached CI builds (cachix) are used to avoid local builds
 - [ ] Ensure single press of power button suspends the PC
 - [ ] Disable keyd, use kanata instead, configure it to provide same features
   - If possible, make `[` Select until letter preceded by space instead
