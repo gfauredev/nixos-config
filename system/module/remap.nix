@@ -1,94 +1,123 @@
 _: {
   services = {
-    keyd.enable = true; # A key remapping daemon for Linux, see man keyd(1)
-    kanata.enable = false; # Modern advanced keyboard remapping, see https://github.com/jtroo/kanata/tree/main/docs TEST
+    keyd.enable = false; # Replaced by kanata below
     input-remapper.enable = false; # Easy remap input device buttons (Python)
     evdevremapkeys.enable = false; # Daemon remap events input devices (Python)
-    keyd = {
-      keyboards = {
-        default = {
-          ids = [ "*" ];
-          settings =
-            let
-              motionSelect = {
-                # Helix-like motions (adapted to BÉPO keyboard layout)
-                h = "left";
-                j = "down";
-                k = "up";
-                l = "right";
-                q = "macro(left C-S-left)"; # Select backward until space
-                f = "macro(right C-S-right)"; # Select forward until space
-                "]" = "macro(right C-S-right)"; # Select forward until space
-              };
-              control = {
-                # Control shortcuts
-                "," = "oneshot(goto)"; # GO TO mode (g)
-                enter = "menu";
-                "/" = "C-f"; # Search
-                d = "left"; # "insert" (deselects)
-                a = "right"; # "append" (deselects)
-              };
-              exit = {
-                # Exit this mode
-                d = "macro(left clear())"; # "insert" (deselects)
-                a = "macro(right clear())"; # "append" (deselects)
-                capslock = "clear()"; # Leave helix like mode (the default)
-                esc = "clear()"; # Leave helix like mode (the default)
-                space = "clear()"; # Leave helix like mode (the default)
-              };
-            in
-            {
-              # global.layer_indicator = 1; # Turn on capslock led when layer
-              main = {
-                capslock = "overload(control, esc)";
-                space = "overloadi(space, overloadt2(helixmode, space, 150), 35)";
-                # rfkill = "command(${pkgs.util-linux}/bin/rfkill toggle all)";
-              };
-              # Hold space (>150ms) to activate Helix mode; tap Capslock for Esc / hold for Ctrl
-              helixmode = motionSelect // control;
-              goto = {
-                h = "home"; # Go to the line’s beginning
-                l = "end"; # Go to the line’s end
-                "," = "C-home"; # Go to the document’s beginning (g)
-                f = "C-end"; # Go to the document’s end (e)
-              }
-              // exit;
-              control = {
-                mute = "micmute";
-                volumeup = "f14";
-                volumedown = "f15";
-                media = "f21";
-                config = "f23";
-              };
-              shift = {
-                mute = "micmute";
-                volumeup = "f16";
-                volumedown = "f17";
-                media = "f20";
-                config = "f22";
-              };
-            };
-          extraConfig = ''
-            [control+shift]
-            volumeup=f18
-            volumedown=f19
+    # Modern advanced keyboard remapping, see https://github.com/jtroo/kanata/blob/main/docs/config.adoc
+    kanata = {
+      enable = true;
+      keyboards.default = {
+        extraDefCfg = ''
+          process-unmapped-keys yes
+          linux-device-detect-mode keyboard-only
+          ;; Never grab ACPI buttons/switches so systemd-logind handles power/lid events directly
+          linux-dev-names-exclude (
+            "Power Button"
+            "Sleep Button"
+            "Lid Switch"
+            "Video Bus"
+            "Intel HID events"
+            "Intel HID 5 button array"
+            "PC Speaker"
+          )
+        '';
+        config = ''
+          ;; Linux evdev codes lacking built-in Kanata key names
+          (deflocalkeys-linux
+            config  171
+            micmute 248
+          )
 
-            [helixmode+shift]
-            q=S-home
-            h=S-left
-            j=pagedown
-            k=pageup
-            l=S-right
-            f=S-end
-            ]=S-end
+          (defsrc)
 
-            [goto+shift]
-            h=S-home
-            l=S-end
-            ,=C-S-home
-            f=C-S-end
-          '';
-        };
+          (defalias
+            ;; Capslock: hold (or chord) = Left Control; single tap = Esc; double tap = Caps Lock toggle
+            caps-td  (tap-dance 150 (esc caps))
+            caps-mod (tap-hold-press 0 150 @caps-td lctl)
+
+            ;; Space:
+            ;; - press < 150ms, release: type space
+            ;; - press > 150ms, release: noop (layer-while-held exits with no output)
+            ;; - press space + symbol: use helixmode binding immediately (tap-hold-press)
+            ;; - press symbol, < 35ms, press space: type space (require-prior-idle 35)
+            spc-mod  (tap-hold-press 0 150 spc (layer-while-held helixmode) (require-prior-idle 35))
+
+            ;; Helix-like motions (adapted to BÉPO keyboard layout; physical QWERTY scancodes)
+            ;; With Shift: j/k emit unshifted PageDown/PageUp; q/f/[/] select to line start/end
+            hm-j     (fork down (unshift pgdn) (lsft rsft))
+            hm-k     (fork up   (unshift pgup) (lsft rsft))
+            hm-q     (fork (macro left C-S-left) S-home (lsft rsft))
+            hm-f     (fork (macro right C-S-right) S-end (lsft rsft))
+            hm-rbrc  (fork (macro right C-S-right) S-end (lsft rsft))
+            ;; Select forward until next letter preceded by space (Helix `w`-like motion)
+            hm-lbrc  (fork (macro right C-S-right C-S-right C-S-left) S-end (lsft rsft))
+            ;; One-shot GO TO mode (one-shot-release preserves Shift held before the target key)
+            hm-goto  (one-shot-release 2000 (layer-while-held goto))
+
+            ;; Media/function keys with Ctrl, Shift, and Ctrl+Shift (unmodded for Hyprland bindings)
+            m-mute   (switch
+                       ((or lctl rctl lsft rsft)) (unmod micmute) break
+                       () mute break)
+            m-volu   (switch
+                       ((and (or lctl rctl) (or lsft rsft))) (unmod f18) break
+                       ((or lctl rctl)) (unmod f14) break
+                       ((or lsft rsft)) (unmod f16) break
+                       () volu break)
+            m-vold   (switch
+                       ((and (or lctl rctl) (or lsft rsft))) (unmod f19) break
+                       ((or lctl rctl)) (unmod f15) break
+                       ((or lsft rsft)) (unmod f17) break
+                       () vold break)
+            m-media  (switch
+                       ((or lctl rctl)) (unmod f21) break
+                       ((or lsft rsft)) (unmod f20) break
+                       () media break)
+            m-config (switch
+                       ((or lctl rctl)) (unmod f23) break
+                       ((or lsft rsft)) (unmod f22) break
+                       () config break)
+          )
+
+          (deflayermap (base)
+            caps   @caps-mod
+            spc    @spc-mod
+            mute   @m-mute
+            volu   @m-volu
+            vold   @m-vold
+            media  @m-media
+            config @m-config
+          )
+
+          ;; Hold Space (>150ms or chorded with a key) to activate Helix mode
+          (deflayermap (helixmode)
+            h    left
+            j    @hm-j
+            k    @hm-k
+            l    right
+            q    @hm-q
+            f    @hm-f
+            rbrc @hm-rbrc
+            lbrc @hm-lbrc
+            ,    @hm-goto
+            ret  menu
+            /    C-f
+            d    left
+            a    right
+          )
+
+          ;; One-shot GO TO mode (triggered by Space + `,` i.e. BÉPO `g`; Shift extends selection)
+          (deflayermap (goto)
+            h    home
+            l    end
+            ,    C-home
+            f    C-end
+            d    left
+            a    right
+            caps XX
+            esc  XX
+            spc  XX
+          )
+        '';
       };
     };
   };
