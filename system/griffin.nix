@@ -12,8 +12,8 @@
     ./module/audio-priorities.nix # Personal USB audio & camera priorities
     ./module/secureboot.nix # Secure Boot (Lanzaboote)
     ./module/virtualization.nix # Virtualization tools
-    ./module/gaming.nix # Gaming
-    ./module/torrent.nix # On-demand qBittorrent + Autobrr
+    # ./module/gaming.nix # Gaming
+    # ./module/torrent.nix # On-demand qBittorrent + Autobrr
     ./module/finance.nix # On-demand Actual Budget + Caddy
     ./module/languagetool.nix # On-demand local LanguageTool server
     ./module/embedded.nix # Embedded dev & hardware udev rules
