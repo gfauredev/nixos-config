@@ -154,7 +154,22 @@ in
     carapace.enable = true; # Cross shell completions
     eza.enable = false; # Better ls
     gh.enable = true; # GitHub official CLI
-    fish.enable = true; # Friendly shell, to provide completions to Nushell
+    fish = {
+      enable = true; # Friendly shell, to provide completions to Nushell
+      # Expose Home Manager generated and NixOS/profile vendor completions even in non-interactive `fish -c`
+      shellInit = ''
+        for __fish_comp_dir in \
+          "$HOME/.local/share/fish/home-manager/generated_completions" \
+          "$HOME/.nix-profile/share/fish/vendor_completions.d" \
+          "/etc/profiles/per-user/$USER/share/fish/vendor_completions.d" \
+          "/run/current-system/sw/share/fish/vendor_completions.d"
+          if test -d "$__fish_comp_dir"; and not contains -- "$__fish_comp_dir" $fish_complete_path
+            set -a fish_complete_path "$__fish_comp_dir"
+          end
+        end
+        set -e __fish_comp_dir
+      '';
+    };
     gh-dash.enable = true; # GitHub dashboard
     jq.enable = true; # JSON parsing and request tool
     translate-shell.enable = true; # Google Translate CLI
@@ -185,6 +200,7 @@ in
 
   xdg.configFile = {
     "backup".source = ./script/backup;
+    "carapace/specs/nft.yaml".source = ./carapace/nft.yaml;
     "commitlintrc.yaml".source = ./commitlintrc.yaml;
     "ov/config.yaml".source = ./ov.yaml;
     "tio/config".source = ./tio.ini;

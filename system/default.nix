@@ -386,6 +386,7 @@ in
         );
       };
     };
+    pathsToLink = [ "/share/fish" ]; # Expose system packages' Fish vendor completions to Nushell/Carapace
     shells = with pkgs; [ dash ]; # Only allowed login shell
     binsh = "${pkgs.dash}/bin/dash"; # Light POSIX shell
     defaultPackages = lib.mkForce [ ]; # Remove default packages

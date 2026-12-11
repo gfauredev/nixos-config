@@ -1,0 +1,169 @@
+# yaml-language-server: $schema=https://carapace.sh/schemas/command.json
+name: nft
+description: Administration tool of the packet filtering and classification framework
+persistentflags:
+  -h, --help: Show help message and all options
+  -v, --version: Show version
+  -V: Show extended version information
+  -c, --check: Check commands validity without actually applying the changes
+  -f, --file=: Read input from filename
+  -D, --define=: Define a variable (key=value)
+  -i, --interactive: Read input from interactive CLI
+  -I, --includepath=: Add path to the list of directories to be searched for included files
+  -n, --numeric: Print fully numerical output
+  -s, --stateless: Omit stateful information of ruleset
+  -N, --reversedns: Translate IP addresses to names
+  -S, --service: Translate ports to service names as defined by /etc/services
+  -p, --numeric-priority: Print chain priority numerically
+  -y, --numeric-protocol: Print layer 4 protocols numerically
+  -T, --numeric-time: Print time values numerically
+  -a, --handle: Output rule handle
+  -e, --echo: Echo what has been added, inserted or replaced
+  -j, --json: Format output in JSON
+  -d, --debug=: Enable debugging (scanner, parser, eval, netlink, mnl, proto-ctx, segtree, all)
+  -o, --optimize: Optimize your ruleset
+  -t, --terse: Omit contents of sets
+completion:
+  flag:
+    file: ["$files([.nft, .conf])"]
+    includepath: ["$directories"]
+    debug: ["scanner", "parser", "eval", "netlink", "mnl", "proto-ctx", "segtree", "all"]
+commands:
+  - name: list
+    description: List ruleset or nftables objects
+    completion:
+      positional:
+        - - "ruleset\tList the entire ruleset"
+          - "tables\tList all tables"
+          - "table\tList a specific table"
+          - "chains\tList all chains"
+          - "chain\tList a specific chain"
+          - "sets\tList all sets"
+          - "set\tList a specific set"
+          - "maps\tList all maps"
+          - "map\tList a specific map"
+          - "flowtables\tList all flowtables"
+          - "flowtable\tList a specific flowtable"
+          - "counters\tList all counters"
+          - "counter\tList a specific counter"
+          - "quotas\tList all quotas"
+          - "quota\tList a specific quota"
+          - "limits\tList all limits"
+          - "limit\tList a specific limit"
+          - "secmarks\tList all secmarks"
+          - "secmark\tList a specific secmark"
+          - "synproxys\tList all synproxys"
+          - "synproxy\tList a specific synproxy"
+          - "meters\tList all meters"
+          - "meter\tList a specific meter"
+          - "hooks\tList basechain hooks"
+        - - "inet\tDual IPv4/IPv6 address family"
+          - "ip\tIPv4 address family"
+          - "ip6\tIPv6 address family"
+          - "arp\tARP address family"
+          - "bridge\tBridge address family"
+          - "netdev\tNetdev address family"
+  - name: flush
+    description: Flush ruleset, table, chain, set, map, or meter
+    completion:
+      positional:
+        - - "ruleset\tFlush the entire ruleset"
+          - "table\tFlush all chains in a table"
+          - "chain\tFlush all rules in a chain"
+          - "set\tFlush all elements in a set"
+          - "map\tFlush all elements in a map"
+          - "meter\tFlush all elements in a meter"
+        - - "inet\tDual IPv4/IPv6 address family"
+          - "ip\tIPv4 address family"
+          - "ip6\tIPv6 address family"
+          - "arp\tARP address family"
+          - "bridge\tBridge address family"
+          - "netdev\tNetdev address family"
+  - name: add
+    description: Add a table, chain, rule, set, map, element, or stateful object
+    completion:
+      positional:
+        - - "table\tAdd a table"
+          - "chain\tAdd a chain"
+          - "rule\tAppend a rule to a chain"
+          - "set\tAdd a named set"
+          - "map\tAdd a named map"
+          - "element\tAdd elements to a set or map"
+          - "flowtable\tAdd a flowtable"
+          - "counter\tAdd a named counter"
+          - "quota\tAdd a named quota"
+          - "limit\tAdd a named limit"
+          - "secmark\tAdd a named secmark"
+          - "synproxy\tAdd a named synproxy"
+        - - "inet\tDual IPv4/IPv6 address family"
+          - "ip\tIPv4 address family"
+          - "ip6\tIPv6 address family"
+          - "arp\tARP address family"
+          - "bridge\tBridge address family"
+          - "netdev\tNetdev address family"
+  - name: create
+    description: Create an object (fails if it already exists)
+    completion:
+      positional:
+        - ["table", "chain", "set", "map", "element", "flowtable", "counter", "quota", "limit", "secmark", "synproxy"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: insert
+    description: Insert a rule at the beginning of a chain (or before handle/index)
+    completion:
+      positional:
+        - ["rule"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: replace
+    description: Replace a rule by handle
+    completion:
+      positional:
+        - ["rule"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: delete
+    description: Delete an object or element (fails if missing)
+    completion:
+      positional:
+        - ["table", "chain", "rule", "set", "map", "element", "flowtable", "counter", "quota", "limit", "secmark", "synproxy"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: destroy
+    description: Delete an object or element (ignore if missing)
+    completion:
+      positional:
+        - ["table", "chain", "rule", "set", "map", "element", "flowtable", "counter", "quota", "limit", "secmark", "synproxy"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: get
+    description: Retrieve elements from a set or map
+    completion:
+      positional:
+        - ["element"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: reset
+    description: Reset stateful objects (rules, counters, quotas, elements)
+    completion:
+      positional:
+        - ["rules", "rule", "counters", "counter", "quotas", "quota", "set", "map", "element"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: rename
+    description: Rename a chain
+    completion:
+      positional:
+        - ["chain"]
+        - ["inet", "ip", "ip6", "arp", "bridge", "netdev"]
+  - name: monitor
+    description: Monitor nftables netlink events in real time
+    completion:
+      positional:
+        - ["new", "destroy", "trace", "tables", "chains", "sets", "rules", "elements", "ruleset"]
+        - ["tables", "chains", "sets", "rules", "elements", "ruleset", "json", "vm"]
+  - name: describe
+    description: Show data type information for an expression
+  - name: export
+    description: Export ruleset in specified format
+    completion:
+      positional:
+        - ["json", "vm"]
+  - name: import
+    description: Import ruleset in specified format
+    completion:
+      positional:
+        - ["json", "vm"]

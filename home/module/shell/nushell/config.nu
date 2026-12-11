@@ -205,3 +205,201 @@ if ($welcome_stamp != null) and not ($welcome_stamp | path exists) {
     }
   }
 }
+
+# Unified external completer: full alias expansion, sudo/wrapper unwrapping, Carapace + Fish fallback
+def _comp-path-executables [prefix: string] {
+  if ($prefix | str contains "/") or ($prefix | str starts-with ".") or ($prefix | str starts-with "~") {
+    return null
+  }
+  let dirs = ($env.PATH | uniq | where { |d| ($d | path exists) and (($d | path type) == "dir") })
+  let names = (
+    $dirs
+    | each { |d|
+      try {
+        ls --short-names $d
+        | where type in [file symlink]
+        | get name
+        | where { |n| (not ($n | str starts-with ".")) and ($n | str starts-with $prefix) }
+      } catch {
+        []
+      }
+    }
+    | flatten
+    | uniq
+    | sort
+  )
+  if ($names | is-empty) {
+    null
+  } else {
+    $names | each { |n| { value: $n } }
+  }
+}
+
+def _comp-unwrap-wrapper [spans: list<string>, arg_flags: list<string>] {
+  let rest = ($spans | skip 1)
+  let n = ($rest | length)
+  if $n == 0 {
+    return { mode: "wrapper" }
+  }
+  let last = ($rest | last)
+  mut skip_next = false
+  mut after_sep = false
+  mut cmd_idx = -1
+  mut i = 0
+  while $i < ($n - 1) {
+    let tok = ($rest | get $i)
+    if $skip_next {
+      $skip_next = false
+    } else if (not $after_sep) and ($tok == "--") {
+      $after_sep = true
+    } else if (not $after_sep) and ($tok in $arg_flags) {
+      $skip_next = true
+    } else if (not $after_sep) and ($tok | str starts-with "-") {
+      # boolean or --flag=value option
+    } else if (not $after_sep) and ($tok =~ '^[A-Za-z_][A-Za-z0-9_]*=') {
+      # KEY=value environment assignment
+    } else {
+      $cmd_idx = $i
+      break
+    }
+    $i = $i + 1
+  }
+  if $cmd_idx >= 0 {
+    { mode: "inner", spans: ($rest | skip $cmd_idx) }
+  } else if $skip_next {
+    { mode: "wrapper" }
+  } else if (not $after_sep) and ($last | str starts-with "-") {
+    { mode: "wrapper" }
+  } else {
+    { mode: "cmd", prefix: $last }
+  }
+}
+
+def _comp-carapace [spans: list<string>] {
+  if (which carapace | is-empty) {
+    return null
+  }
+  let out = (
+    with-env {
+      CARAPACE_SHELL: 'nushell'
+      CARAPACE_SHELL_ALIASES: (scope aliases | get name | uniq | str join "\n")
+      CARAPACE_SHELL_BUILTINS: (help commands | where category != "" | get name | each { split row " " | first } | uniq | str join "\n")
+      CARAPACE_SHELL_FUNCTIONS: (help commands | where category == "" | get name | each { split row " " | first } | uniq | str join "\n")
+      CARAPACE_SHELL_VARIABLES: (scope variables | get name | uniq | str join "\n")
+    } {
+      ^carapace $spans.0 nushell ...$spans | complete
+    }
+  )
+  if $out.exit_code != 0 or ($out.stdout | str trim | is-empty) {
+    return null
+  }
+  let parsed = (try { $out.stdout | from json } catch { null })
+  if $parsed == null or ($parsed | is-empty) {
+    return null
+  }
+  # Reject Carapace error sentinels (e.g. "ERR" / "_" when a dynamic helper is unavailable) so Fish can take over
+  if ($parsed | any { |it| ($it.value? | default "") == "ERR" }) {
+    return null
+  }
+  $parsed
+}
+
+def _comp-fish [spans: list<string>] {
+  if (which fish | is-empty) {
+    return null
+  }
+  let cmdline = ($spans | str join " ")
+  let out = (^fish --command 'complete --do-complete=$argv[1]' -- $cmdline | complete)
+  if $out.exit_code != 0 or ($out.stdout | str trim | is-empty) {
+    return null
+  }
+  let quote_chars = ['\' ',' '[' ']' '(' ')' ' ' "\t" "'" '"' '`']
+  let rows = (
+    $out.stdout
+    | lines
+    | where { |line| $line | is-not-empty }
+    | each { |line|
+      let parts = ($line | split row "\t")
+      let raw_val = ($parts.0? | default "")
+      let desc = ($parts.1? | default "")
+      let need_quote = ($quote_chars | any { |ch| $ch in $raw_val })
+      let val = if $need_quote and ($raw_val | path exists) {
+        let expanded = if ($raw_val | str starts-with "~") {
+          $raw_val | path expand --no-symlink
+        } else {
+          $raw_val
+        }
+        $'"($expanded | str replace --all "\"" "\\\"")"'
+      } else {
+        $raw_val
+      }
+      { value: $val, description: $desc }
+    }
+    | where { |r| $r.value | is-not-empty }
+  )
+  if ($rows | is-empty) {
+    null
+  } else {
+    $rows
+  }
+}
+
+def _comp-complete [spans: list<string>, depth: int = 0] {
+  if ($spans | is-empty) or $depth > 4 {
+    return null
+  }
+  let raw_cmd = ($spans.0 | str trim --left --char '^')
+  let spans = if $depth == 0 {
+    let expanded = (scope aliases | where name == $raw_cmd | get -o 0.expansion)
+    if $expanded != null {
+      let alias_tokens = ($expanded | split row --regex '\s+' | where { |t| $t | is-not-empty })
+      $spans | skip 1 | prepend $alias_tokens
+    } else {
+      $spans | skip 1 | prepend $raw_cmd
+    }
+  } else {
+    $spans | skip 1 | prepend $raw_cmd
+  }
+  if ($spans | length) <= 1 {
+    return null
+  }
+
+  let cmd = $spans.0
+  let wrapper_flags = match $cmd {
+    "sudo" => [
+      "-u" "--user" "-g" "--group" "-h" "--host" "-p" "--prompt"
+      "-r" "--role" "-t" "--type" "-C" "--close-from" "-T" "--command-timeout"
+      "-D" "--chdir" "-R" "--chroot" "-U" "--other-user"
+    ]
+    "doas" => ["-u" "-C"]
+    "systemd-inhibit" => ["--what" "--who" "--why" "--mode"]
+    "env" => ["-u" "--unset" "-C" "--chdir" "-S" "--split-string"]
+    "nice" => ["-n" "--adjustment"]
+    _ => null
+  }
+  if $wrapper_flags != null {
+    let unwrapped = (_comp-unwrap-wrapper $spans $wrapper_flags)
+    if $unwrapped.mode == "inner" {
+      return (_comp-complete $unwrapped.spans ($depth + 1))
+    } else if $unwrapped.mode == "cmd" {
+      return (_comp-path-executables $unwrapped.prefix)
+    }
+  }
+
+  let cara = (_comp-carapace $spans)
+  if $cara != null {
+    return $cara
+  }
+  _comp-fish $spans
+}
+
+$env.config = ($env.config? | default {})
+$env.config.completions = ($env.config.completions? | default {})
+$env.config.completions.external = {
+  enable: true
+  max_results: 100
+  completer: {|place|
+    let spans = if ($place | describe) =~ "record" { $place.command } else { $place }
+    _comp-complete $spans
+  }
+}
