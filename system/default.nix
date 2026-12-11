@@ -220,7 +220,24 @@ in
     nftables.enable = lib.mkDefault true;
     # Strict nftables rpfilter (default true) drops replies of fwmark policy-routed full tunnels
     # (NetworkManager WireGuard/ProtonVPN, AmneziaWG, wg-quick): loose still drops unroutable sources
-    firewall.checkReversePath = lib.mkDefault "loose";
+    firewall = {
+      checkReversePath = lib.mkDefault "loose";
+      # Never drop replies to established/related VPN flows (e.g. WireGuard/OpenVPN endpoints under
+      # fwmark policy routing) or packets arriving on VPN tunnel interfaces
+      extraReversePathFilterRules = ''
+        ct state established,related accept
+        iifname { "wg*", "awg*", "amn*", "proton*", "mullvad*", "tun*", "tap*" } accept
+      '';
+      # Automatically allow UDP listenPorts of any declaratively configured WireGuard interfaces
+      allowedUDPPorts = lib.unique (
+        lib.filter (p: p != null) (
+          map (i: i.listenPort or null) (
+            builtins.attrValues config.networking.wireguard.interfaces
+            ++ builtins.attrValues config.networking.wg-quick.interfaces
+          )
+        )
+      );
+    };
   };
 
   services = {
@@ -228,10 +245,13 @@ in
     samba = {
       openFirewall = lib.mkDefault false; # Never expose TCP/445 globally; gated to trusted-networks (PCs) or LAN (servers)
       nmbd.enable = lib.mkDefault false; # Disable legacy NetBIOS name daemon (SMB3 on TCP/445 only)
+      winbindd.enable = lib.mkDefault false; # Keep lean unless AD/Winbind explicitly enabled
       settings.global = {
+        "security" = lib.mkDefault "user";
         "client min protocol" = lib.mkDefault "SMB3";
         "client smb encrypt" = lib.mkDefault "desired";
         "server min protocol" = lib.mkDefault "SMB3";
+        "server signing" = lib.mkDefault "mandatory";
         "smb encrypt" = lib.mkDefault "required";
         "disable netbios" = lib.mkDefault "yes";
         "smb ports" = lib.mkDefault "445";
@@ -351,6 +371,12 @@ in
             client smb encrypt = desired
         '';
       };
+      # Kernel request-key upcalls for CIFS/SMB3 (SPNEGO/Kerberos auth, DFS DNS resolution, ID mapping)
+      "request-key.conf".text = ''
+        create cifs.spnego * * ${pkgs.cifs-utils}/bin/cifs.upcall %k
+        create dns_resolver * * ${pkgs.cifs-utils}/bin/cifs.upcall %k
+        create cifs.idmap * * ${pkgs.cifs-utils}/bin/cifs.idmap %k
+      '';
       # Everything goes through Blocky, never directly to resolved (thus AP provided DNS)
       "resolv.conf" = lib.mkIf config.services.blocky.enable {
         source = lib.mkForce (
@@ -402,6 +428,8 @@ in
       ssh-to-age # Converter between SSH keys and age
       socat # Multipurpose relay (like netcat but better)
       # FS
+      cifs-utils # mount.cifs / mount.smb3 / cifscreds / smbinfo
+      keyutils # Kernel keyring utilities for CIFS upcalls
       exfat # USB sticks filesystem
       ntfs3g # Window$s filesystem
       squashfsTools

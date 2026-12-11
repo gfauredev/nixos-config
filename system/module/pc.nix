@@ -431,6 +431,7 @@ in
     man-pages # Documentation
     man-pages-posix # Documentation
     amneziawg-tools # CLI for Amnezia VPN
+    glib # `gio mount smb://...` unprivileged GVFS mounts
     hydra-cli # CLI for Hydra CI
     hydra-check # Quickly check derivation status in Hydra
     killall # Quickly kill corresponding names
