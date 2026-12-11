@@ -119,11 +119,12 @@ in
   };
   systemd = {
     tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
+    # Hard cap only: past MemoryMax the kernel OOM-kills the biggest build process inside this cgroup.
+    # No MemoryHigh, because its reclaim throttling raises this cgroup's memory PSI to near 100%.
+    # That would make systemd-oomd (pressure based) kill the whole nix-daemon and every running build
+    # (and the nixos-rebuild/home-manager client) instead of letting a big build finish slowly.
     services.nix-daemon.serviceConfig = {
-      MemoryHigh = lib.mkDefault "75%";
       MemoryMax = lib.mkDefault "80%";
-      ManagedOOMMemoryPressure = "kill";
-      ManagedOOMMemoryPressureLimit = "50%";
       OOMScoreAdjust = 500; # Sacrifice Nix builds before interactive desktop apps under memory pressure
     };
   };
