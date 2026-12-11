@@ -41,6 +41,7 @@ in
           gnused
           home-manager
           jq
+          nh
           nix
           nixos-rebuild
           openssh
@@ -154,6 +155,10 @@ in
     carapace.enable = true; # Cross shell completions
     eza.enable = false; # Better ls
     gh.enable = true; # GitHub official CLI
+    nh = {
+      enable = true; # Yet another Nix CLI helper
+      flake = config.location.private;
+    };
     fish = {
       enable = true; # Friendly shell, to provide completions to Nushell
       # Expose Home Manager generated and NixOS/profile vendor completions even in non-interactive `fish -c`

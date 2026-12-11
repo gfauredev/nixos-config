@@ -74,8 +74,8 @@ show_help() {
   echo "- l[og]:      Display Git logs and status of the configuration’s repo(s)."
   echo "- p[ush]:     Push the Git repositories after successful rebuild."
   echo
-  echo "- re[build]:  Rebuild home config without opening the editor."
-  echo "- s[ystem]:   Rebuild the NixOS system with nixos-rebuild (asks sudo)."
+  echo "- re[build]:  Rebuild home config with nh home without opening the editor."
+  echo "- s[ystem]:   Rebuild the NixOS system with nh os (asks sudo)."
   echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
   echo "- loc[al]:    Evaluate local public repo via --override-input without pushing."
   echo "- offl[ine]:  Full offline rebuild (--offline + --override-input + no fetch/push)."
@@ -436,44 +436,83 @@ rebuild_system_cmd() {
   else
     action="switch"
   fi
-  set -- --flake .
-  if subflake_needs_override; then
-    set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
-  fi
-  if [ "$offline_mode" = true ]; then
-    set -- "$@" --offline
-    if ! subflake_needs_override; then
-      set -- "$@" --no-write-lock-file
+  if command -v nh >/dev/null 2>&1; then
+    set -- os "$action" .
+    if subflake_needs_override; then
+      set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
     fi
-  fi
-  emph
-  printf 'NixOS system rebuild (%s): "sudo nixos-rebuild %s %s"\n' "$TOPLEVEL_DIR" "$*" "$action"
-  regular
-  if ! (cd "$TOPLEVEL_DIR" && sudo nixos-rebuild "$@" "$action"); then
+    if [ "$offline_mode" = true ]; then
+      set -- "$@" --offline
+      if ! subflake_needs_override; then
+        set -- "$@" --no-write-lock-file
+      fi
+    fi
     emph
-    printf 'Failed update, exiting\n'
+    printf 'NixOS system rebuild (%s): "nh %s"\n' "$TOPLEVEL_DIR" "$*"
     regular
-    return 1
+    if ! (cd "$TOPLEVEL_DIR" && nh "$@"); then
+      emph
+      printf 'Failed update, exiting\n'
+      regular
+      return 1
+    fi
+  else
+    set -- --flake .
+    if subflake_needs_override; then
+      set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
+    fi
+    if [ "$offline_mode" = true ]; then
+      set -- "$@" --offline
+      if ! subflake_needs_override; then
+        set -- "$@" --no-write-lock-file
+      fi
+    fi
+    emph
+    printf 'NixOS system rebuild (%s): "sudo nixos-rebuild %s %s"\n' "$TOPLEVEL_DIR" "$*" "$action"
+    regular
+    if ! (cd "$TOPLEVEL_DIR" && sudo nixos-rebuild "$@" "$action"); then
+      emph
+      printf 'Failed update, exiting\n'
+      regular
+      return 1
+    fi
   fi
   _sudo_keepalive_stop
 }
 
 rebuild_home_cmd() {
   backup_ext="hm-backup-$(date +%Y%m%d%H%M%S)"
-  set -- --flake .
-  if subflake_needs_override; then
-    set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
-  fi
-  if [ "$offline_mode" = true ]; then
-    set -- "$@" --offline
-    if ! subflake_needs_override; then
-      set -- "$@" --no-write-lock-file
+  if command -v nh >/dev/null 2>&1; then
+    set -- home switch . -b "$backup_ext"
+    if subflake_needs_override; then
+      set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
     fi
+    if [ "$offline_mode" = true ]; then
+      set -- "$@" --offline
+      if ! subflake_needs_override; then
+        set -- "$@" --no-write-lock-file
+      fi
+    fi
+    emph
+    printf 'Home Manager home rebuild (%s): "nh %s"\n' "$TOPLEVEL_DIR" "$*"
+    regular
+    (cd "$TOPLEVEL_DIR" && nh "$@") || return
+  else
+    set -- --flake .
+    if subflake_needs_override; then
+      set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
+    fi
+    if [ "$offline_mode" = true ]; then
+      set -- "$@" --offline
+      if ! subflake_needs_override; then
+        set -- "$@" --no-write-lock-file
+      fi
+    fi
+    emph
+    printf 'Home Manager home rebuild (%s): "home-manager %s switch -b %s"\n' "$TOPLEVEL_DIR" "$*" "$backup_ext"
+    regular
+    (cd "$TOPLEVEL_DIR" && home-manager "$@" switch -b "$backup_ext") || return
   fi
-  emph
-  printf 'Home Manager home rebuild (%s): "home-manager %s switch -b %s"\n' "$TOPLEVEL_DIR" "$*" "$backup_ext"
-  regular
-  (cd "$TOPLEVEL_DIR" && home-manager "$@" switch -b "$backup_ext") || return
 }
 
 rebase_unpushed() {
