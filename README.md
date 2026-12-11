@@ -244,6 +244,7 @@ is needed, as in the example `private/`.
       currently, a lot don’t work properly like ip, nft…
 - [ ] Ensure closing laptop lid while no external monitors are plugged always
       locks session, even with active idle or sleep inhibitors
+
 - [ ] Keyd
   - Make `[` Select until letter preceded by space instead
   - Space/Esc double tap toggle
