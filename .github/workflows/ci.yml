@@ -133,7 +133,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push verified build output to Cachix
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # Skip live-iso (~1.8 GiB per commit) so it does not evict cached host/home derivations from Cachix storage
+        if: matrix.name != 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
@@ -182,16 +183,56 @@ jobs:
             /tmp/live-iso-release/nixos-live-x86_64.iso
             /tmp/live-iso-release/SHA256SUMS
 
-      - name: Publish Live ISO GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          tag_name: live-iso-latest
-          name: Live NixOS ISO (latest)
-          body: |
-            Automated Live NixOS installer ISO built from commit `${{ github.sha }}` after all flake checks and system/home builds passed.
+      - name: Publish immutable Live ISO GitHub Release and retain last 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          short_sha="${COMMIT_SHA:0:7}"
+          tag="live-iso-$(date -u +%Y%m%d-%H%M%S)-${short_sha}"
+          notes=$(cat <<EOF
+          Automated Live NixOS installer ISO built from commit \`${COMMIT_SHA}\` after all flake checks and system/home builds passed.
 
-            Verify integrity with `sha256sum -c SHA256SUMS` and provenance with `gh attestation verify nixos-live-x86_64.iso -R ${{ github.repository }}`.
-          make_latest: true
-          files: |
-            /tmp/live-iso-release/nixos-live-x86_64.iso
-            /tmp/live-iso-release/SHA256SUMS
+          Verify integrity with \`sha256sum -c SHA256SUMS\` and provenance with \`gh attestation verify nixos-live-x86_64.iso -R ${REPO}\`.
+          EOF
+          )
+
+          # Immutable releases lock assets and tags on publish: create as draft, upload all assets, then publish
+          published=0
+          cleanup_draft() {
+            if [ "$published" -eq 0 ]; then
+              gh release delete "$tag" --repo "$REPO" --yes >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup_draft EXIT
+
+          gh release create "$tag" \
+            --repo "$REPO" \
+            --draft \
+            --target "$COMMIT_SHA" \
+            --title "Live NixOS ISO (${tag#live-iso-})" \
+            --notes "$notes"
+
+          gh release upload "$tag" \
+            /tmp/live-iso-release/nixos-live-x86_64.iso \
+            /tmp/live-iso-release/SHA256SUMS \
+            --repo "$REPO"
+
+          gh release edit "$tag" \
+            --repo "$REPO" \
+            --draft=false \
+            --latest
+          published=1
+
+          # Keep only the 3 most recent published live-iso-* releases and clean up older releases/tags
+          mapfile -t old_tags < <(
+            gh release list --repo "$REPO" --limit 100 --json tagName,isDraft,createdAt \
+              --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("live-iso-")))] | sort_by(.createdAt) | reverse | .[3:][].tagName'
+          )
+          for old_tag in "${old_tags[@]}"; do
+            [ -n "$old_tag" ] || continue
+            echo "Pruning old Live ISO release: $old_tag"
+            gh release delete "$old_tag" --repo "$REPO" --yes --cleanup-tag
+          done
