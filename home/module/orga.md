@@ -16,6 +16,8 @@
 - **shelve**: Deliberately created or modified, won’t be modified/used anymore
   - Gathering: Reason of the creation, pursued goal that led to it
     - Non-authored can be referenced in a references register (e.g. `bib.md`)
+- **image**: Temporary location for camera and screenshots to write to before
+  being reorganized manually; intentionally not backed up
 
 ## Naming Conventions
 

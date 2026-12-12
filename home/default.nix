@@ -125,8 +125,6 @@ in
     mergiraf.enable = true; # Smart Git merge tool
     rclone.enable = true; # Backup using cloud services
     delta.enable = true; # Better diff view (integrates with Git)
-    # radicle.enable = true; # Decentralized code collaboration
-    password-store.enable = true;
     mergiraf = {
       enableGitIntegration = true;
       enableJujutsuIntegration = true;
@@ -178,6 +176,5 @@ in
       email = config.user.email;
     };
     direnv.nix-direnv.enable = true;
-    password-store.settings.PASSWORD_STORE_DIR = "${config.xdg.dataHome}/password-store";
   };
 }

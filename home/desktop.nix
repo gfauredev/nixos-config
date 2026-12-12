@@ -85,22 +85,6 @@ let
     }
   );
 
-  # fluxer-sandboxed = mkGui ( # Used as Firefox Taskbar Tab / Chromium PWA instead
-  #   { sloth, ... }:
-  #   {
-  #     app.package = wrapFlags pkgs-unstable.fluxer-bin [ "--password-store=basic" ];
-  #     flatpak.appId = "app.fluxer.FluxerDesktop";
-  #     bubblewrap = {
-  #       sockets.pipewire = true;
-  #       bind.rw = [
-  #         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/fluxer"))
-  #         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Fluxer"))
-  #         (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/fluxer"))
-  #       ];
-  #     };
-  #   }
-  # );
-
   proton-pass-sandboxed = mkGui (
     { sloth, ... }:
     {
