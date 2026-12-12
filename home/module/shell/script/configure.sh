@@ -21,7 +21,8 @@ STTY_SAVE=""
 
 _inhibit_start() {
   if command -v systemd-inhibit >/dev/null 2>&1; then
-    systemd-inhibit --what="shutdown:sleep" --who="cfg" --why="Configuring" --mode="block" \
+    # handle-lid-switch: logind's LidSwitchIgnoreInhibited=yes ignores plain sleep locks for the lid
+    systemd-inhibit --what="shutdown:sleep:handle-lid-switch" --who="cfg" --why="Configuring" --mode="block" \
       tail --pid=$$ -f /dev/null &
     INHIBIT_PID=$!
   fi
@@ -110,6 +111,19 @@ repo_label() {
   fi
 }
 
+# Local subflake override URL: git+file (not path:) so only Git-tracked files reach the
+# world-readable Nix store (never .git, untracked scratch or gitignored private files)
+# @param 1 directory containing the subflake Git repository
+subflake_git_url() {
+  printf 'git+file://%s' "$(cd -- "$1" && pwd -P)"
+}
+
+# Track new (non-ignored) subflake files without staging their content, so the
+# git+file override sees them like path: did, while gitignored files stay out
+stage_subflake_new_files() {
+  git -C "$SUBFLAKE_DIR" add --intent-to-add -- . || return
+}
+
 # Detect sibling private/ + public/, legacy submodule, or standalone checkout layout
 detect_layout() {
   if [ -d "$PRIVATE_DIR" ] && [ -e "$PRIVATE_DIR/.git" ] &&
@@ -119,18 +133,14 @@ detect_layout() {
     TOPLEVEL_DIR="$PRIVATE_DIR"
     SUBFLAKE_DIR="$PUBLIC_DIR"
     EDIT_DIR="$ROOT_DIR"
-    if [ "$(dirname -- "$PRIVATE_DIR")" = "$(dirname -- "$PUBLIC_DIR")" ]; then
-      SUBFLAKE_OVERRIDE="path:../$(basename -- "$PUBLIC_DIR")"
-    else
-      SUBFLAKE_OVERRIDE="path:$PUBLIC_DIR"
-    fi
+    SUBFLAKE_OVERRIDE=$(subflake_git_url "$PUBLIC_DIR")
   elif [ -e "$ROOT_DIR/.git" ] && [ -d "$PUBLIC_DIR" ] && [ -e "$PUBLIC_DIR/.git" ]; then
     has_subflake=true
     is_submodule=true
     TOPLEVEL_DIR="$ROOT_DIR"
     SUBFLAKE_DIR="$PUBLIC_DIR"
     EDIT_DIR="$ROOT_DIR"
-    SUBFLAKE_OVERRIDE="path:$PUBLIC_DIR"
+    SUBFLAKE_OVERRIDE=$(subflake_git_url "$PUBLIC_DIR")
   elif [ -e "$ROOT_DIR/.git" ] && [ -f "$ROOT_DIR/flake.nix" ]; then
     TOPLEVEL_DIR="$ROOT_DIR"
     EDIT_DIR="$ROOT_DIR"
@@ -439,6 +449,7 @@ rebuild_system_cmd() {
   if command -v nh >/dev/null 2>&1; then
     set -- os "$action" .
     if subflake_needs_override; then
+      stage_subflake_new_files || return
       set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
     fi
     if [ "$offline_mode" = true ]; then
@@ -459,6 +470,7 @@ rebuild_system_cmd() {
   else
     set -- --flake .
     if subflake_needs_override; then
+      stage_subflake_new_files || return
       set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
     fi
     if [ "$offline_mode" = true ]; then
@@ -485,6 +497,7 @@ rebuild_home_cmd() {
   if command -v nh >/dev/null 2>&1; then
     set -- home switch . -b "$backup_ext"
     if subflake_needs_override; then
+      stage_subflake_new_files || return
       set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
     fi
     if [ "$offline_mode" = true ]; then
@@ -500,6 +513,7 @@ rebuild_home_cmd() {
   else
     set -- --flake .
     if subflake_needs_override; then
+      stage_subflake_new_files || return
       set -- "$@" --override-input "$SUBFLAKE_INPUT" "$SUBFLAKE_OVERRIDE" --no-write-lock-file
     fi
     if [ "$offline_mode" = true ]; then
