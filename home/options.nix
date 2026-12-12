@@ -53,7 +53,7 @@
       };
       dev-templates = mkOption {
         type = types.str;
-        default = "${config.user.home}/author/configureEnv";
+        default = "${config.location.public}/dev-templates";
         description = "Dev environments templates Flake repository full path";
       };
       sync = {

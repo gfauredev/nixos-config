@@ -190,7 +190,9 @@ Import the Secure Boot module into the system configuration by adding
 system with this new configuration.
 
 Check if the machine is ready for Secure Boot enforcement with `sbctl verify`,
-which should be the case if you followed step _1._.
+which should be the case if the step
+[_1._ Boot, prepare Secure Boot setup](#1-boot-prepare-secure-boot-setup) was
+followed.
 
 Finally, enforce Secure Boot with `sudo sbctl enroll-keys`, then reboot (and
 definitively enable Secure Boot in UEFI if needed). You can now check if Secure
@@ -203,6 +205,7 @@ directly included in this flake:
 
 - My Nix flake (development)
   [environment templates](https://github.com/gfauredev/dev-templates)
+  - Submoduled [in this repository](./dev-templates/)
   - Used with the command `dev <stack>` (defined in `home/module/shell`)
 - My [Typst library](https://gitlab.com/gfauredev/typst-lib)
   - Submoduled [in this repository](./home/module/typst/)

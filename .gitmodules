@@ -16,3 +16,6 @@
 [submodule "home/module/typst/polytech"]
 	path = home/module/typst/polytech
 	url = https://gitlab.com/gfauredev/polytech-tours-report.git
+[submodule "dev-templates"]
+	path = dev-templates
+	url = git@github.com:gfauredev/dev-templates.git
