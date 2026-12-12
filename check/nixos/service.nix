@@ -49,6 +49,27 @@ lib.optionals (!isLive) (
     ) "Caddy local proxy must set IPAddressDeny = any"
   )
   ++ lib.optionals (c.services.nym-vpnd.enable or false) (
+    let
+      nym = c.systemd.services.nym-vpnd or { };
+      nymCfg = nym.serviceConfig or { };
+    in
     check (c.systemd.services ? nym-vpnd) "services.nym-vpnd must define systemd service nym-vpnd"
+    ++ lib.optionals c.services.nym-vpnd.onDemand (
+      check (
+        (nym.wantedBy or [ ]) == [ ]
+      ) "nym-vpnd must not start at boot when services.nym-vpnd.onDemand"
+    )
+    ++ check (
+      (nym.environment.NYM_DNS_MODULE or "") == "systemd"
+    ) "nym-vpnd must set tunnel DNS through systemd-resolved (NYM_DNS_MODULE = systemd)"
+    ++ check (builtins.elem (nymCfg.ProtectSystem or false) [
+      "full"
+      "strict"
+    ]) "nym-vpnd must set ProtectSystem = full or strict"
+    ++ check ((nymCfg.NoNewPrivileges or false) == true) "nym-vpnd must set NoNewPrivileges"
+    ++ check ((nymCfg.DevicePolicy or "auto") == "closed") "nym-vpnd must set DevicePolicy = closed"
+    ++ check (builtins.elem "-/var/lib/sops-nix" (
+      nymCfg.InaccessiblePaths or [ ]
+    )) "nym-vpnd must not reach the host age key (/var/lib/sops-nix)"
   )
 )

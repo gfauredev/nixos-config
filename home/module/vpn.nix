@@ -7,7 +7,16 @@
 let
   inherit (config.lib.sandbox) mkMinimalGui;
 
-  nym-vpn-app = pkgs.callPackage ../../package/nym-vpn-app.nix { };
+  # Launching the app starts the on-demand daemon (system/module/nym.nix: `nym on`); no-op where it runs at boot
+  # (shell wrapper in front of the binary GApps one, which has no --run)
+  nym-vpn-app = (pkgs.callPackage ../../package/nym-vpn-app.nix { }).overrideAttrs (old: {
+    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.makeShellWrapper ];
+    postFixup = (old.postFixup or "") + ''
+      mv $out/bin/nym-vpn-app $out/bin/.nym-vpn-app-gapps
+      makeShellWrapper $out/bin/.nym-vpn-app-gapps $out/bin/nym-vpn-app --inherit-argv0 \
+        --run 'systemctl --user start nym-session.service 2>/dev/null || true'
+    '';
+  });
   nym-wallet = pkgs.callPackage ../../package/nym-wallet.nix { };
 
   tor-browser-sandboxed = mkMinimalGui (
