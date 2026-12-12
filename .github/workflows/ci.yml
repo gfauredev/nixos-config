@@ -35,7 +35,7 @@ jobs:
           name: gfauredev
           skipPush: true
 
-      - name: Run flake checks (nixfmt, statix, deadnix, shellcheck, gitleaks, trivy-secrets, security-audit, evals)
+      - name: Run flake checks (nixfmt, statix, deadnix, shellcheck, gitleaks, trivy-secrets, audit-*, evals)
         run: nix flake check --show-trace
 
       - name: Run Trivy config & secret scan (with live checks bundle)

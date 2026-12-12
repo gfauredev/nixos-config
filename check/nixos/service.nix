@@ -1,0 +1,54 @@
+{
+  lib,
+  c,
+  check,
+  isLive,
+  ...
+}: # Local services: loopback-only exposure, sandboxing and fail-closed VPN killswitch binding
+let
+  autobrr = c.systemd.services.autobrr.serviceConfig;
+in
+lib.optionals (!isLive) (
+  lib.optionals c.services.qbittorrent.enable (
+    check (
+      (c.services.qbittorrent.serverConfig.Preferences.WebUI.Address or "") == "127.0.0.1"
+    ) "qBittorrent WebUI must bind strictly to 127.0.0.1"
+    ++ check (
+      (c.services.qbittorrent.serverConfig.Preferences.WebUI.LocalHostAuth or false) == true
+    ) "qBittorrent WebUI LocalHostAuth must be enabled"
+    ++ check (builtins.elem "nftables.service" (
+      c.systemd.services.qbittorrent.bindsTo or [ ]
+    )) "qBittorrent must bind fail-closed to nftables.service"
+    ++ lib.optionals (c.torrent.interface != null) (
+      check (
+        (c.services.qbittorrent.serverConfig.BitTorrent.Session.Interface or "") == c.torrent.interface
+      ) "qBittorrent must bind BitTorrent.Session.Interface to torrent.interface"
+    )
+  )
+  ++ lib.optionals c.services.autobrr.enable (
+    check ((autobrr.StateDirectoryMode or "") == "0700") "Autobrr must set StateDirectoryMode = 0700"
+    ++ check (builtins.elem "nftables.service" (
+      c.systemd.services.autobrr.bindsTo or [ ]
+    )) "Autobrr must bind fail-closed to nftables.service"
+    ++ check (builtins.elem "GODEBUG=netdns=go" (
+      lib.toList (autobrr.Environment or [ ])
+    )) "Autobrr must force Go's resolver (GODEBUG=netdns=go) so DNS follows its VPN resolv.conf"
+    ++
+      check (!(builtins.elem "AF_UNIX" (autobrr.RestrictAddressFamilies or [ "AF_UNIX" ])))
+        "Autobrr must be denied AF_UNIX so host resolvers (nscd, resolved) cannot leak DNS outside the VPN"
+  )
+  ++ lib.optionals c.services.languagetool.enable (
+    check (!c.services.languagetool.public) "LanguageTool must not be public"
+    ++ check (
+      (c.systemd.services.languagetool.serviceConfig.IPAddressDeny or "") == "any"
+    ) "LanguageTool must set IPAddressDeny = any"
+  )
+  ++ lib.optionals c.services.caddy.enable (
+    check (
+      (c.systemd.services.caddy.serviceConfig.IPAddressDeny or "") == "any"
+    ) "Caddy local proxy must set IPAddressDeny = any"
+  )
+  ++ lib.optionals (c.services.nym-vpnd.enable or false) (
+    check (c.systemd.services ? nym-vpnd) "services.nym-vpnd must define systemd service nym-vpnd"
+  )
+)
