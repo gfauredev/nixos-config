@@ -3,7 +3,7 @@
   c,
   check,
   ...
-}: # User services: start conditions of network-gated sync and activity tracking
+}: # User services: network-gated sync, activity tracking, and loopback-only exposure
 lib.optionals (c.services.syncthing.enable && c.services.syncthing.settings != { }) (
   check (
     (c.systemd.user.services.syncthing.Install.WantedBy or [ ]) == [ ]
@@ -21,4 +21,19 @@ lib.optionals (c.services.syncthing.enable && c.services.syncthing.settings != {
   ++ check (
     c.xdg.configFile ? "awatcher/config.toml"
   ) "awatcher config must be written to ~/.config/awatcher/config.toml"
+)
+# Sandboxes (except browsers) only lose host *loopback*: host-local services must never listen elsewhere
+++ lib.optionals c.services.syncthing.enable (
+  check (
+    let
+      addr = c.services.syncthing.guiAddress;
+    in
+    lib.hasPrefix "/" addr || lib.hasPrefix "127.0.0.1:" addr || lib.hasPrefix "[::1]:" addr
+  ) "Syncthing GUI/REST must listen on loopback or a Unix socket"
+)
+++ lib.optionals c.services.activitywatch.enable (
+  check (builtins.elem (c.services.activitywatch.settings.address or "") [
+    "127.0.0.1"
+    "::1"
+  ]) "ActivityWatch server must listen on loopback only"
 )

@@ -5,12 +5,12 @@
   ...
 }: # VPN GUI & CLI clients
 let
-  inherit (config.lib.sandbox) mkIsolatedMinimalGui;
+  inherit (config.lib.sandbox) mkMinimalGui;
 
   nym-vpn-app = pkgs.callPackage ../../package/nym-vpn-app.nix { };
   nym-wallet = pkgs.callPackage ../../package/nym-wallet.nix { };
 
-  tor-browser-sandboxed = mkIsolatedMinimalGui (
+  tor-browser-sandboxed = mkMinimalGui (
     { sloth, ... }:
     {
       app.package = pkgs-unstable.tor-browser;

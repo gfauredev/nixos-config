@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   nixpak,
@@ -276,6 +277,15 @@ let
       name = "${pkg.pname or pkg.name}-net-isolated";
       paths = [ pkg ];
       postBuild = ''
+        # lndir keeps symlinked top-level dirs (e.g. NixPak linking share/ straight to the app) as links into
+        # the read-only store: turn them into real symlink trees so .desktop files and bin/ can be rewritten
+        for dir in "$out/share" "$out/bin"; do
+          if [ -L "$dir" ]; then
+            target=$(readlink -f "$dir")
+            rm "$dir"
+            cp -rs --no-preserve=mode "$target/." "$dir"
+          fi
+        done
         if [ -d "$out/share/applications" ]; then
           cp -rL --no-preserve=mode "$out/share/applications" "$out/share/applications.tmp"
           rm -rf "$out/share/applications"
@@ -329,6 +339,23 @@ let
       meta = pkg.meta or { };
     };
 
+  # Network-isolate a NixPak app: pasta netns when it has network, bwrap's own empty netns otherwise
+  isolateNet = pak: if pak.config.bubblewrap.network then wrapIsolatedNet pak else pak.config.env;
+
+  # Host-local services sandboxes must never reach (only mkBrowser apps share host loopback)
+  syncthingGuiPort =
+    let
+      addr = config.services.syncthing.guiAddress or "";
+    in
+    lib.optional (addr != "" && !lib.hasPrefix "/" addr) (
+      lib.toInt (lib.last (lib.splitString ":" addr))
+    );
+  browserOnlyPorts =
+    lib.optionals (config.services.syncthing.enable or false) syncthingGuiPort
+    ++ lib.optional (config.services.activitywatch.enable or false) (
+      config.services.activitywatch.settings.port or 5600
+    );
+
   stateBaseVar = {
     home = "$home_real";
     xdgConfig = "$XDG_CONFIG_HOME";
@@ -341,7 +368,11 @@ in
   lib.sandbox = {
     inherit wrapFlags wrapIsolatedNet;
 
-    mkGui =
+    # Network policy: every builder except mkBrowser runs the app in a pasta user+netns with host
+    # loopback unmapped and LAN egress blocked, so sandboxed apps can never reach host-local services
+    # (Syncthing GUI/REST, ActivityWatch, Caddy, LanguageTool…). Apps setting bubblewrap.network = false
+    # get bwrap's empty netns instead. Only browsers need host loopback (local web UIs, Caddy, LanguageTool).
+    mkBrowser =
       module:
       (mkNixPak {
         config.imports = [
@@ -350,9 +381,9 @@ in
         ];
       }).config.env;
 
-    mkIsolatedGui =
+    mkGui =
       module:
-      wrapIsolatedNet (mkNixPak {
+      isolateNet (mkNixPak {
         config.imports = [
           guiBase
           isolatedNetModule
@@ -362,16 +393,7 @@ in
 
     mkMinimalGui =
       module:
-      (mkNixPak {
-        config.imports = [
-          minimalGuiBase
-          module
-        ];
-      }).config.env;
-
-    mkIsolatedMinimalGui =
-      module:
-      wrapIsolatedNet (mkNixPak {
+      isolateNet (mkNixPak {
         config.imports = [
           minimalGuiBase
           isolatedNetModule
@@ -381,16 +403,7 @@ in
 
     mkCli =
       module:
-      (mkNixPak {
-        config.imports = [
-          cliBase
-          module
-        ];
-      }).config.env;
-
-    mkIsolatedCli =
-      module:
-      wrapIsolatedNet (mkNixPak {
+      isolateNet (mkNixPak {
         config.imports = [
           cliBase
           isolatedNetModule
@@ -463,7 +476,17 @@ in
             k: v: "bwrap_args+=(--setenv ${lib.escapeShellArg k} ${lib.escapeShellArg v})"
           ) extraEnv
         );
-        defaultPortsStr = lib.concatMapStringsSep " " toString allowLocalPorts;
+        defaultPortsStr =
+          let
+            denied = lib.intersectLists allowLocalPorts browserOnlyPorts;
+          in
+          if denied == [ ] then
+            lib.concatMapStringsSep " " toString allowLocalPorts
+          else
+            throw "mkAgent: allowLocalPorts must not expose browser-only host services (ports ${
+              lib.concatMapStringsSep ", " toString denied
+            })";
+        deniedPortsStr = lib.concatMapStringsSep " " toString browserOnlyPorts;
         defaultLanCidrsStr = lib.concatStringsSep " " allowLanCidrs;
         defaultEnvVarsStr = lib.concatStringsSep " " allowedEnvVars;
       in
@@ -516,6 +539,7 @@ in
             -u none
             -U none
           )
+          denied_ports=(${deniedPortsStr})
           raw_ports="${defaultPortsStr} ''${AGENT_ALLOW_PORTS:-}"
           raw_ports="''${raw_ports//,/ }"
           read -r -a port_list <<< "$raw_ports"
@@ -531,6 +555,12 @@ in
               printf '%s: port out of range (1-65535): %s\n' "${prog}" "$port" >&2
               exit 2
             fi
+            for denied in "''${denied_ports[@]}"; do
+              if [ "$port" -eq "$denied" ]; then
+                printf '%s: port %s is a browser-only host service (Syncthing/ActivityWatch), refusing\n' "${prog}" "$port" >&2
+                exit 2
+              fi
+            done
             pasta_args+=(-T "$port")
             has_ports=1
           done

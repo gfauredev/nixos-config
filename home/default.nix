@@ -6,9 +6,9 @@
   ...
 }: # Headless base Home Manager configuration (shared by servers and desktops)
 let
-  inherit (config.lib.sandbox) mkIsolatedCli;
+  inherit (config.lib.sandbox) mkCli;
 
-  chawan-sandboxed = mkIsolatedCli (
+  chawan-sandboxed = mkCli (
     { sloth, ... }:
     {
       app = {

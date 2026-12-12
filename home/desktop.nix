@@ -6,10 +6,10 @@
   ...
 }: # Desktop GUI Home Manager layer (imported by PCs/laptops)
 let
+  # mkGui/mkCli sandboxes get no host loopback nor LAN (cannot reach Syncthing, ActivityWatch…)
   inherit (config.lib.sandbox)
     mkCli
     mkGui
-    mkIsolatedGui
     wrapFlags
     ;
   proton-drive-pkg = pkgs.callPackage ./module/proton-drive.nix { };
@@ -41,7 +41,7 @@ let
     }
   );
 
-  bottles-sandboxed = mkIsolatedGui (
+  bottles-sandboxed = mkGui (
     { sloth, ... }:
     {
       app.package = pkgs.bottles;
@@ -63,7 +63,7 @@ let
     }
   );
 
-  signal-sandboxed = mkIsolatedGui (
+  signal-sandboxed = mkGui (
     { sloth, ... }:
     {
       # Keep Signal's SQLCipher key inside its isolated config dir (on LUKS2 FDE)

@@ -5,9 +5,9 @@
   ...
 }:
 let
-  inherit (config.lib.sandbox) mkGui wrapFlags;
+  inherit (config.lib.sandbox) mkBrowser wrapFlags;
 
-  firefox-sandboxed = mkGui (
+  firefox-sandboxed = mkBrowser (
     { sloth, ... }:
     {
       app.package = config.programs.firefox.finalPackage;
@@ -51,7 +51,7 @@ let
     }
   );
 
-  chromium-sandboxed = mkGui (
+  chromium-sandboxed = mkBrowser (
     { sloth, ... }:
     {
       app.package = wrapFlags pkgs.ungoogled-chromium [
