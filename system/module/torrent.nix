@@ -139,6 +139,16 @@ lib.mkMerge [
           Group = autobrrUser;
           ExecStartPre = lib.mkBefore [ "+${lib.getExe migrateAutobrrState}" ];
           BindReadOnlyPaths = [ "${torrentResolvConf}:/etc/resolv.conf" ];
+          # autobrr is a cgo build: glibc would resolve via the host nscd socket (nsncd → Blocky DoH on the
+          # physical uplink, as nsncd's UID so the killswitch never sees it), ignoring the VPN resolv.conf above.
+          # Force Go's own resolver and cut every path to host-side resolvers (nscd, resolved, avahi, machined).
+          Environment = [ "GODEBUG=netdns=go" ];
+          InaccessiblePaths = [ "-/run/nscd" ];
+          RestrictAddressFamilies = [
+            "AF_INET"
+            "AF_INET6"
+            "AF_NETLINK"
+          ];
           NoNewPrivileges = true;
           ProtectSystem = "strict";
           ProtectHome = true;
