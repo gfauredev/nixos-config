@@ -59,8 +59,8 @@ in
       impermanence = {
         enable = mkOption {
           type = types.bool;
-          default = true;
-          description = "Enable root (/) impermanence with Btrfs subvolume rollback on boot (keeps /home persistent)";
+          default = false;
+          description = "Enable root (/) impermanence with Btrfs subvolume rollback on boot (keeps /home persistent); opt-in per host";
         };
         persistPath = mkOption {
           type = types.str;

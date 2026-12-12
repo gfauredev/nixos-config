@@ -110,14 +110,15 @@ lib.mkIf cfg.enable {
         mv /btrfs_tmp/root "/btrfs_tmp/old_roots/$timestamp"
       fi
 
-      # Prune archived roots older than retention window
+      # Create the fresh root BEFORE pruning so a failed prune (e.g. ENOSPC) can never leave sysroot without a root subvolume
+      btrfs subvolume create /btrfs_tmp/root
+
+      # Prune archived roots older than retention window (best effort: never fatal for boot)
       if [ -d /btrfs_tmp/old_roots ]; then
         find /btrfs_tmp/old_roots -mindepth 1 -maxdepth 1 -mtime +${toString cfg.oldRootsDays} | while IFS= read -r old; do
-          btrfs subvolume delete --recursive "$old"
-        done
+          btrfs subvolume delete --recursive "$old" || echo "btrfs-wipe-root: failed to prune $old" >&2
+        done || true
       fi
-
-      btrfs subvolume create /btrfs_tmp/root
     '';
   };
 

@@ -15,6 +15,7 @@ _: # Multipurpose cluster
     espDevice = "/dev/disk/by-uuid/TODO"; # FAT 32
     luksDevice = "/dev/disk/by-uuid/TODO"; # LUKS
     cryptrootDevice = "/dev/disk/by-uuid/TODO"; # Btrfs
+    impermanence.enable = false; # true: wipe / on every boot, keeping only /home and opt-in /persist state
   };
 
   boot = {

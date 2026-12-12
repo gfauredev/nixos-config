@@ -149,11 +149,13 @@ or `mkfs.btrfs --label ROOT --compress zstd:1 --subvol root …` for the root.
 
 Consider creating and mounting **subvolumes** (`root`, `persist` for root
 impermanence, `nix` store, `home` users, `log` `/var/log`, `swap` `/swap`…) with
-file system specific commands. On boot, `system/module/impermanence.nix`
-archives the previous `root` subvolume under `old_roots/` (pruned after 30 days)
-and creates a fresh `root` while keeping `/home` and opt-in `/persist` state
-intact. For a Btrfs swapfile supporting hibernation (no `size` in NixOS
-`swapDevices` so the offset never shifts), create it with:
+file system specific commands. Root impermanence is opt-in per host with
+`filesystem.impermanence.enable = true;`. When enabled, on boot,
+`system/module/impermanence.nix` archives the previous `root` subvolume under
+`old_roots/` (pruned after 30 days) and creates a fresh `root` while keeping
+`/home` and opt-in `/persist` state intact. For a Btrfs swapfile supporting
+hibernation (no `size` in NixOS `swapDevices` so the offset never shifts),
+create it with:
 
 ```sh
 sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile
@@ -217,15 +219,17 @@ is needed, as in the example `private/`. User passwords are stored encrypted
 with [sops-nix](https://github.com/Mic92/sops-nix) (`private/system/sops.nix`,
 `private/.sops.yaml`, `private/secret/secret.yaml`) using
 `neededForUsers = true` and a host `age` key stored at
-`/persist/var/lib/sops-nix/key.txt` (mounted in initrd, so impermanent roots can
-decrypt passwords before user creation):
+`/var/lib/sops-nix/key.txt`, or `/persist/var/lib/sops-nix/key.txt` on hosts
+with root impermanence (mounted in initrd, so impermanent roots can decrypt
+passwords before user creation):
 
 ```sh
 # 1. On each target host, generate a root-only host age key and print its public key:
-sudo install -d -m 0700 -o root -g root /persist/var/lib/sops-nix
-sudo age-keygen -o /persist/var/lib/sops-nix/key.txt
-sudo chmod 0600 /persist/var/lib/sops-nix/key.txt
-sudo age-keygen -y /persist/var/lib/sops-nix/key.txt
+KEYDIR=/var/lib/sops-nix # /persist/var/lib/sops-nix with root impermanence
+sudo install -d -m 0700 -o root -g root "$KEYDIR"
+sudo age-keygen -o "$KEYDIR/key.txt"
+sudo chmod 0600 "$KEYDIR/key.txt"
+sudo age-keygen -y "$KEYDIR/key.txt"
 
 # 2. Put your admin + host public keys in private/.sops.yaml, hash a password, and edit secrets:
 mkpasswd -m yescrypt
