@@ -444,7 +444,6 @@ in
     appimage.binfmt = false; # Avoid seamless execution of downloaded AppImages
     nix-ld.enable = true; # Run binaries, see: https://nixos-and-flakes.thiscute.world/best-practices/run-downloaded-binaries-on-nixos
     nix-ld.libraries = with pkgs; [ alsa-lib ];
-    fuse.userAllowOther = true;
   };
   environment.systemPackages = with pkgs; [
     man-pages # Documentation

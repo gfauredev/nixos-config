@@ -54,12 +54,36 @@
     consoleLogLevel = 3; # Quiet boot while still surfacing kernel errors
   };
 
-  networking.firewall.enable = lib.mkDefault true;
+  networking = {
+    firewall.enable = lib.mkDefault true;
+    # Network Time Security (RFC 8915) capable servers: diverse operators & jurisdictions so chrony
+    # can outvote one faulty/compromised source (NTS-KE over TCP/4460, then authenticated NTP UDP/123)
+    timeServers = [
+      "time.cloudflare.com" # Cloudflare, global anycast: https://www.cloudflare.com/time/
+      "nts.netnod.se" # Netnod, Swedish national time (Sweden): https://www.netnod.se/nts/network-time-security
+      "ptbtime1.ptb.de" # PTB, German national metrology institute (Braunschweig): https://www.ptb.de/cms/en/ptb/fachabteilungen/abtq/fb-q4/ag-q42/time-synchronization-of-computers-using-the-network-time-protocol-ntp.html
+      "ptbtime4.ptb.de" # PTB (Berlin site), same operator as above
+    ];
+  };
 
   services = {
     power-profiles-daemon.enable = lib.mkDefault true; # Native HWP/EC power profiles (no polling)
     thermald.enable = lib.mkDefault config.hardware.cpu.intel.updateMicrocode; # Intel DPTF/RAPL thermal management
-    chrony.enable = lib.mkDefault true; # Handles suspend/resume & roaming networks
+    chrony = {
+      enable = lib.mkDefault true; # Handles suspend/resume & roaming networks
+      # Authenticated time: unauthenticated NTP lets any on-path network shift the clock,
+      # breaking DoH/DoT certificate validation (forcing Blocky's plaintext fallback) and TOTP
+      enableNTS = true;
+      extraConfig = ''
+        # TimeNL by SIDN Labs, Dutch .nl registry (Netherlands): https://nts.time.nl/
+        # (declared here: the NixOS module turns any server name containing "pool" into a `pool` directive)
+        server ntppool1.time.nl iburst nts
+        server ntppool2.time.nl iburst nts
+        # Skip certificate validity dates for the first clock update only, so NTS still bootstraps
+        # when the RTC is lost/far off (expired or not-yet-valid certificates would otherwise block sync)
+        nocerttimecheck 1
+      '';
+    };
     usbguard.enable = lib.mkDefault false; # Enabled along private allow rules WARN recommended
     smartd = {
       enable = true; # SMART Hard drive monitoring
