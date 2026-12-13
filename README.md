@@ -14,6 +14,7 @@ lang: en
   - [_3._ Other hardware configuration](#3-other-hardware-configuration)
   - [_4._ Install from the Nix flake](#4-install-from-the-nix-flake)
   - [_5._ Set up Secure Boot](#5-set-up-secure-boot)
+  - [_6._ Unlock the disk with TPM2](#6-unlock-the-disk-with-tpm2)
 - [Other configuration repositories](#other-configuration-repositories)
 - [GitHub to GitLab push mirroring](#github-to-gitlab-push-mirroring)
 - [Documentation and learning resources](#documentation-and-learning-resources)
@@ -222,10 +223,10 @@ For hosts installed by hand, set partitions UUIDs after obtaining them with
 ### _4._ Install from the Nix flake
 
 Every host already imports `system/module/secureboot.nix` (Lanzaboote), which
-signs the boot loader and kernels with the keys under `/var/lib/sbctl` **during**
-`nixos-install`: without them, the installation fails at the boot loader step.
-So create the Secure Boot keys first, in the target root (they are also needed
-for every later rebuild, so never lose them):
+signs the boot loader and kernels with the keys under `/var/lib/sbctl`
+**during** `nixos-install`: without them, the installation fails at the boot
+loader step. So create the Secure Boot keys first, in the target root (they are
+also needed for every later rebuild, so never lose them):
 
 ```sh
 sudo sbctl create-keys
@@ -264,8 +265,8 @@ to display usage).
 
 ### _5._ Set up Secure Boot
 
-Boot the installed system, then check that everything is signed and the
-firmware is ready for Secure Boot enforcement with `sudo sbctl verify` and
+Boot the installed system, then check that everything is signed and the firmware
+is ready for Secure Boot enforcement with `sudo sbctl verify` and
 `sudo sbctl status` (Setup Mode must be enabled, see
 [_1._ Boot, prepare Secure Boot setup](#1-boot-prepare-secure-boot-setup)).
 
@@ -283,8 +284,8 @@ signs fwupd’s UEFI capsule loader with the Secure Boot `db` key at each boot
 
 Once Secure Boot is enforced, bind the LUKS2 volume to the TPM2 with
 `tpm-reenroll`: it asks the passphrase (or recovery key), then a PIN (none on
-servers, see below). The policy (PCR 7, the Secure Boot state and keys, and
-PCR 15 still blank, so it only unseals before any volume was unlocked) survives
+servers, see below). The policy (PCR 7, the Secure Boot state and keys, and PCR
+15 still blank, so it only unseals before any volume was unlocked) survives
 kernel and NixOS updates, as Lanzaboote signs them with the same key.
 
 When the TPM refuses (firmware or `dbx` update, Secure Boot keys reset or
