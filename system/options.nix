@@ -142,10 +142,10 @@ in
     };
     torrent = {
       interface = mkOption {
-        type = types.nullOr (types.strMatching "^[a-zA-Z0-9._-]+$");
+        type = types.nullOr (types.strMatching "^[a-zA-Z0-9._-]{1,15}$"); # Linux IFNAMSIZ
         default = null;
-        example = "wg0-mullvad";
-        description = "Exact VPN network interface name to bind qBittorrent BitTorrent traffic to across restarts (null = rely on nftables torrent-killswitch only)";
+        example = "proton0";
+        description = "Exact VPN network interface (any provider: `ip link`) qBittorrent binds to across restarts, and the only one torrent-killswitch lets it use (null = any of vpnInterfaces)";
       };
       vpnInterfaces = mkOption {
         type = types.listOf (types.strMatching "^[a-zA-Z0-9._-]+[*]?$");
@@ -161,7 +161,7 @@ in
           "proton*"
           "wg-torrent"
         ];
-        description = "VPN interface patterns (exact or trailing * prefix for nftables) allowed for outbound qBittorrent/Autobrr traffic in torrent-killswitch";
+        description = "VPN interface patterns (exact or trailing * prefix for nftables) allowed for outbound Autobrr (and qBittorrent unless interface is set) traffic in torrent-killswitch; a definition replaces this default list";
       };
       dnsServers = mkOption {
         type = types.listOf (types.strMatching "^[0-9a-fA-F:.]+$");

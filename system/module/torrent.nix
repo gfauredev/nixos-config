@@ -14,13 +14,21 @@ let
     lib.concatMapStrings (ip: "nameserver ${ip}\n") config.torrent.dnsServers
     + "options timeout:1 attempts:1\n"
   );
+  inherit (config.torrent) interface;
   allowedVpnIfaces = lib.unique (
-    config.torrent.vpnInterfaces
-    ++ lib.optional (config.torrent.interface != null) config.torrent.interface
+    config.torrent.vpnInterfaces ++ lib.optional (interface != null) interface
   );
-  vpnIfaceRules = lib.concatMapStringsSep "\n" (
-    iface: ''meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "${iface}" accept''
-  ) allowedVpnIfaces;
+  # Pinned interface: qBittorrent may only leave through it (no fallback to another VPN when it is down),
+  # Autobrr (indexers, RSS, IRC; it cannot bind an interface) keeps every allowed VPN
+  vpnIfaceRules = lib.concatStringsSep "\n  " (
+    if interface != null then
+      [ ''meta skuid "${qbtUser}" oifname "${interface}" accept'' ]
+      ++ map (iface: ''meta skuid "${autobrrUser}" oifname "${iface}" accept'') allowedVpnIfaces
+    else
+      map (
+        iface: ''meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "${iface}" accept''
+      ) allowedVpnIfaces
+  );
   migrateAutobrrState = pkgs.writeShellApplication {
     name = "autobrr-migrate-state";
     runtimeInputs = [ pkgs.coreutils ];
@@ -73,10 +81,10 @@ lib.mkMerge [
             };
           };
           # Re-applied to qBittorrent.conf on every service start by NixOS's ExecStartPre
-          BitTorrent = lib.mkIf (config.torrent.interface != null) {
+          BitTorrent = lib.mkIf (interface != null) {
             Session = {
-              Interface = config.torrent.interface;
-              InterfaceName = config.torrent.interface;
+              Interface = interface;
+              InterfaceName = interface;
               InterfaceAddress = ""; # Bind dynamically to all addresses on the VPN interface across reconnects
             };
           };
@@ -107,7 +115,7 @@ lib.mkMerge [
             meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "lo" ct state established,related accept
             meta skuid "${autobrrUser}" oifname "lo" tcp dport ${toString config.services.qbittorrent.webuiPort} accept
             meta skuid { "${qbtUser}", "${autobrrUser}" } oifname "lo" drop
-          ${vpnIfaceRules}
+            ${vpnIfaceRules}
             meta skuid { "${qbtUser}", "${autobrrUser}" } drop
           }
         '';

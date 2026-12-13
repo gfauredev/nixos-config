@@ -23,6 +23,19 @@ lib.optionals (!isLive) (
       check (
         (c.services.qbittorrent.serverConfig.BitTorrent.Session.Interface or "") == c.torrent.interface
       ) "qBittorrent must bind BitTorrent.Session.Interface to torrent.interface"
+      ++ check (
+        let
+          qbt = c.services.qbittorrent.user;
+          # Accept rules for qBittorrent leaving through a non-loopback interface
+          qbtOut = builtins.filter (
+            l:
+            lib.hasInfix "accept" l
+            && !(lib.hasInfix ''oifname "lo"'' l)
+            && (lib.hasInfix ''skuid "${qbt}"'' l || lib.hasInfix ''{ "${qbt}",'' l)
+          ) (lib.splitString "\n" (c.networking.nftables.tables.torrent-killswitch.content or ""));
+        in
+        map lib.trim qbtOut == [ ''meta skuid "${qbt}" oifname "${c.torrent.interface}" accept'' ]
+      ) "torrent-killswitch must only let qBittorrent out through torrent.interface"
     )
   )
   ++ lib.optionals c.services.autobrr.enable (

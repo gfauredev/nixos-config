@@ -22,11 +22,13 @@ _: {
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved
   # dns.privateDomains = [ "corp.example.com" ];
 
-  # Pin qBittorrent strictly to a single VPN interface (re-applied on every start/reboot by NixOS)
-  # and use a single VPN provider DNS to avoid multi-provider resolver fallback stalls
+  # Pin qBittorrent strictly to a single VPN interface of any provider (name from `ip link` while connected;
+  # bound on every start, and the only interface the killswitch lets it use) and use that provider's DNS
+  # to avoid multi-provider resolver fallback stalls. Autobrr keeps vpnInterfaces: set it to restrict it too
   # torrent = {
-  #   interface = "wg0-mullvad";
-  #   dnsServers = [ "10.64.0.1" ]; # Mullvad WireGuard DNS (or 10.2.0.1 for Proton VPN)
+  #   interface = "proton0"; # Proton VPN app (WireGuard), or "wg0-mullvad", a NetworkManager WireGuard name…
+  #   dnsServers = [ "10.2.0.1" ]; # Proton VPN DNS (10.64.0.1 Mullvad, else the provider's in-tunnel DNS)
+  #   vpnInterfaces = [ "proton*" ]; # Replaces the default list (exact names or trailing * prefixes)
   # };
   # services.qbittorrent.serverConfig = {
   #   Preferences.WebUI = {
