@@ -172,6 +172,23 @@ Set partitions UUIDs after obtaining them with `lsblk -o NAME,SIZE,UUID,LABEL`.
 
 ### _4._ Install from the Nix flake
 
+Every host already imports `system/module/secureboot.nix` (Lanzaboote), which
+signs the boot loader and kernels with the keys under `/var/lib/sbctl` **during**
+`nixos-install`: without them, the installation fails at the boot loader step.
+So create the Secure Boot keys first, in the target root (they are also needed
+for every later rebuild, so never lose them):
+
+```sh
+sudo sbctl create-keys
+sudo install -d -m 0755 /mnt/var/lib # /mnt/persist/var/lib with root impermanence
+sudo cp -a /var/lib/sbctl /mnt/var/lib/ # /mnt/persist/var/lib/ with root impermanence
+```
+
+With the private flake, also place the host `age` key at
+`/mnt/var/lib/sops-nix/key.txt` (`/mnt/persist/var/lib/sops-nix/key.txt` with
+root impermanence), and re-encrypt the secrets for its public key (see below)
+before installing: otherwise users get no password on first boot.
+
 Use the command `nixos-install -v --root /mnt --flake '/etc/nix-flake#HOST'` to
 install the `HOST` specific NixOS System from this flake.
 
@@ -183,21 +200,16 @@ to display usage).
 
 ### _5._ Set up Secure Boot
 
-Create Secure Boot keys with `sudo sbctl create-keys`, keeping them in the
-default `/var/lib/sbctl` place.
+Boot the installed system, then check that everything is signed and the
+firmware is ready for Secure Boot enforcement with `sudo sbctl verify` and
+`sudo sbctl status` (Setup Mode must be enabled, see
+[_1._ Boot, prepare Secure Boot setup](#1-boot-prepare-secure-boot-setup)).
 
-Import the Secure Boot module into the system configuration by adding
-`system/module/secureboot.nix` to system `imports = [ ]`, then rebuild the
-system with this new configuration.
-
-Check if the machine is ready for Secure Boot enforcement with `sbctl verify`,
-which should be the case if the step
-[_1._ Boot, prepare Secure Boot setup](#1-boot-prepare-secure-boot-setup) was
-followed.
-
-Finally, enforce Secure Boot with `sudo sbctl enroll-keys`, then reboot (and
-definitively enable Secure Boot in UEFI if needed). You can now check if Secure
-Boot is properly enabled with `bootctl status`.
+Finally, enforce Secure Boot with `sudo sbctl enroll-keys --microsoft`, then
+reboot (and definitively enable Secure Boot in UEFI if needed). Keeping
+Microsoft’s keys lets the firmware still load option ROMs (GPU, Thunderbolt…)
+signed by Microsoft, whose absence can brick some machines. You can now check if
+Secure Boot is properly enabled with `bootctl status`.
 
 ## Other configuration repositories
 
