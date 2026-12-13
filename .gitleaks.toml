@@ -1,6 +1,7 @@
-[allowlist]
-    description = "Ignore non code files"
-    paths = [
-        '''\.wav$'''
-    ]
+# A custom config replaces gitleaks' built-in rules: without `useDefault` it has none and reports "no leaks" for anything
+[extend]
+useDefault = true
 
+[[allowlists]]
+description = "Ignore non code files"
+paths = ['''\.wav$''']

@@ -166,6 +166,7 @@ in
           fetchjobs = 8;
         };
         url."git@gitlab.com:gfauredev/".pushInsteadOf = "https://gitlab.com/gfauredev/";
+        url."git@github.com:gfauredev/".pushInsteadOf = "https://github.com/gfauredev/";
         merge.conflictStyle = lib.mkForce "zdiff3";
       };
       settings.alias = {

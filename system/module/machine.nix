@@ -48,6 +48,9 @@
     });
   '';
 
+  # linux-firmware (Wi-Fi, Bluetooth, GPU DMC/GuC/HuC…): was implied by the removed installer/scan/not-detected.nix import
+  hardware.enableRedistributableFirmware = lib.mkDefault true;
+
   documentation = {
     nixos.enable = true;
     dev.enable = lib.mkDefault false; # Nix devdoc/API docs aren't cached: rebuilt locally on each Nix update

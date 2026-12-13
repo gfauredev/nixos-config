@@ -306,6 +306,13 @@
               touch $out
             '';
             gitleaks = pkgs.runCommand "check-gitleaks" { nativeBuildInputs = [ pkgs.gitleaks ]; } ''
+              # Canary: a config without rules (no `[extend] useDefault`) silently reports "no leaks found"
+              mkdir canary
+              printf 'ghp_%s\n' "$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 36)" > canary/token.txt
+              if gitleaks dir --no-banner --config ${gitleaksConfig} canary >/dev/null 2>&1; then
+                echo "gitleaks: ${gitleaksConfig} detects no canary GitHub token, its rules are missing" >&2
+                exit 1
+              fi
               gitleaks dir --no-banner --config ${gitleaksConfig} ${allSrc}
               touch $out
             '';

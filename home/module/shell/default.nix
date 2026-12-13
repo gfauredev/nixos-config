@@ -200,6 +200,7 @@ in
       enter_accept = true; # Don’t currently work on Nushell
       workspaces = true; # Filter commands executed in Git repo
       ctrl_n_shortcuts = true; # Ctrl+[1-9] quickly select cmd
+      update_check = false; # Nix pins the version: don't call api.atuin.sh on startup
     };
   };
 
