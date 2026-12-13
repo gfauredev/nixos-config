@@ -1,5 +1,17 @@
 # Example private system configuration
 _: {
+  # Disk wiped & partitioned by the host's disko script (see README _2._), per host, from `lsblk -do NAME,MODEL,SERIAL,TRAN`
+  # (needs `{ config, ... }:` above instead of `_:`; set filesystem.disk.device = "/dev/disk/by-id/…" for USB/SCSI disks)
+  # filesystem.disk =
+  #   {
+  #     chimera = { model = "WD_BLACK SN850X 2000GB"; serial = "23123A800123"; };
+  #     cerberus = { bus = "ata"; model = "Samsung SSD 870 EVO 4TB"; serial = "S6BCNX0T000000A"; };
+  #   }
+  #   .${config.networking.hostName} or { };
+
+  # Public key of the offline binary cache signed by nix-cache-export (see README _0._), trusted by hosts & live ISO
+  # offlineCache.publicKeys = [ "offline-cache-1:…" ];
+
   # Networks trusted for LAN sharing (Syncthing & SMB3 firewall rules + Syncthing gating)
   # List NetworkManager connection UUIDs with: nmcli -f NAME,UUID,TYPE con show
   # trusted-networks = {

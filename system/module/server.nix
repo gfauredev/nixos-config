@@ -8,6 +8,8 @@ in
   imports = [ ./machine.nix ];
 
   isServer = lib.mkDefault true;
+  # Unattended reboots: TPM2 only (no PIN), the initrd SSH unlock below stays the fallback when the TPM refuses
+  filesystem.tpm2.pin = lib.mkDefault false;
 
   networking = {
     networkmanager.enable = lib.mkOverride 900 false; # Prefer systemd-networkd with stable MAC on servers

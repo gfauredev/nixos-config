@@ -9,6 +9,8 @@
     lanzaboote.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     hardware.url = "github:NixOS/nixos-hardware/master"; # Hardware Configs
     hardware.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
+    disko.url = "github:nix-community/disko"; # Declarative partitioning
+    disko.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     nixpak.url = "github:nixpak/nixpak"; # Declarative bubblewrap (sandboxing)
     nixpak.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     stylix.url = "github:danth/stylix/release-26.11"; # Color themes & fonts
@@ -32,6 +34,7 @@
       unstablepkgs,
       home-manager,
       lanzaboote,
+      disko,
       hardware,
       nixpak,
       stylix,
@@ -82,6 +85,7 @@
             ./system/griffin.nix
             impermanence.nixosModules.impermanence # Opt-in root persistence
             lanzaboote.nixosModules.lanzaboote # Secure boot
+            disko.nixosModules.disko # Declarative partitioning
             hardware.nixosModules.framework-12th-gen-intel # The laptop
           ];
           homeModule = ./home/griffin.nix;
@@ -95,6 +99,7 @@
             ./system/chimera.nix
             impermanence.nixosModules.impermanence # Opt-in root persistence
             lanzaboote.nixosModules.lanzaboote # Secure boot
+            disko.nixosModules.disko # Declarative partitioning
           ];
           homeModule = ./home/chimera.nix;
           desktop = true;
@@ -107,6 +112,7 @@
             ./system/cerberus.nix
             impermanence.nixosModules.impermanence # Opt-in root persistence
             lanzaboote.nixosModules.lanzaboote # Secure boot
+            disko.nixosModules.disko # Declarative partitioning
           ];
           homeModule = ./home/cerberus.nix;
           desktop = false;
@@ -436,6 +442,17 @@
                   hyprland
                 ];
                 text = readScript ./script/hyprunlock.sh;
+              })
+              (writeShellApplication {
+                name = "nix-cache-export"; # Signed offline binary cache of all systems & homes (see README)
+                runtimeInputs = [
+                  coreutils
+                  gnugrep
+                  gnused
+                  jq
+                  nix
+                ];
+                text = readScript ./script/nix-cache-export.sh;
               })
               (writeShellApplication {
                 name = "usbunguard";

@@ -6,7 +6,6 @@
 }: # Default filesystems
 let
   commonLib = import ../../lib { inherit lib; };
-  luksDev = "cryptroot";
   execUsers = builtins.attrValues config.user-def.users;
   execHomeDirs = lib.unique config.filesystem.execHomeDirs;
   execBind = path: {
@@ -100,112 +99,213 @@ let
   swapfileIndent = lib.concatMapStringsSep "\n" (line: "  ${line}") (
     lib.splitString "\n" commonLib.swapfileInstructions
   );
+
+  cfg = config.filesystem;
+  imp = cfg.impermanence;
+  btrfsDefaults = [
+    "noatime" # Reduce writes (preserve SSDs)
+    "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
+  ];
+  hardened = [
+    "noexec" # Security hardening
+    "nodev" # Security hardening
+    "nosuid" # Security hardening
+  ];
+  # Single source of truth for the Btrfs subvolumes inside LUKS, shared by disko and hand-installed hosts
+  subvolumes = {
+    root = {
+      mountpoint = "/";
+      options = [ "noexec" ] ++ btrfsDefaults; # Security hardening (setuid wrappers live in /run)
+    };
+    home = {
+      mountpoint = "/home";
+      options = hardened ++ btrfsDefaults; # NOTE Use execHomeDirs bind mounts to allow users to exec
+    };
+    log = {
+      mountpoint = "/var/log";
+      options = hardened ++ btrfsDefaults;
+    };
+    nix = {
+      mountpoint = "/nix";
+      options = [
+        "exec" # Just to be explicit
+        "nodev"
+        "nosuid"
+      ]
+      ++ btrfsDefaults;
+    };
+    swap = {
+      mountpoint = "/swap";
+      options = hardened ++ btrfsDefaults; # Uniform superblock option; /swap/swapfile uses +C (NOCOW)
+    };
+    # Always created by disko so impermanence can be enabled later, only mounted when enabled
+    persist = {
+      mountpoint = if imp.enable then imp.persistPath else null;
+      options = hardened ++ btrfsDefaults;
+    };
+  };
+  mountedSubvolumes = lib.filterAttrs (_: sv: sv.mountpoint != null) subvolumes;
+  espOptions = hardened ++ [
+    "uid=0" # Ensure everything in the partition belongs to root
+    "gid=0" # Ensure everything in the partition belongs to root
+    "umask=077" # Make root the only one able to read or write into it
+  ];
+  luksName = "cryptroot";
+  luksSettings = {
+    allowDiscards = true; # Trade some confidentiality for performance and durability
+    bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
+  };
+  # by-id name built by udev (whitespace in ID_MODEL replaced by "_"), never a reorderable /dev/nvmeXnY or /dev/sdX
+  diskDevice =
+    if cfg.disk.device != null then
+      cfg.disk.device
+    else if cfg.disk.model != null && cfg.disk.serial != null then
+      "/dev/disk/by-id/${cfg.disk.bus}-${
+        builtins.replaceStrings [ " " ] [ "_" ] cfg.disk.model
+      }_${cfg.disk.serial}"
+    else
+      "/dev/disk/by-id/UNSET-set-filesystem.disk.model-and-serial"; # Nonexistent: the disko script fails safely
 in
 {
-  fileSystems = {
-    "/boot" = {
-      device = lib.mkDefault config.filesystem.espDevice;
-      fsType = "vfat";
-      options = [
-        "noexec" # Security hardening
-        "nodev" # Security hardening
-        "nosuid" # Security hardening
-        "uid=0" # Ensure everything in the partition belongs to root
-        "gid=0" # Ensure everything in the partition belongs to root
-        "umask=077" # Make root the only one able to read or write into it
-      ];
-    };
-    "/" = {
-      device = lib.mkDefault config.filesystem.cryptrootDevice;
-      fsType = "btrfs";
-      options = [
-        "subvol=root"
-        "noexec" # Security hardening
-        "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
-      ];
-    };
-    "/home" = {
-      device = lib.mkDefault config.filesystem.cryptrootDevice;
-      fsType = "btrfs";
-      options = [
-        "subvol=home"
-        "noexec" # Security hardening NOTE Use bind mounts to allow users to exec
-        "nodev" # Security hardening
-        "nosuid" # Security hardening
-        "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
-      ];
-    };
-    "/var/log" = {
-      device = lib.mkDefault config.filesystem.cryptrootDevice;
-      fsType = "btrfs";
-      neededForBoot = true;
-      options = [
-        "subvol=log"
-        "noexec" # Security hardening
-        "nodev" # Security hardening
-        "nosuid" # Security hardening
-        "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
-      ];
-    };
-    "/nix" = {
-      device = lib.mkDefault config.filesystem.cryptrootDevice;
-      fsType = "btrfs";
-      options = [
-        "subvol=nix"
-        "exec" # Just to be explicit
-        "nodev" # Security hardening
-        "nosuid" # Security hardening
-        "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
-      ];
-    };
-    "/swap" = {
-      device = lib.mkDefault config.filesystem.cryptrootDevice;
-      fsType = "btrfs";
-      options = [
-        "subvol=swap"
-        "noexec" # Security hardening
-        "nodev" # Security hardening
-        "nosuid" # Security hardening
-        "noatime" # Reduce writes (preserve SSDs)
-        "compress=zstd:1" # Uniform superblock option; /swap/swapfile uses +C (NOCOW) below
-      ];
-    };
-    "/tmp" = {
-      device = lib.mkDefault "tmpfs";
-      fsType = lib.mkDefault "tmpfs";
-      options = [
-        "defaults"
-        "noexec" # Security hardening (Nix builds use /nix/var/nix/builds)
-        "nodev" # Security hardening
-        "nosuid" # Security hardening
-        "mode=1777"
-        "size=6G"
-      ];
-    };
-  }
-  // (builtins.listToAttrs (
-    builtins.concatMap (
-      u:
-      map (dir: {
-        name = "${u.home}/${dir}";
-        value = execBind "${u.home}/${dir}";
-      }) execHomeDirs
-    ) execUsers
-  ));
+  fileSystems = lib.mkMerge [
+    # Hand-installed hosts (disko generates the equivalent from disko.devices below)
+    (lib.mkIf (!cfg.disko.enable) (
+      {
+        "/boot" = {
+          device = lib.mkDefault cfg.espDevice;
+          fsType = "vfat";
+          options = espOptions;
+        };
+      }
+      // lib.mapAttrs' (
+        name: sv:
+        lib.nameValuePair sv.mountpoint {
+          device = lib.mkDefault cfg.cryptrootDevice;
+          fsType = "btrfs";
+          options = [ "subvol=${name}" ] ++ sv.options;
+        }
+      ) mountedSubvolumes
+    ))
+    {
+      "/var/log".neededForBoot = true; # Mounted in initrd, keeps early boot logs
+      "/tmp" = {
+        device = lib.mkDefault "tmpfs";
+        fsType = lib.mkDefault "tmpfs";
+        options = [
+          "defaults"
+          "noexec" # Security hardening (Nix builds use /nix/var/nix/builds)
+          "nodev" # Security hardening
+          "nosuid" # Security hardening
+          "mode=1777"
+          "size=6G"
+        ];
+      };
+    }
+    (builtins.listToAttrs (
+      builtins.concatMap (
+        u:
+        map (dir: {
+          name = "${u.home}/${dir}";
+          value = execBind "${u.home}/${dir}";
+        }) execHomeDirs
+      ) execUsers
+    ))
+  ];
 
-  boot = {
-    initrd.luks.devices.${luksDev} = {
-      device = lib.mkDefault config.filesystem.luksDevice;
-      allowDiscards = true; # Trade some confidentiality for performance and durability
-      bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
+  boot.initrd.luks.devices.${luksName} = lib.mkMerge [
+    (lib.mkIf (!cfg.disko.enable) ({ device = lib.mkDefault cfg.luksDevice; } // luksSettings))
+    # TPM2 (+ PIN) unlock with the token enrolled by `tpm-reenroll` (see README); without one, or when the TPM refuses
+    # (PCR change, dictionary-attack lockout), systemd-cryptsetup falls back to the passphrase/recovery key prompt
+    {
+      crypttabExtraOpts = lib.mkIf cfg.tpm2.enable [
+        "tpm2-device=auto"
+        "tpm2-measure-pcr=yes" # Extend PCR 15 with the volume key once unlocked: enrollments bound to 15=0 only unseal before
+        "token-timeout=10s" # Stop waiting for a missing/slow TPM sooner than the 30s default
+      ];
+    }
+  ];
+  # No resumeDevice: systemd resumes from the HibernateLocation EFI variable (device + swapfile
+  # offset written at hibernation), whereas resume= without resume_offset= reads offset 0 and fails
+
+  # Destructive installer layout (nix build .#nixosConfigurations.HOST.config.system.build.diskoScript, see README)
+  # GPT: ESP + LUKS2 (by-partlabel disk-main-ESP / disk-main-luks) → Btrfs subvolumes above + swapfile
+  disko = {
+    enableConfig = cfg.disko.enable; # Generate fileSystems, initrd LUKS & swapDevices only when enabled
+    devices.disk.main = {
+      type = "disk";
+      device = diskDevice;
+      content = {
+        type = "gpt";
+        partitions = {
+          ESP = {
+            size = cfg.disk.espSize;
+            type = "EF00";
+            content = {
+              type = "filesystem";
+              format = "vfat";
+              extraArgs = [
+                "-F"
+                "32"
+                "-n"
+                "ESP"
+              ];
+              mountpoint = "/boot";
+              mountOptions = espOptions;
+            };
+          };
+          luks = {
+            size = "100%";
+            content = {
+              type = "luks";
+              name = luksName;
+              # Asks a passphrase at format, then prints a random recovery key (store it in the password manager)
+              enrollRecovery = true;
+              extraFormatArgs = [
+                "--type"
+                "luks2"
+              ];
+              settings = luksSettings;
+              content = {
+                type = "btrfs";
+                extraArgs = [
+                  "-f"
+                  "-L"
+                  "ROOT"
+                ];
+                subvolumes = lib.mapAttrs (_: sv: {
+                  inherit (sv) mountpoint;
+                  mountOptions = if sv.mountpoint != null then sv.options else [ "defaults" ]; # Unmounted: disko default
+                  swap = lib.optionalAttrs (sv.mountpoint == "/swap") {
+                    swapfile.size = cfg.disk.swapSize; # btrfs filesystem mkswapfile (NOCOW, never fallocate)
+                  };
+                }) subvolumes;
+              };
+            };
+          };
+        };
+      };
     };
-    # No resumeDevice: systemd resumes from the HibernateLocation EFI variable (device + swapfile
-    # offset written at hibernation), whereas resume= without resume_offset= reads offset 0 and fails
   };
+  # Re-enroll TPM2 after Secure Boot enrolment, firmware/dbx updates or to toggle the PIN (see README)
+  environment.systemPackages = lib.mkIf cfg.tpm2.enable [
+    (pkgs.writeShellApplication {
+      name = "tpm-reenroll";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.gnugrep
+        pkgs.systemd
+      ];
+      text = ''
+        LUKS_DEVICE=${lib.escapeShellArg config.boot.initrd.luks.devices.${luksName}.device}
+        TPM2_PCRS=${lib.escapeShellArg cfg.tpm2.pcrs}
+        TPM2_PIN=${if cfg.tpm2.pin then "yes" else "no"}
+      ''
+      + commonLib.readScript ../../script/tpm-reenroll.sh;
+    })
+  ];
+
+  # Impermanence initrd unit mounts the Btrfs top level from the unlocked LUKS mapping
+  filesystem.cryptrootDevice = lib.mkIf cfg.disko.enable (lib.mkForce "/dev/mapper/${luksName}");
 
   systemd = {
     # Ensure Btrfs swap subvolume is NOCOW (+C) despite filesystem-wide compress=zstd:1
@@ -233,8 +333,8 @@ in
     fileSystems = lib.mkDefault [ "/" ];
   };
 
-  # Size omitted so NixOS never recreates /swap/swapfile (created once with btrfs mkswapfile)
-  swapDevices = [
+  # Size omitted so NixOS never recreates /swap/swapfile (created once with btrfs mkswapfile, by disko when enabled)
+  swapDevices = lib.mkIf (!cfg.disko.enable) [
     {
       device = "/swap/swapfile"; # On the dedicated btrfs subvolume
     }

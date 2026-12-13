@@ -126,19 +126,67 @@ like [Ventoy]).
 It should contain a `cfg` installation helper script that among other niceties
 brings you to this current flake embedded at `/etc/nix-flake`.
 
+To install without any network, also export a signed binary cache of every
+system (and its disko script), every home, and the flake with all its inputs,
+from a machine that builds them (`nix-cache-export` is in the dev shell). The
+secret signing key lets anyone holding it push software to your hosts: generate
+it once and keep it only in the password manager. Its public key goes in
+`offlineCache.publicKeys` (in `system/default.nix` or the private flake) before
+building the ISO, so that the live system and installed hosts trust it:
+
+```sh
+nix key generate-secret --key-name offline-cache-1 | pass insert -m nix/offline-cache
+pass show nix/offline-cache | nix key convert-secret-to-public # Into offlineCache.publicKeys
+pass show nix/offline-cache | nix-cache-export --key - --prune /run/media/$USER/DISK/nix-cache ../private
+```
+
+Re-running it only adds new store paths (`--prune` drops unused ones). It holds
+the whole private configuration (secrets stay SOPS-encrypted): keep the disk as
+secured as the ISO. On a [Ventoy] stick, put it on a separate partition (keep
+space with Ventoy’s “Preserve some space” install option, format it ext4, Btrfs
+or exFAT, not FAT32 and its 4 GiB file limit): Ventoy keeps its own data
+partition busy while the ISO runs, unless `"VTOY_LINUX_REMOUNT": "1"` is set in
+the control plugin of `ventoy/ventoy.json`.
+
 ### _1._ Boot, prepare Secure Boot setup
 
 Before booting the installer, consider booting to the UEFI Setup if further
 Secure Boot is wanted. If so, remove existing keys (Reset to Setup, Erase all
 Settings…), and make sure Secure Boot is enabled.
 
-Then, boot the installer image.
+Then, boot the installer image. With the offline cache, mount it and point
+`CACHE` at it, e.g. `CACHE=/run/media/nixos/DISK/nix-cache`.
 
 ### _2._ Partition, encrypt, format disks
 
+Hosts with `filesystem.disko.enable` (default) declare their disk in
+`system/module/filesystem.nix`: GPT with an ESP and a LUKS2 partition (labels
+`disk-main-ESP`, `disk-main-luks`) holding the Btrfs subvolumes `root`, `home`,
+`nix`, `log`, `swap` (with its swapfile) and `persist`. Set the target disk in
+the private configuration, from `lsblk -do NAME,MODEL,SERIAL,TRAN` (or
+`ls -l /dev/disk/by-id`), never as a `/dev/sdX` or `/dev/nvmeXnY` name:
+
+```nix
+filesystem.disk = { model = "WD_BLACK SN850X 2000GB"; serial = "23123A800123"; }; # Or device = "/dev/disk/by-id/…";
+```
+
+Then run the host’s disko script: it **wipes that disk without confirmation**,
+asks the LUKS passphrase, prints a random recovery key (store it in the password
+manager, see [_6._](#6-unlock-the-disk-with-tpm2)), and mounts everything on
+`/mnt`:
+
+```sh
+DISKO=$(nix build --no-link --print-out-paths '/etc/nix-flake#nixosConfigurations.HOST.config.system.build.diskoScript')
+# Offline: DISKO=$(awk '$1 == "HOST" { print $3 }' "$CACHE/systems"); sudo nix copy --from "file://$CACHE" "$DISKO"
+sudo "$DISKO"
+```
+
+Hosts installed by hand (`filesystem.disko.enable = false`) follow the steps
+below instead, and set `filesystem.{espDevice,luksDevice,cryptrootDevice}`.
+
 Partition the disks (and label them), like `fdisk /dev/…` or `cfdisk /dev/…`
-with at least one EFI System Partition (ESP) about 500 Mo and one for
-(encrypted) root.
+with at least one EFI System Partition (ESP) about 1 GB and one for (encrypted)
+root.
 
 Setup encryption, like `cryptsetup luksFormat /dev/…` if the chosen file system
 doesn’t support its own encryption. Use `cryptsetup open /dev/… cryptroot` to
@@ -168,7 +216,8 @@ Run the command `nixos-generate-config --root /mnt --dir .` to create a hardware
 config in the working directory. Then, compare with chosen system hardware
 configuration and fix it if needed.
 
-Set partitions UUIDs after obtaining them with `lsblk -o NAME,SIZE,UUID,LABEL`.
+For hosts installed by hand, set partitions UUIDs after obtaining them with
+`lsblk -o NAME,SIZE,UUID,LABEL`.
 
 ### _4._ Install from the Nix flake
 
@@ -190,11 +239,26 @@ root impermanence), and re-encrypt the secrets for its public key (see below)
 before installing: otherwise users get no password on first boot.
 
 Use the command `nixos-install -v --root /mnt --flake '/etc/nix-flake#HOST'` to
-install the `HOST` specific NixOS System from this flake.
+install the `HOST` specific NixOS System from this flake. Offline, install the
+prebuilt system from the cache instead (signatures checked against
+`offlineCache.publicKeys`):
+
+```sh
+SYSTEM=$(awk '$1 == "HOST" { print $2 }' "$CACHE/systems")
+sudo nix copy --from "file://$CACHE" --to /mnt "$SYSTEM"
+sudo nixos-install -v --root /mnt --system "$SYSTEM"
+```
 
 Then user home(s) can be installed with
-`home-manager switch --flake /etc/nix-flake#USER@HOST`, and the system can be
-updated with my custom helper tool located at
+`home-manager switch --flake /etc/nix-flake#USER@HOST`, or offline, after the
+first boot, as `USER` with the cache mounted:
+
+```sh
+HM=$(awk '$1 == "USER@HOST" { print $2 }' "$CACHE/homes")
+nix copy --from "file://$CACHE" "$HM" && "$HM/activate"
+```
+
+The system can be updated with my custom helper tool located at
 `home/module/shell/script/configure.sh` and mapped to the command `cfg` (`cfg h`
 to display usage).
 
@@ -210,6 +274,42 @@ reboot (and definitively enable Secure Boot in UEFI if needed). Keeping
 Microsoft’s keys lets the firmware still load option ROMs (GPU, Thunderbolt…)
 signed by Microsoft, whose absence can brick some machines. You can now check if
 Secure Boot is properly enabled with `bootctl status`.
+
+Firmware updates (`fwupdmgr update`) keep working: `fwupd-efi-sign.service`
+signs fwupd’s UEFI capsule loader with the Secure Boot `db` key at each boot
+(check with `systemctl status fwupd-efi-sign`).
+
+### _6._ Unlock the disk with TPM2
+
+Once Secure Boot is enforced, bind the LUKS2 volume to the TPM2 with
+`tpm-reenroll`: it asks the passphrase (or recovery key), then a PIN (none on
+servers, see below). The policy (PCR 7, the Secure Boot state and keys, and
+PCR 15 still blank, so it only unseals before any volume was unlocked) survives
+kernel and NixOS updates, as Lanzaboote signs them with the same key.
+
+When the TPM refuses (firmware or `dbx` update, Secure Boot keys reset or
+toggled, TPM cleared, or too many wrong PINs: dictionary-attack lockout), the
+initrd falls back to the passphrase prompt: unlock with the recovery key, then
+run `tpm-reenroll` again.
+
+Replace the human passphrase with a long random recovery key, typed the same on
+any keyboard layout (disko already enrolled one, skip its first command):
+
+```sh
+DEV=/dev/disk/by-partlabel/disk-main-luks # Or filesystem.luksDevice: see `tpm-reenroll --help`
+sudo systemd-cryptenroll "$DEV" --recovery-key # Store it in the password manager
+sudo cryptsetup open --test-passphrase "$DEV" # Type the stored recovery key: must succeed
+sudo systemd-cryptenroll "$DEV" --wipe-slot=password # Unlock with the recovery key
+sudo systemd-cryptenroll "$DEV" # Lists the remaining slots: tpm2 & recovery
+sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file luks-header.img # Keep it offline
+```
+
+Servers (`system/module/server.nix`) default to TPM2 without PIN, to reboot
+unattended: this protects disks taken out (theft, disposal, RMA), not a stolen
+whole machine. When the TPM refuses, unlock remotely through the initrd SSH
+server (`boot.initrd.network.ssh` in the private configuration) with
+`ssh -p 2222 root@HOST` then `systemd-tty-ask-password-agent`, enter the
+recovery key, and run `tpm-reenroll` once booted.
 
 ## Other configuration repositories
 

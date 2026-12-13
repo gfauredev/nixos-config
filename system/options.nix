@@ -9,6 +9,12 @@ in
       default = false;
       description = "Whether this host is a headless server (disables GUI-tied on-demand wrappers)";
     };
+    offlineCache.publicKeys = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "offline-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" ];
+      description = "Public keys of the offline binary caches signed by nix-cache-export (see README), trusted for substitution";
+    };
     user-def = mkOption {
       type = types.submodule {
         freeformType = types.attrsOf types.anything;
@@ -50,6 +56,66 @@ in
         type = types.str;
         default = "/dev/mapper/cryptroot";
         description = "Decrypted Btrfs root filesystem device path (prefer /dev/disk/by-uuid/...)";
+      };
+      disko.enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Declare partitions, LUKS2 and Btrfs subvolumes with disko (generates fileSystems & the destructive system.build.diskoScript); false keeps the *Device options above for hosts installed by hand";
+      };
+      disk = {
+        model = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "WD_BLACK SN850X 2000GB";
+          description = "Installation disk model (ID_MODEL as in /dev/disk/by-id, spaces allowed), set with serial in private config";
+        };
+        serial = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "23123A800123";
+          description = "Installation disk serial number (ID_SERIAL_SHORT as in /dev/disk/by-id)";
+        };
+        bus = mkOption {
+          type = types.enum [
+            "nvme"
+            "ata"
+          ];
+          default = "nvme";
+          description = "Installation disk bus, prefix of its /dev/disk/by-id/BUS-MODEL_SERIAL name (SCSI/USB names differ: set device)";
+        };
+        device = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "/dev/disk/by-id/nvme-WD_BLACK_SN850X_2000GB_23123A800123";
+          description = "Exact installation disk path, overrides bus/model/serial (never a /dev/sdX or /dev/nvmeXnY name: the disko script wipes it)";
+        };
+        espSize = mkOption {
+          type = types.str;
+          default = "1G";
+          description = "EFI System Partition size (Lanzaboote keeps configurationLimit signed UKIs of ~60 MiB each)";
+        };
+        swapSize = mkOption {
+          type = types.strMatching "^[0-9]+[KMGT]$";
+          default = "16448M";
+          description = "Btrfs swapfile size, at least the RAM size for hibernation";
+        };
+      };
+      tpm2 = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Unlock the root LUKS2 volume with a TPM2 token enrolled by tpm-reenroll, falling back to passphrase or recovery key (harmless without an enrolled token)";
+        };
+        pin = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Default of tpm-reenroll: require a PIN with the TPM2 (false: TPM2 only, for headless servers)";
+        };
+        pcrs = mkOption {
+          type = types.str;
+          default = "7+15:sha256=0000000000000000000000000000000000000000000000000000000000000000";
+          description = "Default PCR policy of tpm-reenroll: Secure Boot state (7) and no volume unlocked yet this boot (15 = 0)";
+        };
       };
       execHomeDirs = mkOption {
         type = types.listOf types.str;

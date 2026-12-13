@@ -12,19 +12,8 @@ let
   persistMountUnit = "sysroot${utils.escapeSystemdPath persist}.mount";
 in
 lib.mkIf cfg.enable {
-  fileSystems.${persist} = {
-    device = lib.mkDefault config.filesystem.cryptrootDevice;
-    fsType = "btrfs";
-    neededForBoot = true;
-    options = [
-      "subvol=persist"
-      "noexec" # Security hardening
-      "nodev" # Security hardening
-      "nosuid" # Security hardening
-      "noatime" # Reduce writes (preserve SSDs)
-      "compress=zstd:1" # Fast NVMe compression, reduces writes and space usage
-    ];
-  };
+  # Mounted from the `persist` subvolume declared in filesystem.nix, in initrd so state is there before activation
+  fileSystems.${persist}.neededForBoot = true;
 
   boot.initrd.systemd.services.btrfs-wipe-root = {
     description = "Archive previous Btrfs root subvolume and create a fresh root";

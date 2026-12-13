@@ -4,11 +4,21 @@
   check,
   isLive,
   ...
-}: # Opt-in root impermanence: persistent state must be mounted in initrd and never manage /home
+}: # Root LUKS TPM2 unlock, Secure Boot firmware updates & opt-in root impermanence (state mounted in initrd, never /home)
 let
   imp = c.filesystem.impermanence;
+  cryptroot = c.boot.initrd.luks.devices.cryptroot or { };
 in
-lib.optionals (!isLive && (imp.enable or false)) (
+lib.optionals (!isLive) (
+  check (
+    !(c.filesystem.tpm2.enable or false)
+    || builtins.elem "tpm2-device=auto" (cryptroot.crypttabExtraOpts or [ ])
+  ) "filesystem.tpm2.enable must add tpm2-device=auto to the cryptroot crypttab options"
+  ++ check (
+    !(c.services.fwupd.enable && c.boot.lanzaboote.enable) || c.systemd.services ? fwupd-efi-sign
+  ) "fwupd under Lanzaboote Secure Boot needs fwupd-efi-sign to sign its UEFI capsule loader"
+)
+++ lib.optionals (!isLive && (imp.enable or false)) (
   check (
     (c.fileSystems.${imp.persistPath}.neededForBoot or false) == true
   ) "impermanence persist mount must set neededForBoot = true"
