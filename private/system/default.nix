@@ -19,7 +19,10 @@ _: {
   # services.qbittorrent.serverConfig = {
   #   Preferences.WebUI = {
   #     Username = "admin";
-  #     # Generate with `qbittorrent_password` or from an initial WebUI run
+  #     # Required for a stable login (and for autobrr): NixOS rewrites qBittorrent.conf from serverConfig on
+  #     # every start, so a password set in the WebUI is lost, and without one qBittorrent prints a new
+  #     # temporary password to the journal each start. Generate with `qbittorrent_password` (the hash lands
+  #     # in the world-readable Nix store: use a strong, unique password)
   #     Password_PBKDF2 = "@ByteArray(...)";
   #   };
   #   BitTorrent.Session = {
