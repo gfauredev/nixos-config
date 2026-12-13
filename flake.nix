@@ -322,6 +322,15 @@
               touch $out
             '';
           }
+          # GitHub Actions security audit (template injection, credential persistence, excessive permissions…)
+          // lib.optionalAttrs (builtins.pathExists (root + "/.github/workflows")) {
+            zizmor = pkgs.runCommand "check-zizmor" { nativeBuildInputs = [ pkgs.zizmor ]; } ''
+              mkdir -p repo/.github # zizmor only collects workflows from a repository-shaped tree
+              cp -r ${root + "/.github/workflows"} repo/.github/workflows
+              zizmor --offline --no-progress repo
+              touch $out
+            '';
+          }
           // audits
           // nixosEvals
           // syntheticEvals
