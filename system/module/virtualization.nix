@@ -68,7 +68,6 @@
   boot = {
     kernelParams = lib.optionals config.hardware.cpu.intel.updateMicrocode [
       "intel_iommu=on"
-      "iommu.strict=0" # Preserve host Thunderbolt/PCIe DMA isolation with lazy IOTLB invalidation
     ];
     extraModprobeConfig = ''
       options kvm ignore_msrs=1

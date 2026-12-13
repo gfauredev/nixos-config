@@ -34,6 +34,12 @@ in
     cores = lib.mkOverride 900 6; # 2×6=12 threads max (leaves 4+ threads uncontested alongside SCHED_IDLE)
   };
   systemd.services.nix-daemon.serviceConfig.MemoryMax = lib.mkOverride 900 "65%"; # Keep RAM headroom for interactive apps on 16GB laptops
+  # DMA attack hardening (Thunderbolt/USB4, ExpressCard…): x86 kernels default to lazy IOMMU invalidation, which
+  # leaves a device access to just-unmapped buffers; strict mode costs a few % of heavy DMA throughput
+  boot.kernelParams = [
+    "iommu.strict=1" # Invalidate IOTLB synchronously on every unmap
+    "efi=disable_early_pci_dma" # Clear PCI bus mastering in the EFI stub, before the IOMMU is up
+  ];
   hardware.sensor.iio.enable = true; # Gyroscope & light sensor
   services = {
     fprintd.enable = lib.mkDefault true; # Support fingerprint readers
