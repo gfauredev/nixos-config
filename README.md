@@ -153,14 +153,13 @@ file system specific commands. Root impermanence is opt-in per host with
 `filesystem.impermanence.enable = true;`. When enabled, on boot,
 `system/module/impermanence.nix` archives the previous `root` subvolume under
 `old_roots/` (pruned after 30 days) and creates a fresh `root` while keeping
-`/home` and opt-in `/persist` state intact. For a Btrfs swapfile supporting
-hibernation (no `size` in NixOS `swapDevices` so the offset never shifts),
-create it with:
+`/home` and opt-in `/persist` state intact. For a Btrfs swapfile (hibernation
+resumes through systemd's `HibernateLocation` EFI variable, so no `resume=` or
+`resume_offset=` kernel parameters are needed), create it with:
 
 ```sh
 sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile
 sudo swapon /swap/swapfile
-sudo btrfs inspect-internal map-swapfile -r /swap/swapfile # to set resume_offset kernel param
 ```
 
 ### _3._ Other hardware configuration

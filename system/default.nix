@@ -223,6 +223,12 @@ in
       plugins = [ pkgs.networkmanager-openvpn ];
       ethernet.macAddress = lib.mkDefault "random";
       wifi.macAddress = lib.mkDefault "stable-ssid";
+      # Random/stable-SSID MACs are pointless if every DHCP request carries the fixed hostname
+      # (trusted-networks profiles opt back in: nm-trusted-hostname in system/module/pc.nix)
+      settings.connection = {
+        "ipv4.dhcp-send-hostname" = lib.mkDefault 0;
+        "ipv6.dhcp-send-hostname" = lib.mkDefault 0;
+      };
     };
     nftables.enable = lib.mkDefault true;
     # Strict nftables rpfilter (default true) drops replies of fwmark policy-routed full tunnels
@@ -293,9 +299,19 @@ in
                 "internal"
                 "corp"
                 "intranet"
-                "in-addr.arpa"
-                "ip6.arpa"
-              ];
+                # Private reverse zones only: whole in-addr.arpa/ip6.arpa would send PTR lookups
+                # of every public IP to the AP/DHCP resolver in plaintext
+                "10.in-addr.arpa" # 10.0.0.0/8
+                "168.192.in-addr.arpa" # 192.168.0.0/16
+                "254.169.in-addr.arpa" # 169.254.0.0/16 link-local
+                "d.f.ip6.arpa" # fd00::/8 ULA
+                "8.e.f.ip6.arpa" # fe80::/10 link-local
+                "9.e.f.ip6.arpa"
+                "a.e.f.ip6.arpa"
+                "b.e.f.ip6.arpa"
+              ]
+              ++ map (n: "${toString n}.172.in-addr.arpa") (lib.range 16 31) # 172.16.0.0/12
+              ++ map (n: "${toString n}.100.in-addr.arpa") (lib.range 64 127); # 100.64.0.0/10 CGNAT
             in
             lib.genAttrs (defaultPrivateDomains ++ config.dns.privateDomains) (_: resolved);
         };

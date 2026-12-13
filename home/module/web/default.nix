@@ -7,6 +7,27 @@
 let
   inherit (config.lib.sandbox) mkBrowser wrapFlags;
 
+  # Vicinae browser link: allowlisting proxy socket (see launcher/vicinae) at the path the link expects
+  vicinaeLink =
+    sloth:
+    lib.optional config.programs.vicinae.enable [
+      (sloth.mkdir (sloth.concat' sloth.runtimeDir "/vicinae-browser"))
+      (sloth.concat' sloth.runtimeDir "/vicinae")
+    ];
+
+  # Firefox reads it from the wrapper's MOZ_SYSTEM_DIR (store), as ~/.mozilla isn't in its sandbox
+  vicinaeFirefoxHost =
+    pkgs.writeTextDir "lib/mozilla/native-messaging-hosts/com.vicinae.vicinae.json"
+      (
+        builtins.toJSON {
+          name = "com.vicinae.vicinae";
+          description = "Vicinae Native Messaging Host";
+          path = "${config.programs.vicinae.package}/libexec/vicinae/vicinae-browser-link";
+          type = "stdio";
+          allowed_extensions = [ "firefox@vicinae.com" ];
+        }
+      );
+
   firefox-sandboxed = mkBrowser (
     { sloth, ... }:
     {
@@ -19,6 +40,7 @@ let
       };
       bubblewrap = {
         sockets.pipewire = true; # Audio & PipeWire Camera Portal (no raw /dev/video*)
+        bind.ro = vicinaeLink sloth;
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/mozilla"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/mozilla"))
@@ -70,7 +92,8 @@ let
             "${chromiumPolicies}"
             "/etc/chromium/policies/managed/policies.json"
           ]
-        ];
+        ]
+        ++ vicinaeLink sloth; # Vicinae writes its manifest to ~/.config/chromium/NativeMessagingHosts itself
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/chromium"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/chromium"))
@@ -129,6 +152,10 @@ in
       chromium.package = chromium-sandboxed; # Sandboxed ungoogled-chromium
       firefox = {
         configPath = "${config.xdg.configHome}/mozilla/firefox"; # Seems hardcoded in Firefox
+        # Wrapper's own native-messaging-hosts (MOZ_SYSTEM_DIR in the store), unlike nativeMessagingHosts (~/.mozilla)
+        package = pkgs.firefox.override {
+          nativeMessagingHosts = lib.optional config.programs.vicinae.enable vicinaeFirefoxHost;
+        };
         languagePacks = [
           "en-GB"
           "fr"
@@ -344,6 +371,8 @@ in
           };
           settings = {
             "toolkit.legacyUserProfileCustomizations.stylesheets" = true; # Allow custom styles
+            # Always use the XDG FileChooser portal: the sandbox only gets the chosen file (document portal)
+            "widget.use-xdg-desktop-portal.file-picker" = 1;
             "browser.translations.neverTranslateLanguages" = "en,fr,es";
             "services.sync.declinedEngines" = "passwords,addresses,creditcards";
             "extensions.activeThemeID" = "firefox-compact-dark@mozilla.org";

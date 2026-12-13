@@ -529,6 +529,19 @@ rebuild_home_cmd() {
   fi
 }
 
+# Retention-bound GC (programs.nh.clean policy: keeps the new generation and rollbacks) in the background
+# Skipped offline (would drop build inputs that can't be re-fetched) and before poweroff/reboot
+gc_after_rebuild() {
+  [ "$offline_mode" = true ] && return 0
+  case "$power_state" in poweroff | reboot) return 0 ;; esac
+  if systemctl cat nh-clean.service >/dev/null 2>&1; then
+    emph
+    printf 'Garbage collecting in the background (journalctl -u nh-clean)\n'
+    regular
+    systemctl start --no-block nh-clean.service || printf 'Could not start nh-clean.service\n' >&2
+  fi
+}
+
 rebase_unpushed() {
   repo="$1"
   if ! git -C "$repo" rev-parse --verify '@{upstream}' >/dev/null 2>&1; then
@@ -692,6 +705,9 @@ if [ "$rebuild_system" = true ]; then
 fi
 if [ "$rebuild_home" = true ]; then
   rebuild_home_cmd || exit
+fi
+if [ "$rebuild_system" = true ] || [ "$rebuild_home" = true ]; then
+  gc_after_rebuild
 fi
 if [ "$push_repositories" = true ]; then
   if [ "$local_mode" = true ] || [ "$offline_mode" = true ]; then

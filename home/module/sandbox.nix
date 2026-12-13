@@ -50,7 +50,7 @@ let
   # Shared GUI base module (Wayland, GPU, fonts, locale, timezone, portals, isolated /tmp)
   # Audio sockets default to false (opt-in per app); network is overridable via mkDefault
   guiBase =
-    { sloth, ... }:
+    { config, sloth, ... }: # NixPak module config (not Home Manager's)
     {
       gpu.enable = true;
       fonts.enable = true;
@@ -80,6 +80,14 @@ let
         tmpfs = [
           "/tmp"
           "/dev/shm"
+        ];
+        # Document portal view of this app ID only: files picked via the FileChooser portal (open/save,
+        # downloads) appear under $XDG_RUNTIME_DIR/doc/<id>/, nothing else from the host filesystem
+        bind.rw = [
+          [
+            (sloth.concat' sloth.runtimeDir "/doc/by-app/${config.flatpak.appId}")
+            (sloth.concat' sloth.runtimeDir "/doc")
+          ]
         ];
         bind.ro = [
           "/etc/passwd"

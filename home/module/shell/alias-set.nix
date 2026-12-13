@@ -11,7 +11,7 @@ let
     off = "systemctl poweroff";
     sys = "systemctl";
     jo = "journalctl -xfe";
-    gc = "systemd-inhibit nix-collect-garbage --delete-older-than 3d";
+    gc = "systemd-inhibit nh clean all --keep-since 7d --keep 5 --no-direnv"; # Same retention as programs.nh.clean
     limit = "systemd-run --user --scope -p MemoryHigh=66% -p CPUQuota=888%"; # Limit resources
     restrict = "systemd-run --user --scope -p MemoryHigh=33% -p CPUQuota=444%"; # Limit resources aggressively
     # egpu = "hyprctl keyword monitor eDP-1,disable"; # Disable internal monitor

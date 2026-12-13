@@ -29,9 +29,28 @@
     };
   };
 
+  # Also started in the background by `cfg` after each rebuild: root GC talks to the store directly
+  # (not via the idle-scheduled nix-daemon), so keep it from competing with interactive work
+  systemd.services.nh-clean.serviceConfig = lib.mkIf config.programs.nh.clean.enable {
+    Nice = 19;
+    CPUSchedulingPolicy = "idle";
+    IOSchedulingClass = "idle";
+  };
+  # Let local active admins start (only start) this retention-bound GC without a password prompt
+  security.polkit.extraConfig = lib.mkIf config.programs.nh.clean.enable ''
+    polkit.addRule(function (action, subject) {
+      if (action.id == "org.freedesktop.systemd1.manage-units" &&
+          action.lookup("unit") == "nh-clean.service" &&
+          action.lookup("verb") == "start" &&
+          subject.local && subject.active && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+      }
+    });
+  '';
+
   documentation = {
     nixos.enable = true;
-    dev.enable = true;
+    dev.enable = lib.mkDefault false; # Nix devdoc/API docs aren't cached: rebuilt locally on each Nix update
     nixos.includeAllModules = false;
   };
 

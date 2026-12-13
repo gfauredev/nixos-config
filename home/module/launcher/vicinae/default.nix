@@ -1,4 +1,5 @@
 {
+  pkgs,
   pkgs-unstable,
   vicinae-extensions,
   config,
@@ -172,6 +173,37 @@ in
     systemd = {
       enable = true;
       autoStart = true;
+    };
+  };
+
+  # Sandboxed browsers' vicinae-browser-link (tab switching, bookmarks, history) reach Vicinae only through
+  # this proxy, which forwards browser methods alone: the raw socket would let them launch apps/commands
+  systemd.user = {
+    sockets.vicinae-browser-proxy = {
+      Unit.Description = "Allowlisting Vicinae socket for sandboxed browsers";
+      Socket = {
+        ListenStream = "%t/vicinae-browser/vicinae.sock"; # Bound as $XDG_RUNTIME_DIR/vicinae in browsers
+        SocketMode = "0600";
+        DirectoryMode = "0700";
+      };
+      Install.WantedBy = [ "sockets.target" ];
+    };
+    services.vicinae-browser-proxy = {
+      Unit = {
+        Description = "Allowlisting Vicinae proxy for sandboxed browsers";
+        Requires = [ "vicinae-browser-proxy.socket" ];
+      };
+      Service = {
+        ExecStart = pkgs.writers.writePython3 "vicinae-browser-proxy" {
+          flakeIgnore = [ "E501" ]; # Long comment lines
+        } (builtins.readFile ./browser-proxy.py);
+        NoNewPrivileges = true;
+        RestrictAddressFamilies = "AF_UNIX";
+        LockPersonality = true;
+        RestrictRealtime = true;
+        SystemCallArchitectures = "native";
+        MemoryMax = "128M";
+      };
     };
   };
 

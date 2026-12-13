@@ -321,7 +321,40 @@ in
           };
           animations.enabled = lib.mkDefault false; # Save power
           misc.background_color = lib.mkForce "0x000000"; # Stylix
+          # Deny screencopy/clipboard/cursorpos/input capture to every client not allowed below
+          ecosystem.enforce_permissions = true;
         };
+        # Matched against the client's real executable (/proc/PID/exe): exact store paths, wrappers included
+        permission =
+          let
+            # `path` is relative to the package (bin/… or libexec/…); makeWrapper's .X-wrapped is the real exe
+            allow = type: pkg: path: {
+              binary =
+                let
+                  dir = builtins.dirOf path;
+                  name = builtins.baseNameOf path;
+                in
+                "${lib.escapeRegex "${pkg}/${dir}"}/\\.?${lib.escapeRegex name}(-wrapped)?";
+              inherit type;
+              mode = "allow";
+            };
+            vicinae = config.programs.vicinae.package;
+          in
+          [
+            (allow "screencopy" pkgs.grim "bin/grim")
+            (allow "screencopy" pkgs.hyprpicker "bin/hyprpicker")
+            (allow "screencopy" pkgs.wl-mirror "bin/wl-mirror")
+            # Screen sharing goes through the portal (per-share picker), never through the app itself
+            (allow "screencopy" config.wayland.windowManager.hyprland.portalPackage
+              "libexec/xdg-desktop-portal-hyprland"
+            )
+            (allow "screencopy" config.wayland.windowManager.hyprland.portalPackage "bin/hyprland-share-picker")
+            (allow "clipboard" pkgs.wl-clipboard "bin/wl-copy")
+            (allow "clipboard" pkgs.wl-clipboard "bin/wl-paste")
+            # Clipboard history & copy actions run in Vicinae's data-control helper, not the main process
+            (allow "clipboard" vicinae "libexec/vicinae/vicinae-data-control-server")
+            (allow "clipboard" vicinae "bin/vicinae")
+          ];
         window_rule = [
           {
             match = {

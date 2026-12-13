@@ -363,6 +363,47 @@ in
           ExecStart = lib.getExe syncthingGate;
         };
       };
+      # Global NetworkManager default is to send no DHCP hostname (system/default.nix): opt trusted Wi-Fi/Ethernet
+      # profiles back in (router device names, <hostname>.lan DNS), reset any other profile to that default
+      nm-trusted-hostname = lib.mkIf (trusted.uuids != [ ]) {
+        description = "Send DHCP hostname only on trusted NetworkManager connections";
+        after = [ "NetworkManager.service" ];
+        wants = [ "NetworkManager.service" ];
+        wantedBy = [ "multi-user.target" ];
+        restartTriggers = [ trustedUuidsFile ];
+        path = [
+          pkgs.gnugrep
+          pkgs.networkmanager
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        # Applies from the next activation of each profile (an already active lease is left untouched)
+        script = ''
+          nmcli -t -f UUID,TYPE connection show | while IFS=: read -r uuid type; do
+            case "$type" in
+            802-11-wireless | 802-3-ethernet) ;;
+            *) continue ;;
+            esac
+            want=default
+            if grep -Fixq -e "$uuid" ${trustedUuidsFile}; then
+              want=yes
+            fi
+            for prop in ipv4.dhcp-send-hostname ipv6.dhcp-send-hostname; do
+              case "$(nmcli -g "$prop" connection show uuid "$uuid" 2>/dev/null || true)" in
+              *default* | -1*) cur=default ;;
+              *yes* | *true* | 1*) cur=yes ;;
+              *) cur=no ;;
+              esac
+              if [ "$cur" != "$want" ]; then
+                nmcli connection modify uuid "$uuid" "$prop" "$want" ||
+                  printf 'nm-trusted-hostname: failed to set %s=%s on %s\n' "$prop" "$want" "$uuid" >&2
+              fi
+            done
+          done
+        '';
+      };
       # Propagate cgroup v2 MemoryLow floor across the PID 1 -> user@.service boundary so session.slice is actually protected
       "user@".serviceConfig.MemoryLow = "512M";
     };
@@ -426,6 +467,9 @@ in
 
   xdg.portal.enable = true;
   xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+  # Mount the document portal ($XDG_RUNTIME_DIR/doc) with the session instead of on first D-Bus use:
+  # NixPak GUI sandboxes bind doc/by-app/<id> at launch and silently skip it if it isn't mounted yet
+  systemd.user.services.xdg-document-portal.wantedBy = [ "graphical-session.target" ];
 
   # dejavu_fonts, freefont_ttf, gyre-fonts, TrueType substitutes
   # liberation_ttf, unifont, noto-fonts-color-emoji

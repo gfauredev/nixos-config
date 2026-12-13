@@ -203,8 +203,8 @@ in
       allowDiscards = true; # Trade some confidentiality for performance and durability
       bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
     };
-    resumeDevice = lib.mkIf (!config.isServer) (lib.mkDefault config.filesystem.cryptrootDevice);
-    # Set resume_offset kernelParams to resume after hibernating into swapfile
+    # No resumeDevice: systemd resumes from the HibernateLocation EFI variable (device + swapfile
+    # offset written at hibernation), whereas resume= without resume_offset= reads offset 0 and fails
   };
 
   systemd = {
@@ -233,7 +233,7 @@ in
     fileSystems = lib.mkDefault [ "/" ];
   };
 
-  # Size omitted so NixOS don’t recreates /swap/swapfile invalidating resume_offset
+  # Size omitted so NixOS never recreates /swap/swapfile (created once with btrfs mkswapfile)
   swapDevices = [
     {
       device = "/swap/swapfile"; # On the dedicated btrfs subvolume

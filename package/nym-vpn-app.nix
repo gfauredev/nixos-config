@@ -71,7 +71,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm644 usr/share/applications/NymVPN.desktop $out/share/applications/NymVPN.desktop
     substituteInPlace $out/share/applications/NymVPN.desktop \
       --replace-fail "Categories=" "Categories=Network;Security;" \
-      --replace-fail "Exec=env LOG_FILE=1 RUST_LOG=info,nym_vpn_app=debug nym-vpn-app" "Exec=env LOG_FILE=1 RUST_LOG=info,nym_vpn_app=debug $out/bin/nym-vpn-app %U" \
+      --replace-fail "Exec=env LOG_FILE=1 RUST_LOG=info,nym_vpn_app=debug nym-vpn-app" "Exec=$out/bin/nym-vpn-app %U" \
       --replace-fail "MimeType=x-scheme-handler/nymvpn" "MimeType=x-scheme-handler/nymvpn;x-scheme-handler/nym-vpn;"
 
     runHook postInstall

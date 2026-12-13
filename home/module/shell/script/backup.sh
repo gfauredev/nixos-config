@@ -14,14 +14,19 @@ DU_EXCLUDE=""        # Temp du-compatible exclude file (GNU du lacks ** globs)
 FAILED=0
 STTY_SAVE=""
 INHIBIT_PID=""
+HOST=$(uname -n) # Each host only ever forgets its own snapshots (restic records os.Hostname)
+# Cloud copies are thinned with this policy; local repositories keep everything until space runs out
+RESTIC_KEEP="${RESTIC_KEEP:---keep-daily 7 --keep-weekly 8 --keep-monthly 24 --keep-yearly 10}"
+RESTIC_MARGIN_KIB="${RESTIC_MARGIN_KIB:-1048576}" # 1 GiB headroom for index/snapshot files and filesystem slack
 
 _usage() {
   cat <<EOF
 Usage: $(basename "$0") <destination> [cloud_destinations...]
 
   *drive* <remote>...        rclone sync IMPORTANT, copy ARCHIVE to each remote
-  *back* <repo> [remote]...  restic backup IMPORTANT + ARCHIVE to <repo>,
-                             then restic copy to each remote via restic's rclone backend
+  *back* <repo> [remote]...  restic backup IMPORTANT + ARCHIVE to <repo> (oldest snapshots
+                             forgotten only when the new one would not fit), then restic copy
+                             it to each remote via restic's rclone backend, thinned by RESTIC_KEEP
   <path>                     rsync IMPORTANT to <path>
 EOF
 }
@@ -125,8 +130,13 @@ _restic_copy_remote() {
     printf "Error checking remote restic repo %s (exit %s); aborting copy\n" "$remote_repo" "$cat_rc" >&2
     return "$cat_rc"
   fi
+  # Only this run's snapshot: copying all of them would re-upload those the remote's retention forgot
   _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
-    --verbose copy --from-repo "$local_repo"
+    --verbose copy --from-repo "$local_repo" --host "$HOST" latest
+  # Bounded repacking per run: repacking a cloud repository downloads and re-uploads its packs
+  # shellcheck disable=SC2086
+  _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
+    forget --host "$HOST" $RESTIC_KEEP --prune --max-repack-size 1G
 }
 
 # Ask restic password once, reuse only for restic calls (never export to rclone/inhibit)
@@ -169,6 +179,58 @@ _existing() {
   printf "%s" "$p"
 }
 
+_avail_kib() {
+  df -k --output=avail "$(_existing "$1")" | tail -n1 | tr -d ' '
+}
+
+# Pessimistic (pre-dedup, pre-compression) size of the backup sources in KiB; extra args go to du
+_sources_kib() {
+  if [ -z "$DU_EXCLUDE" ]; then
+    # Build GNU du compatible patterns (strip leading **/ and trailing /**)
+    DU_EXCLUDE=$(mktemp "${TMPDIR:-/tmp}/backup-du-exclude-XXXXXX")
+    sed 's#^\*\*/##; s#/\*\*$##; /^$/d' "$EXCLUDE_COMMON" | sort -u >"$DU_EXCLUDE"
+  fi
+  # shellcheck disable=SC2086
+  { du -skc --exclude-from="$DU_EXCLUDE" "$@" $IMPORTANT $ARCHIVE 2>/dev/null || true; } | tail -n1 | cut -f1
+}
+
+_snapshot_count() {
+  { _restic_run --repo "$1" snapshots --host "$HOST" --json || true; } | tr ',' '\n' | sed -n '/"short_id"/p' | wc -l
+}
+
+# Local repositories keep every snapshot while space allows: when the next backup would not fit,
+# forget this host's oldest snapshots (pruning the data only they referenced) until it does
+_restic_make_room() {
+  repo="$1"
+  avail=$(_avail_kib "$repo")
+  # Cheap upper bound first: skip the dry run (it reads every new/changed file) when even a full copy fits
+  [ "$avail" -gt "$(($(_sources_kib) + RESTIC_MARGIN_KIB))" ] && return 0
+  printf "Estimating the size of the next backup to %s\n" "$repo"
+  # shellcheck disable=SC2086
+  added=$({ _restic_run --repo "$repo" --json --pack-size=128 backup --dry-run --exclude-caches \
+    --exclude-file="$EXCLUDE_COMMON" $IMPORTANT $ARCHIVE 2>/dev/null || true; } |
+    sed -n '/"message_type":"summary"/s/.*"data_added_packed":\([0-9]*\).*/\1/p' | tail -n1)
+  if [ -z "$added" ]; then
+    printf "Could not estimate the backup size, not freeing space in %s\n" "$repo" >&2
+    return 0
+  fi
+  need=$((added / 1024 + RESTIC_MARGIN_KIB))
+  while [ "$avail" -lt "$need" ]; do
+    count=$(_snapshot_count "$repo")
+    if [ "$count" -le 1 ]; then
+      printf "%s MiB free in %s, ~%s MiB needed, and no old snapshot of %s left to forget\n" \
+        "$((avail / 1024))" "$repo" "$((need / 1024))" "$HOST" >&2
+      return 1
+    fi
+    printf "%s MiB free, ~%s MiB needed: forgetting the oldest of %s snapshots of %s\n" \
+      "$((avail / 1024))" "$((need / 1024))" "$count" "$HOST"
+    # Prune writes repacked data before deleting old packs: cap it to half the free space
+    _restic_run --repo "$repo" forget --host "$HOST" --group-by '' --keep-last "$((count - 1))" \
+      --prune --max-repack-size "$((avail / 2))K" || return 1
+    avail=$(_avail_kib "$repo")
+  done
+}
+
 _bg_restic_copy() {
   log=$(mktemp "${TMPDIR:-/tmp}/backup-bg-XXXXXX.log")
   BG_LOGS="$BG_LOGS $log"
@@ -188,9 +250,13 @@ _bg_restic_copy() {
         printf "Error checking remote restic repo %s (exit %s); aborting copy\n" "$remote_repo" "$cat_rc" >&2
         exit "$cat_rc"
       fi
+      restic --repo "$remote_repo" --option "rclone.args=$rclone_args" \
+        --verbose copy --from-repo "$local_repo" --host "$4" latest
+      # shellcheck disable=SC2086
       exec restic --repo "$remote_repo" --option "rclone.args=$rclone_args" \
-        --verbose copy --from-repo "$local_repo"
-    ' _ "$1" "rclone:$(_remote "$2" "$USER-restic")" "serve restic --stdio $(_rclone_remote_flags "$2")" >"$log" 2>&1 &
+        forget --host "$4" $5 --prune --max-repack-size 1G
+    ' _ "$1" "rclone:$(_remote "$2" "$USER-restic")" "serve restic --stdio $(_rclone_remote_flags "$2")" \
+      "$HOST" "$RESTIC_KEEP" >"$log" 2>&1 &
   else
     _restic_copy_remote "$1" "$2" >"$log" 2>&1 &
   fi
@@ -253,23 +319,21 @@ case "$1" in
   shift
   low_space=""
 
+  repo_existed=""
   # Only compare full uncompressed source size against free space on initial backup
-  # (existing repos are incremental/deduplicated and would falsely trip low_space above 50% disk usage)
-  if [ ! -f "$local_repo/config" ]; then
-    # Build GNU du compatible patterns (strip leading **/ and trailing /**)
-    DU_EXCLUDE=$(mktemp "${TMPDIR:-/tmp}/backup-du-exclude-XXXXXX")
-    sed 's#^\*\*/##; s#/\*\*$##; /^$/d' "$EXCLUDE_COMMON" | sort -u >"$DU_EXCLUDE"
+  # (existing repos are incremental/deduplicated: _restic_make_room estimates the actual increment)
+  if [ -f "$local_repo/config" ]; then
+    repo_existed=1
+  else
     # Values in KiB; restic deduplicates so this is a pessimistic estimate
-    avail=$(df -k --output=avail "$(_existing "$local_repo")" | tail -n1 | tr -d ' ')
-    # shellcheck disable=SC2086
-    used=$({ du -skc --exclude-from="$DU_EXCLUDE" $IMPORTANT $ARCHIVE 2>/dev/null || true; } | tail -n1 | cut -f1)
+    avail=$(_avail_kib "$local_repo")
+    used=$(_sources_kib)
     printf "Available: %s MiB, Needed (max initial): %s MiB\n" \
       "$((avail / 1024))" "$((used / 1024))"
 
     if [ "$avail" -le "$used" ]; then
       low_space=1
-      # shellcheck disable=SC2086
-      used=$({ du -skc --exclude-from="$DU_EXCLUDE" --exclude='*.large' $IMPORTANT $ARCHIVE 2>/dev/null || true; } | tail -n1 | cut -f1)
+      used=$(_sources_kib --exclude='*.large')
       printf "Space low on %s, excluding *.large (needed (max): %s MiB)\n" \
         "$local_repo" "$((used / 1024))"
       if [ "$avail" -le "$used" ] &&
@@ -288,6 +352,11 @@ case "$1" in
       printf "Aborting\n"
       exit 1
     fi
+  fi
+  if [ -n "$repo_existed" ] && ! _restic_make_room "$local_repo" &&
+    ! _prompt "The new snapshot may not fit, back up anyway?"; then
+    printf "Aborting\n"
+    exit 1
   fi
   printf "Backing up incrementally to %s (restic)\n" "$local_repo"
   if [ -n "$low_space" ]; then
