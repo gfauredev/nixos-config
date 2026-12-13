@@ -125,6 +125,7 @@ in
     ];
   };
   networking.wireless.enable = lib.mkForce false; # Prefer NetworkManager
+  boot.supportedFilesystems.zfs = lib.mkForce false; # Unused here (Btrfs), ZFS kernel module & tools weigh on the ISO size limit
   services = {
     openssh.enable = true; # Enable the OpenSSH daemon
     qemuGuest.enable = true; # To use inside VMs
