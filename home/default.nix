@@ -131,6 +131,11 @@ in
     };
     git = {
       package = lib.mkDefault pkgs.gitFull; # Includes git-credential-libsecret from binary cache
+      signing = {
+        format = "ssh";
+        key = "~/.ssh/id_ed25519.pub";
+        signByDefault = true;
+      };
       lfs.enable = true;
       ignores = [
         "*.ignore"
