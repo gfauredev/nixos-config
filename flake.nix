@@ -79,7 +79,7 @@
       hosts = {
         # Laptop: Griffin, a powerful flying creature
         griffin = {
-          stateVersion = "25.05";
+          stateVersion = "26.11";
           system = "x86_64-linux";
           nixosModules = [
             ./system/griffin.nix
