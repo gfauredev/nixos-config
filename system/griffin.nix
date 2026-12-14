@@ -19,13 +19,7 @@
     ./module/embedded.nix # Embedded dev & hardware udev rules
   ];
 
-  filesystem = {
-    espDevice = "/dev/disk/by-uuid/1D92-247E"; # FAT 32
-    luksDevice = "/dev/disk/by-uuid/436884c6-7982-407c-b213-8d034a22f466"; # LUKS
-    cryptrootDevice = "/dev/disk/by-uuid/7a87ac1f-33a3-415f-b339-2bba2c847c24"; # Btrfs
-    disko.enable = false; # Installed by hand: keep the *Device paths above until the next reinstall
-    impermanence.enable = false; # true: wipe / on every boot, keeping only /home and opt-in /persist state
-  };
+  filesystem.impermanence.enable = false; # To TEST wipe / on every boot, keeping only /home and opt-in /persist state
 
   boot = {
     loader.efi.canTouchEfiVariables = true; # Maintain UEFI NVRAM boot entries across BIOS updates

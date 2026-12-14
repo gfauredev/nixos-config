@@ -2,6 +2,9 @@
 lang: en
 ---
 
+> <https://github.com/gfauredev/nixos-config.git>\
+> <ssh://git@github.com:gfauredev/nixos-config.git>
+
 # My NixOS flake systems and homes configurations
 
 <!--toc:start-->
@@ -377,9 +380,13 @@ mkpasswd -m yescrypt
 - [Home Manager documentation](https://nix-community.github.io/home-manager)
 - [Home Manager options](https://nix-community.github.io/home-manager/options.html)
 - [The Nix Way Dev Templates](https://github.com/the-nix-way/dev-templates)
+- [NixOS options](https://search.nixos.org/options)
+- [NixOS packages](https://search.nixos.org/packages)
 - [NixOS Wiki](https://nixos.wiki)
 - [Nix.dev](https://nix.dev)
 - [Vimjoyer YouTube channel](https://www.youtube.com/@vimjoyer)
+- [MyNixOS search engine](https://mynixos.com/search)
+- [Noogle search engine](https://noogle.dev)
 - [Global Nix options search engine](https://searchix.alanpearce.eu/all/search)
 - [NixOS and flakes](https://nixos-and-flakes.thiscute.world/nixos-with-flakes/nixos-flake-configuration-explained)
 - [NixOS starter flake configs](https://github.com/Misterio77/nix-starter-configs)
@@ -388,6 +395,9 @@ mkpasswd -m yescrypt
 - [Yelite’s cfg article](https://greenfield.blog/posts/private-nix-flake-with-public-subtree)
 - [Mitchellh’s config](https://github.com/mitchellh/nixos-config)
 
+[Config]: https://github.com/gfauredev/nixos-config
+[Repository]: https://github.com/gfauredev/nixos-config
+[Mirror]: https://gitlab.com/gfauredev/nixos-config
 [Nix]: https://nixos.org
 [NixOS]: https://nixos.org
 [Ventoy]: https://www.ventoy.net
