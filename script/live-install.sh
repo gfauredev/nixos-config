@@ -540,7 +540,7 @@ else
     jq -r --arg h "@$host" '.[] | select(endswith($h))' || true)
 fi
 activations=""
-if [ -n "$homes" ] && step "_4._ Pre-install Home Manager homes (activated at first login)" y; then
+if [ -n "$homes" ] && step "_4._ Install Home Manager homes (activated at first boot, before any login)" y; then
   for home in $homes; do
     confirm "Home $home?" y || continue
     hm=""
@@ -570,7 +570,9 @@ install -d -m 0755 "$etc"
 {
   printf '# %s installation (%s)\n\n' "$host" "$(date -Iseconds)"
   if [ -n "$activations" ]; then
-    printf '## Activate homes: as each user, run\n\n%s\n' "$activations"
+    printf '## Homes\n\nActivated at first boot by home-manager-first-activation.service (before any login),\n'
+    printf 'check with "systemctl status home-manager-first-activation". If it failed, run as each user:\n\n%s\n' \
+      "$activations"
   fi
   readme_section "_5._"
   readme_section "_6._"

@@ -272,13 +272,14 @@ sudo nix copy --from "file://$CACHE" --to /mnt "$SYSTEM"
 sudo nixos-install -v --root /mnt --system "$SYSTEM"
 ```
 
-Then user home(s) can be installed right now with
-`home-manager --flake /etc/nix-flake#USER@HOST switch`, or offline, after the
-first boot, as `USER` with the cache mounted:
+Then user home(s) can be installed in the target store, and are activated at
+the first boot, before any login, by `home-manager-first-activation.service`
+(`cfg` does it for every home of the host):
 
 ```sh
-HM=$(awk '$1 == "USER@HOST" { print $2 }' "$CACHE/homes")
-nix copy --from "file://$CACHE" "$HM" && "$HM/activate"
+HM=$(nix build --no-link --print-out-paths --store /mnt '/etc/nix-flake#homeConfigurations."USER@HOST".activationPackage')
+# Offline: HM=$(awk '$1 == "USER@HOST" { print $2 }' "$CACHE/homes"); sudo nix copy --from "file://$CACHE" --to /mnt "$HM"
+sudo ln -s "$HM" /mnt/nix/var/nix/gcroots/home-manager-USER # Picked up at first boot, then removed
 ```
 
 The system can be updated with my custom helper tool located at

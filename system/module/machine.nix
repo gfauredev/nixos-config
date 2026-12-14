@@ -7,6 +7,7 @@
 {
   imports = [
     ./filesystem.nix
+    ./home-activation.nix # Homes pre-installed by the live ISO installer, activated at first boot
     ./impermanence.nix
   ];
 
