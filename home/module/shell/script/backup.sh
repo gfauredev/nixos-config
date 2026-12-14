@@ -407,6 +407,7 @@ elif _prompt "Clean archive directories?"; then
     find "$dir/" -maxdepth 1 -mindepth 1 \
       ! -name '.stfolder' ! -name '.stignore' \
       ! -name 'stignore' ! -name 'stignore.light' \
+      ! -name '.ventoyignore' ! -name '0 *' \
       -exec trash --verbose {} +
   done
 else
