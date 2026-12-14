@@ -134,6 +134,7 @@ in
     getty.helpLine = "\nRun `cfg` for a guided installation of a host of this flake (see `cfg --help`).";
     openssh.enable = true; # Enable the OpenSSH daemon
     qemuGuest.enable = true; # To use inside VMs
+    udisks2.enable = true; # mount.usb (cfg’s offline cache & keys disk), most of its closure is already in the ISO
     openssh.settings = {
       PermitRootLogin = lib.mkOverride 900 "prohibit-password"; # Override with "yes" only on trusted LAN
       PasswordAuthentication = lib.mkOverride 900 false; # Prefer root authorizedKeys in private flake
