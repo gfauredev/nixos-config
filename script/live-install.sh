@@ -7,7 +7,8 @@ set -eu
 
 usage() {
   printf 'Usage: cfg [--flake FLAKE] [--cache DIR] [--age-key FILE] [--sb-keys DIR] [HOST]\n'
-  printf '  --flake FLAKE   Flake to install from (default: /etc/nix-flake, embedded in this ISO)\n'
+  printf '  --flake FLAKE   Flake to install from (default: the one exported with the offline cache, all its inputs\n'
+  printf '                  included, else /etc/nix-flake, embedded in this ISO)\n'
   printf '  --cache DIR     Offline binary cache from nix-cache-export (default: detected on mounted media)\n'
   printf '  --age-key FILE  sops-nix host age key to install (default: detected on mounted media, or asked)\n'
   printf '  --sb-keys DIR   Secure Boot keys to install, an sbctl directory backup (holds keys/ & GUID)\n'
@@ -15,7 +16,7 @@ usage() {
   printf 'Paths asked interactively complete with Tab.\n'
 }
 
-flake=/etc/nix-flake
+flake=""
 cache=""
 host=""
 agekeysrc=""
@@ -55,7 +56,8 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$(id -u)" -ne 0 ]; then
-  set -- --flake "$flake"
+  set --
+  [ -z "$flake" ] || set -- --flake "$flake"
   [ -z "$cache" ] || set -- "$@" --cache "$cache"
   [ -z "$agekeysrc" ] || set -- "$@" --age-key "$agekeysrc"
   [ -z "$sbkeysrc" ] || set -- "$@" --sb-keys "$sbkeysrc"
@@ -63,7 +65,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exec sudo "$0" "$@"
 fi
 
-readme="${INSTALL_README:-$flake/README.md}"
+readme="${INSTALL_README:-${flake:-/etc/nix-flake}/README.md}"
 if [ -t 1 ]; then
   bold=$(printf '\033[1m') blue=$(printf '\033[34m') yellow=$(printf '\033[33m')
   red=$(printf '\033[31m') green=$(printf '\033[32m') reset=$(printf '\033[0m')
@@ -250,7 +252,7 @@ subshell() {
   if command -v nu >/dev/null; then nu </dev/tty || true; else sh </dev/tty || true; fi
 }
 
-printf '%sGuided NixOS installation%s from %s\n' "$bold" "$reset" "$flake"
+printf '%sGuided NixOS installation%s\n' "$bold" "$reset"
 printf 'Each step asks before doing anything, the full guide is the README (%s).\n' "$readme"
 
 # ─── _0._ Network or offline cache ───────────────────────────────────────────────────────────────────────────────────
@@ -299,11 +301,22 @@ if [ -n "$cache" ]; then
   if [ "$missing" -gt 0 ]; then
     warn "$missing NAR files missing from the cache (pruned while shared by an older nix-cache-export, or partial copy)"
     printf 'Rerun nix-cache-export (without --prune is enough) on this cache from the dev shell: it repairs it.\n'
-    printf 'Otherwise, the installation builds what is missing from %s (cache preferred, network if any).\n' "$flake"
+    printf 'Otherwise, the installation builds what is missing from the flake (cache preferred, network if any).\n'
     confirm "Continue anyway?" y || exit 1
   fi
-  ok "Offline installation from $cache (signatures checked against offlineCache.publicKeys)"
+  # The flake exported with the cache: its inputs are all in the cache, unlike those of another revision (e.g. the
+  # ISO's), whose git inputs (a public flake extended by a private one) would have to be cloned
+  if [ -z "$flake" ] && [ -s "$cache/flake" ]; then
+    if nix copy --from "file://$cache" "$(cat "$cache/flake")"; then
+      flake=$(cat "$cache/flake")
+    else
+      warn "Can’t copy the flake exported with the cache, falling back to /etc/nix-flake"
+    fi
+  fi
+  flake="${flake:-/etc/nix-flake}"
+  ok "Offline installation from $cache (signatures checked against offlineCache.publicKeys), flake $flake"
 else
+  flake="${flake:-/etc/nix-flake}"
   ok "Online installation, building from $flake"
 fi
 
