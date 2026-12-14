@@ -66,6 +66,7 @@ let
     runtimeInputs = with pkgs; [
       age
       coreutils
+      cryptsetup
       curl
       findutils
       gawk

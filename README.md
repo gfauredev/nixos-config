@@ -130,8 +130,10 @@ like [Ventoy]).
 Its `cfg` command is a guided interactive installation, following the steps
 below for a host of this flake (embedded at `/etc/nix-flake`, `cfg --help` for
 options): network or offline cache, Secure Boot readiness, disks with disko (or
-a shell to do it by hand), hardware configuration, Secure Boot and sops-nix
-keys, `nixos-install`, Home Manager homes, then the post-install notes (also
+a shell to do it by hand), hardware configuration (side by side with the host’s,
+found in the flake or its inputs), Secure Boot and sops-nix keys (detected on
+mounted media, or given with `--sb-keys DIR` and `--age-key FILE`),
+`nixos-install`, Home Manager homes, then the post-install notes (also
 kept in `/etc/nixos/install-notes.md` on the target, `/persist/etc/nixos/` with
 root impermanence). Each step asks before running and can be skipped, so `cfg`
 can be rerun after a failure. Helix has the same settings and bépo keymap as in

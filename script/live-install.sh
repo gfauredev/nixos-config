@@ -6,23 +6,33 @@
 set -eu
 
 usage() {
-  printf 'Usage: cfg [--flake FLAKE] [--cache DIR] [HOST]\n'
-  printf '  --flake FLAKE  Flake to install from (default: /etc/nix-flake, embedded in this ISO)\n'
-  printf '  --cache DIR    Offline binary cache from nix-cache-export (default: detected on mounted media)\n'
-  printf '  HOST           Host of the flake to install (default: asked)\n'
+  printf 'Usage: cfg [--flake FLAKE] [--cache DIR] [--age-key FILE] [--sb-keys DIR] [HOST]\n'
+  printf '  --flake FLAKE   Flake to install from (default: /etc/nix-flake, embedded in this ISO)\n'
+  printf '  --cache DIR     Offline binary cache from nix-cache-export (default: detected on mounted media)\n'
+  printf '  --age-key FILE  sops-nix host age key to install (default: detected on mounted media, or asked)\n'
+  printf '  --sb-keys DIR   Secure Boot keys to install, an sbctl directory backup (holds keys/ & GUID)\n'
+  printf '  HOST            Host of the flake to install (default: asked)\n'
+  printf 'Paths asked interactively complete with Tab.\n'
 }
 
 flake=/etc/nix-flake
 cache=""
 host=""
+agekeysrc=""
+sbkeysrc=""
 while [ $# -gt 0 ]; do
   case "$1" in
-  --flake | --cache)
+  --flake | --cache | --age-key | --sb-keys)
     [ $# -ge 2 ] || {
       usage >&2
       exit 2
     }
-    if [ "$1" = --flake ]; then flake="$2"; else cache="$2"; fi
+    case "$1" in
+    --flake) flake="$2" ;;
+    --cache) cache="$2" ;;
+    --age-key) agekeysrc=$(realpath "$2") ;;
+    --sb-keys) sbkeysrc=$(realpath "$2") ;;
+    esac
     shift 2
     ;;
   -h | --help)
@@ -47,6 +57,8 @@ done
 if [ "$(id -u)" -ne 0 ]; then
   set -- --flake "$flake"
   [ -z "$cache" ] || set -- "$@" --cache "$cache"
+  [ -z "$agekeysrc" ] || set -- "$@" --age-key "$agekeysrc"
+  [ -z "$sbkeysrc" ] || set -- "$@" --sb-keys "$sbkeysrc"
   [ -z "$host" ] || set -- "$@" "$host"
   exec sudo "$0" "$@"
 fi
@@ -77,6 +89,20 @@ ask() {
   fi
   IFS= read -r reply </dev/tty || die "No terminal input, aborting"
   [ -n "$reply" ] || reply="${2:-}"
+}
+
+# ask_path QUESTION: read a path into $reply, completed with Tab when run by bash (as cfg is), ~ expanded
+ask_path() {
+  if [ -n "${BASH_VERSION:-}" ]; then
+    # shellcheck disable=SC3045 # Readline (-e) only under bash, guarded above
+    IFS= read -e -r -p "? $1: " reply </dev/tty || die "No terminal input, aborting"
+  else
+    printf '%s?%s %s: ' "$bold" "$reset" "$1"
+    IFS= read -r reply </dev/tty || die "No terminal input, aborting"
+  fi
+  case "$reply" in
+  \~ | \~/*) reply="$HOME${reply#\~}" ;;
+  esac
 }
 
 # confirm QUESTION y|n: yes/no question, succeeds on yes
@@ -145,6 +171,79 @@ find_caches() {
   return 0
 }
 
+# Small files on mounted removable media containing PATTERN (skipping binary caches’ contents)
+find_media_files() {
+  { find /run/media /media -maxdepth 6 \( -name nar -o -name '*.narinfo' \) -prune -o \
+    -type f -size -16k \( -name '*.txt' -o -name '*key*' \) -print 2>/dev/null || true; } |
+    while IFS= read -r f; do grep -qs "$1" "$f" && printf '%s\n' "$f"; done
+  return 0
+}
+
+# sbctl directory backups (holding keys/db/db.key) on mounted removable media
+find_media_sbkeys() {
+  { find /run/media /media -maxdepth 7 -type f -path '*/keys/db/db.key' 2>/dev/null || true; } |
+    while IFS= read -r f; do printf '%s\n' "${f%/keys/db/db.key}"; done
+  return 0
+}
+
+# choose_path PROMPT TYPE_LABEL CANDIDATES OTHER…: menu of newline-separated CANDIDATES, a typed path & OTHER choices
+choose_path() {
+  prompt="$1" label="$2" candidates="$3"
+  shift 3
+  oldifs="$IFS"
+  IFS='
+'
+  # shellcheck disable=SC2086 # One candidate per line
+  set -- $candidates "$label" "$@"
+  IFS="$oldifs"
+  choose "$prompt" "$@"
+  if [ "$reply" = "$label" ]; then ask_path "$label"; fi
+}
+
+# with_cache COMMAND…: run a nix command preferring the offline cache (then the network if any), building
+# what neither has, e.g. paths whose NAR file is missing from the cache
+with_cache() {
+  if [ -n "$cache" ]; then
+    "$@" --option substituters "file://$cache?priority=10 https://cache.nixos.org" --option fallback true
+  else
+    "$@"
+  fi
+}
+
+# The file defining the host in the flake or its inputs (a private flake extending a public one)
+host_file() {
+  if [ -e "$flake/system/$host.nix" ]; then
+    printf '%s\n' "$flake/system/$host.nix"
+    return 0
+  fi
+  with_cache nix eval --impure --raw --expr "
+    let
+      f = builtins.getFlake \"$flake\";
+      # Skip package sets: big to fetch, never holding hosts
+      names = builtins.filter (n: builtins.match \".*pkgs.*\" n == null) (builtins.attrNames f.inputs);
+      find = l: if l == [ ] then \"\" else
+        let p = \"\${f.inputs.\${builtins.head l}}/system/$host.nix\"; in
+        if builtins.pathExists p then p else find (builtins.tail l);
+    in find names" 2>/dev/null || true
+}
+
+# Erase the LUKS keyslots of every volume on DISK: disko only wipes signatures (wipefs), the old volume and its data
+# stay recoverable, and disko reuses any LUKS header it still detects instead of formatting a new one
+erase_luks() {
+  disk=$(readlink -f "$1")
+  lsblk -lnpo NAME,FSTYPE "$disk" | while read -r dev fstype; do
+    [ "$fstype" = crypto_LUKS ] || continue
+    for holder in /sys/class/block/"${dev##*/}"/holders/*; do
+      [ -e "$holder/dm/name" ] || continue
+      swapoff -a 2>/dev/null || true
+      umount -R /mnt 2>/dev/null || true
+      cryptsetup close "$(cat "$holder/dm/name")"
+    done
+    say "Erasing the LUKS keyslots of $dev (old data unrecoverable)"
+    cryptsetup erase -q "$dev"
+  done
+}
+
 # Run an interactive shell in the current terminal, its failure (last command’s status) is not ours
 subshell() {
   printf '%sExit the shell (Ctrl-D or exit) to come back to the installation.%s\n' "$bold" "$reset"
@@ -185,7 +284,7 @@ while [ -z "$cache" ] && ! online; do
     [ -z "$found" ] || say "Offline cache(s) found: $(printf '%s ' "$found")"
     ;;
   Type*)
-    ask "Offline cache directory (contains nix-cache-info & systems)"
+    ask_path "Offline cache directory (contains nix-cache-info & systems)"
     cache="$reply"
     ;;
   Quit) exit 0 ;;
@@ -199,9 +298,9 @@ if [ -n "$cache" ]; then
     while IFS= read -r nar; do [ -e "$cache/$nar" ] || echo "$nar"; done | wc -l)
   if [ "$missing" -gt 0 ]; then
     warn "$missing NAR files missing from the cache (pruned while shared by an older nix-cache-export, or partial copy)"
-    printf 'Rerun nix-cache-export (without --prune is enough) on this cache from the dev shell: it repairs it.
-'
-    confirm "Continue anyway (copies needing them fail)?" n || exit 1
+    printf 'Rerun nix-cache-export (without --prune is enough) on this cache from the dev shell: it repairs it.\n'
+    printf 'Otherwise, the installation builds what is missing from %s (cache preferred, network if any).\n' "$flake"
+    confirm "Continue anyway?" y || exit 1
   fi
   ok "Offline installation from $cache (signatures checked against offlineCache.publicKeys)"
 else
@@ -274,7 +373,7 @@ if mountpoint -q /mnt; then
   default=s
 fi
 if step "_2._ Partition, encrypt, format disks" "$default"; then
-  if [ "$disko" != - ]; then
+  if [ "$disko" != - ] && [ "$device" != - ]; then
     while [ ! -e "$device" ]; do
       warn "Target disk $device not found, disks present:"
       lsblk -do NAME,MODEL,SERIAL,TRAN,SIZE || true
@@ -291,12 +390,18 @@ if step "_2._ Partition, encrypt, format disks" "$default"; then
     done
   fi
   if [ "$disko" != - ]; then
-    lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS "$device"
-    printf '%sThe disko script WIPES %s (%s) entirely.%s\n' "$red" "$device" "$(readlink -f "$device")" "$reset"
+    if [ "$device" = - ]; then
+      warn "Target disk unknown (cache exported by an older nix-cache-export), the one disko targets is wiped:"
+      lsblk -do NAME,MODEL,SERIAL,TRAN,SIZE || true
+    else
+      lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS "$device"
+      printf '%sThe disko script WIPES %s (%s) entirely.%s\n' "$red" "$device" "$(readlink -f "$device")" "$reset"
+    fi
     printf 'It prints a random LUKS recovery key (store it safely: it unlocks the disk until TPM2 enrollment),\n'
     printf 'then mounts everything on /mnt.\n'
     ask "Type the host name ($host) to wipe this disk"
     [ "$reply" = "$host" ] || die "Aborted, nothing was written"
+    [ "$device" = - ] || erase_luks "$device"
     if [ "$disko" = build ]; then
       say "Building the disko script of $host"
       disko=$(nix build --no-link --print-out-paths "$flake#nixosConfigurations.$host.config.system.build.diskoScript")
@@ -329,10 +434,16 @@ if step "_3._ Hardware configuration (generate & compare)" "$default"; then
   nixos-generate-config --root /mnt --show-hardware-config >"$etc/hardware-configuration.nix"
   ok "Generated $etc/hardware-configuration.nix"
   [ "$disko" != - ] || lsblk -o NAME,SIZE,UUID,LABEL # Hand-installed hosts set their partitions UUIDs
-  if confirm "Compare it with system/$host.nix in Helix?" y; then
-    set -- "$etc/hardware-configuration.nix"
-    [ ! -e "$flake/system/$host.nix" ] || set -- "$@" "$flake/system/$host.nix"
-    hx "$@" </dev/tty || true
+  if confirm "Compare it with the hardware configuration of $host (system/$host.nix) in Helix?" y; then
+    say "Looking for system/$host.nix in $flake and its inputs"
+    hostfile=$(host_file)
+    if [ -n "$hostfile" ]; then
+      printf 'Side by side: generated (left), %s (right). Ctrl-w w switches, :qa quits.\n' "$hostfile"
+      hx --vsplit "$etc/hardware-configuration.nix" "$hostfile" </dev/tty || true
+    else
+      warn "system/$host.nix not found in $flake nor its inputs, opening the generated configuration only"
+      hx "$etc/hardware-configuration.nix" </dev/tty || true
+    fi
   fi
   printf 'Report needed differences into the flake (another machine or --flake on a writable clone).\n'
 fi
@@ -342,19 +453,21 @@ sbdir="/mnt$persist/var/lib/sbctl"
 default=y
 [ ! -d "$sbdir/keys" ] || default=s
 if step "_4._ Secure Boot keys (Lanzaboote signs during nixos-install)" "$default"; then
-  if [ -d /var/lib/sbctl/keys ]; then
+  if [ -z "$sbkeysrc" ] && [ -d /var/lib/sbctl/keys ]; then
     ok "Reusing the Secure Boot keys of this live session (/var/lib/sbctl)"
   else
-    choose "Secure Boot keys" "Create new keys" "Import existing keys (sbctl directory backup)"
-    case "$reply" in
-    Create*) sbctl create-keys ;;
-    Import*)
-      ask "Directory holding the keys/ directory and GUID file"
-      [ -d "$reply/keys" ] || die "$reply/keys not found"
+    if [ -z "$sbkeysrc" ]; then
+      choose_path "Secure Boot keys" "Other sbctl directory backup (holds keys/ & GUID)" "$(find_media_sbkeys)" \
+        "Create new keys"
+      [ "$reply" = "Create new keys" ] || sbkeysrc="$reply"
+    fi
+    if [ -n "$sbkeysrc" ]; then
+      [ -d "$sbkeysrc/keys" ] || die "$sbkeysrc/keys not found"
       install -d -m 0755 /var/lib/sbctl
-      cp -a "$reply/." /var/lib/sbctl/
-      ;;
-    esac
+      cp -a "$sbkeysrc/." /var/lib/sbctl/
+    else
+      sbctl create-keys
+    fi
   fi
   install -d -m 0755 "/mnt$persist/var/lib"
   cp -a /var/lib/sbctl "/mnt$persist/var/lib/"
@@ -368,31 +481,38 @@ if [ "$agekey" != - ]; then
   [ ! -e "$target" ] || default=s
   if step "_4._ sops-nix host age key (decrypts user passwords)" "$default"; then
     install -d -m 0700 "$(dirname "$target")"
-    choose "Host age key" "Import an existing key file" "Generate a new key"
-    case "$reply" in
-    Import*)
-      ask "Age key file (AGE-SECRET-KEY-…)"
-      [ -r "$reply" ] || die "Cannot read $reply"
-      install -m 0600 "$reply" "$target"
-      ;;
-    Generate*)
+    if [ -z "$agekeysrc" ]; then
+      say "Looking for age keys on mounted media"
+      choose_path "Host age key" "Other key file (AGE-SECRET-KEY-…)" "$(find_media_files '^AGE-SECRET-KEY-')" \
+        "Generate a new key"
+      [ "$reply" = "Generate a new key" ] || agekeysrc="$reply"
+    fi
+    if [ -n "$agekeysrc" ]; then
+      grep -qs '^AGE-SECRET-KEY-' "$agekeysrc" || die "No age secret key in $agekeysrc"
+      install -m 0600 "$agekeysrc" "$target"
+      printf 'Public key (must be a recipient of the secrets): %s\n' "$(age-keygen -y "$target")"
+    else
       (umask 077 && age-keygen -o "$target")
       warn "Secrets must be re-encrypted for this host public key before installing (README, sops-nix):"
       age-keygen -y "$target"
       printf 'Add it to .sops.yaml, run "sops updatekeys secret/secret.yaml", then use that flake (--flake).\n'
       confirm "Continue anyway (user passwords won’t decrypt until then)?" n || exit 1
-      ;;
-    esac
+    fi
     ok "Host age key at $target"
   fi
 fi
 
 if step "_4._ Install NixOS ($host)" y; then
   [ -d "$sbdir/keys" ] || warn "No Secure Boot keys in $sbdir: Lanzaboote will fail to sign the bootloader"
-  if [ -n "$cache" ]; then
-    say "Copying the prebuilt system from the offline cache"
-    nix copy --from "file://$cache" --to /mnt "$toplevel"
+  if [ -n "$cache" ] && say "Copying the prebuilt system from the offline cache" &&
+    nix copy --from "file://$cache" --to /mnt "$toplevel"; then
     nixos-install -v --root /mnt --no-root-passwd --system "$toplevel"
+  elif [ -n "$cache" ]; then
+    warn "The prebuilt system can’t be copied entirely from the offline cache"
+    printf 'Building %s from %s instead: the cache and paths already copied are used first, then the\n' "$host" "$flake"
+    printf 'network if connected (only for what is missing), the rest is built locally.\n'
+    confirm "Build it?" y || exit 1
+    with_cache nixos-install -v --root /mnt --no-root-passwd --flake "$flake#$host"
   else
     nixos-install -v --root /mnt --no-root-passwd --flake "$flake#$host"
   fi
@@ -410,12 +530,17 @@ activations=""
 if [ -n "$homes" ] && step "_4._ Pre-install Home Manager homes (activated at first login)" y; then
   for home in $homes; do
     confirm "Home $home?" y || continue
+    hm=""
     if [ -n "$cache" ]; then
       hm=$(awk -v h="$home" '$1 == h { print $2 }' "$cache/homes")
-      nix copy --from "file://$cache" --to /mnt "$hm"
-    else
-      hm=$(nix build --no-link --print-out-paths "$flake#homeConfigurations.\"$home\".activationPackage")
-      nix copy --no-check-sigs --to /mnt "$hm"
+      nix copy --from "file://$cache" --to /mnt "$hm" || {
+        warn "Home $home can’t be copied entirely from the offline cache, building it from $flake"
+        hm=""
+      }
+    fi
+    if [ -z "$hm" ]; then # Built straight into the target store, not this live system’s RAM
+      hm=$(with_cache nix build --no-link --print-out-paths --store /mnt --extra-substituters 'auto?trusted=1' \
+        "$flake#homeConfigurations.\"$home\".activationPackage")
     fi
     install -d /mnt/nix/var/nix/gcroots
     ln -sfn "$hm" "/mnt/nix/var/nix/gcroots/home-manager-${home%@*}" # Survives garbage collection until activated
