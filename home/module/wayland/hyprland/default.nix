@@ -321,10 +321,11 @@ in
           };
           animations.enabled = lib.mkDefault false; # Save power
           misc.background_color = lib.mkForce "0x000000"; # Stylix
-          # Deny screencopy/clipboard/cursorpos/input capture to every client not allowed below
+          # Ask before screencopy, cursor position & input capture by any client not allowed below (keyboards allowed)
           ecosystem.enforce_permissions = true;
         };
         # Matched against the client's real executable (/proc/PID/exe): exact store paths, wrappers included
+        # Types (Hyprland 0.57): screencopy, cursorpos, plugin, keyboard, input-capture (the clipboard isn't gated)
         permission =
           let
             # `path` is relative to the package (bin/… or libexec/…); makeWrapper's .X-wrapped is the real exe
@@ -338,22 +339,17 @@ in
               inherit type;
               mode = "allow";
             };
-            vicinae = config.programs.vicinae.package;
+            portal = config.wayland.windowManager.hyprland.portalPackage;
           in
           [
             (allow "screencopy" pkgs.grim "bin/grim")
+            (allow "cursorpos" pkgs.grim "bin/grim") # grim -c
             (allow "screencopy" pkgs.hyprpicker "bin/hyprpicker")
             (allow "screencopy" pkgs.wl-mirror "bin/wl-mirror")
             # Screen sharing goes through the portal (per-share picker), never through the app itself
-            (allow "screencopy" config.wayland.windowManager.hyprland.portalPackage
-              "libexec/xdg-desktop-portal-hyprland"
-            )
-            (allow "screencopy" config.wayland.windowManager.hyprland.portalPackage "bin/hyprland-share-picker")
-            (allow "clipboard" pkgs.wl-clipboard "bin/wl-copy")
-            (allow "clipboard" pkgs.wl-clipboard "bin/wl-paste")
-            # Clipboard history & copy actions run in Vicinae's data-control helper, not the main process
-            (allow "clipboard" vicinae "libexec/vicinae/vicinae-data-control-server")
-            (allow "clipboard" vicinae "bin/vicinae")
+            (allow "screencopy" portal "libexec/xdg-desktop-portal-hyprland")
+            (allow "cursorpos" portal "libexec/xdg-desktop-portal-hyprland") # Shared screens show the cursor
+            (allow "screencopy" portal "bin/hyprland-share-picker") # Previews of the screens to share
           ];
         window_rule = [
           {
