@@ -151,8 +151,11 @@ echo $KEY | nix key convert-secret-to-public # Into offlineCache.publicKeys
 echo $KEY | nix-cache-export --key - --prune /run/media/$USER/DISK/nix-cache ../private
 ```
 
-> Re-running it only adds new store paths (`--prune` drops unused ones). `cfg`
-> detects such caches on mounted media (`--cache DIR` otherwise).
+> Re-running it only adds new store paths (`--prune` drops unused ones), and
+> repairs paths whose NAR file is missing (`file 'nar/….nar.zst' does not exist
+> in binary cache`, from `--prune` deleting NAR files shared by identical paths
+> before it was fixed). `cfg` detects such caches on mounted media
+> (`--cache DIR` otherwise).
 
 The cache holds the whole private configuration (secrets stay SOPS-encrypted),
 so it must be treated with the same treat model.
@@ -183,9 +186,11 @@ filesystem.disk = { model = "WD_BLACK SN850X 2000GB"; serial = "23123A800123"; }
 ```
 
 Then host’s disko script can be run, **wiping entire disk without
-confirmation**. It asks the LUKS passphrase, prints a random recovery key (to
-store safely, see [_6._](#6-unlock-the-disk-with-tpm2)), and mounts everything
-on `/mnt`.
+confirmation**. No passphrase is asked: a throwaway random key formats LUKS and
+enrolls a random recovery key, printed to store safely (it unlocks the disk
+until [_6._](#6-unlock-the-disk-with-tpm2)), then its keyslot is wiped and
+everything is mounted on `/mnt`. Once formatted, the disko script asks this
+recovery key to open the volume again.
 
 ```sh
 DISKO=$(nix build --no-link --print-out-paths '/etc/nix-flake#nixosConfigurations.HOST.config.system.build.diskoScript')
@@ -307,8 +312,9 @@ When the TPM refuses (firmware or `dbx` update, Secure Boot keys reset or
 toggled, TPM cleared, or too many wrong PINs), the initrd falls back to the
 passphrase prompt: unlock with the recovery key and rerun `tpm-reenroll`.
 
-Replace the human passphrase with a long random recovery key, typed the same on
-any keyboard layout (disko already enrolled one, skip its first command).
+Hosts formatted by disko only have the recovery key (and the TPM2) slots. Hosts
+installed by hand can replace their human passphrase with a long random recovery
+key, typed the same on any keyboard layout.
 
 ```sh
 DEV=/dev/disk/by-partlabel/disk-main-luks # Or filesystem.luksDevice: see `tpm-reenroll --help`

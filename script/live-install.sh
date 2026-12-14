@@ -194,6 +194,15 @@ done
 if [ -n "$cache" ]; then
   cache=$(realpath "$cache")
   [ -f "$cache/systems" ] && [ -f "$cache/nix-cache-info" ] || die "$cache is not a nix-cache-export directory"
+  say "Checking the cache integrity"
+  missing=$(find "$cache" -maxdepth 1 -name '*.narinfo' -exec awk '/^URL: / { print $2 }' {} + |
+    while IFS= read -r nar; do [ -e "$cache/$nar" ] || echo "$nar"; done | wc -l)
+  if [ "$missing" -gt 0 ]; then
+    warn "$missing NAR files missing from the cache (pruned while shared by an older nix-cache-export, or partial copy)"
+    printf 'Rerun nix-cache-export (without --prune is enough) on this cache from the dev shell: it repairs it.
+'
+    confirm "Continue anyway (copies needing them fail)?" n || exit 1
+  fi
   ok "Offline installation from $cache (signatures checked against offlineCache.publicKeys)"
 else
   ok "Online installation, building from $flake"
@@ -284,7 +293,8 @@ if step "_2._ Partition, encrypt, format disks" "$default"; then
   if [ "$disko" != - ]; then
     lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINTS "$device"
     printf '%sThe disko script WIPES %s (%s) entirely.%s\n' "$red" "$device" "$(readlink -f "$device")" "$reset"
-    printf 'It asks the LUKS passphrase, prints a random recovery key (store it safely), and mounts on /mnt.\n'
+    printf 'It prints a random LUKS recovery key (store it safely: it unlocks the disk until TPM2 enrollment),\n'
+    printf 'then mounts everything on /mnt.\n'
     ask "Type the host name ($host) to wipe this disk"
     [ "$reply" = "$host" ] || die "Aborted, nothing was written"
     if [ "$disko" = build ]; then

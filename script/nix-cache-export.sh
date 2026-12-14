@@ -82,9 +82,26 @@ printf '==> Building %s store paths (and their closures)\n' "$(wc -l <"$tmp/path
 nix build --no-link $(jq -r '.[] | .toplevel.drv, (.disko.drv // empty) | . + "^*"' "$tmp/systems.json") \
   $(jq -r '.[].drv + "^*"' "$tmp/homes.json")
 
+# NAR file of each cached path: HASH NAR (sorted), several paths with identical contents share one NAR file
+list_nars() {
+  find "$dest" -maxdepth 1 -name '*.narinfo' -exec awk '/^URL: / {
+    h = FILENAME; sub(/.*\//, "", h); sub(/\.narinfo$/, "", h); print h, $2 }' {} + | LC_ALL=C sort
+}
+
+# Repair: a narinfo whose NAR file is missing (pruned while shared, by older versions of this script, or interrupted
+# copy) makes `nix copy` skip its path forever and installs fail, drop it so its path is copied again
+list_nars >"$tmp/nars"
+broken=0
+while read -r hash nar; do
+  [ ! -e "$dest/$nar" ] || continue
+  rm -f "$dest/$hash.narinfo"
+  broken=$((broken + 1))
+done <"$tmp/nars"
+[ "$broken" -eq 0 ] || printf '==> Repairing %s cached paths whose NAR file was missing\n' "$broken"
+
 printf '==> Copying closures to %s\n' "$dest"
-# shellcheck disable=SC2046
-nix copy --to "$store" $(cat "$tmp/paths")
+# shellcheck disable=SC2046 # Never trust (possibly repaired) cached path lookups of the destination
+nix copy --option narinfo-cache-positive-ttl 0 --to "$store" $(cat "$tmp/paths")
 printf '==> Archiving flake sources & inputs\n'
 nix flake archive --json --to "$store" "$flake" >"$tmp/archive.json"
 
@@ -98,14 +115,13 @@ if $prune; then
   printf '==> Pruning paths no longer referenced\n'
   jq -r '.. | .path? // empty' "$tmp/archive.json" >>"$tmp/paths"
   # shellcheck disable=SC2046
-  nix path-info --recursive $(cat "$tmp/paths") | sed 's|^/nix/store/||; s|-.*||' | sort -u >"$tmp/keep"
-  for narinfo in "$dest"/*.narinfo; do
-    [ -e "$narinfo" ] || continue
-    hash=$(basename "$narinfo" .narinfo)
-    grep -qx "$hash" "$tmp/keep" && continue
-    nar=$(sed -n 's/^URL: //p' "$narinfo")
-    rm -f "$narinfo" "${nar:+$dest/$nar}"
-  done
+  nix path-info --recursive $(cat "$tmp/paths") | sed 's|^/nix/store/||; s|-.*||' | LC_ALL=C sort -u >"$tmp/keep"
+  list_nars >"$tmp/nars"
+  LC_ALL=C join -v1 "$tmp/nars" "$tmp/keep" | while read -r hash _; do rm -f "$dest/$hash.narinfo"; done
+  # Only delete NAR files no kept path uses (identical contents share one NAR file)
+  LC_ALL=C join "$tmp/nars" "$tmp/keep" | cut -d' ' -f2 | LC_ALL=C sort -u >"$tmp/keep-nars"
+  (cd "$dest" && find nar -type f 2>/dev/null) | LC_ALL=C sort >"$tmp/all-nars"
+  LC_ALL=C comm -23 "$tmp/all-nars" "$tmp/keep-nars" | while IFS= read -r nar; do rm -f "$dest/$nar"; done
 fi
 
 printf '==> Done: %s (%s)\n' "$dest" "$(du -sh "$dest" | cut -f1)"

@@ -151,6 +151,7 @@ let
     "umask=077" # Make root the only one able to read or write into it
   ];
   luksName = "cryptroot";
+  luksInitKey = "/run/disko-luks-init.key"; # Throwaway random key formatting LUKS, wiped once the recovery key is enrolled
   luksSettings = {
     allowDiscards = true; # Trade some confidentiality for performance and durability
     bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
@@ -258,8 +259,24 @@ in
             content = {
               type = "luks";
               name = luksName;
-              # Asks a passphrase at format, then prints a random recovery key (store it in the password manager)
+              # No passphrase to type: a throwaway random key formats the volume and enrolls a random recovery key
+              # (printed, keyboard layout independent, store it in the password manager), then its keyslot is wiped:
+              # the recovery key unlocks until TPM2 enrollment (tpm-reenroll, see README)
+              passwordFile = luksInitKey;
+              preCreateHook = ''
+                if ! cryptsetup isLuks "$device"; then
+                  (umask 077 && openssl rand -hex 32 >${luksInitKey})
+                elif [ ! -s ${luksInitKey} ] && ! cryptsetup status ${luksName} >/dev/null 2>&1; then
+                  cryptsetup open "$device" ${luksName} # Formatted by a previous run: unlock with the recovery key
+                fi
+              '';
               enrollRecovery = true;
+              postCreateHook = ''
+                if [ -s ${luksInitKey} ]; then
+                  systemd-cryptenroll --unlock-key-file=${luksInitKey} --wipe-slot=password "$device"
+                  rm -f ${luksInitKey}
+                fi
+              '';
               extraFormatArgs = [
                 "--type"
                 "luks2"
