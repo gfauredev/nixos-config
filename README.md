@@ -20,13 +20,13 @@ lang: en
 
 <!--toc:end-->
 
-**NixOS** allows me to have a system perfectly tailored to my needs and
+**[NixOS]** allows me to have a system perfectly tailored to my needs and
 expectations. I’m highly demanding on ergonomics, so I use a lot of tools that
 make interacting with the computer more efficient and comfortable. Having to use
 the mouse is a chore, so I live mostly in the terminal and in keyboard-driven
 apps. I also hate when choices are made for me, things like default (bloat)
-software or common configuration, and **NixOS** allows me to configure my system
-at the very level of detail I want.
+software or common configuration, and **[NixOS]** allows me to configure my
+system at the very level of detail I want.
 
 First, I use the [bépo](https://bepo.fr) ergonomic **keyboard layout**, which is
 optimized for writing French, as well as English and code. There are other
@@ -40,7 +40,8 @@ Helix/Vim-like motions, layers, and tap-hold chords.
 
 [Hyprland](https://hyprland.org) dynamic Wayland **window manager**, to
 efficiently organize apps on monitors and workspace with the keyboard,
-complemented with **Waybar** (also considering **Eww**).
+complemented with [Waybar](https://github.com/Alexays/Waybar), also considering
+[eww](https://github.com/elkowar/eww).
 
 Physically, my keyboard looks like…
 [![Framework Laptop 13 keyboard](griffin-physical-keymap.png)](https://keyboard-layout-editor.com/#/gists/afaa8480eeb1b7cec95a0fbd7199ebd8)
@@ -308,10 +309,10 @@ sudo cryptsetup luksHeaderBackup "$DEV" --header-backup-file luks-header.img # K
 ```
 
 Servers (`system/module/server.nix`) default to TPM2 without PIN, to reboot
-unattended, and can be unlocked remotely through the initrd SSH server
+unattended. They can be unlocked remotely through the initrd SSH server
 (`boot.initrd.network.ssh` in the private configuration) with
-`ssh -p 2222 root@HOST` then `systemd-tty-ask-password-agent`, enter the
-recovery key, and run `tpm-reenroll` once booted.
+`ssh -p 2222 root@HOST` then `systemd-tty-ask-password-agent`. After that, rerun
+`tpm-reenroll`.
 
 ## Other configuration repositories
 
