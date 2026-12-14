@@ -8,7 +8,7 @@ let
   # NOTE: Live ISO intentionally shares pkgs-unstable.helix (via system/default.nix) and pkgs-unstable._7zz-rar (via lib/scripts.nix),
   # accepting a dual nixpkgs/unstablepkgs closure in exchange for parity with installed hosts.
   commonLib = import ../lib { inherit lib; };
-  inherit (commonLib) swapfileInstructions;
+  inherit (commonLib) readScript swapfileInstructions;
   inherit (import ../lib/scripts.nix { inherit lib pkgs pkgs-unstable; })
     dateEdit
     extract
@@ -58,32 +58,31 @@ let
     source ${brootNu}
 
     ${aliasesNu}
-
-    # Print NixOS setup steps and switch working directory to the embedded flake
-    def --env cfg [] {
-      nixos-install-helper
-      cd /etc/nix-flake
-    }
   '';
 
-  installHelper = pkgs.writeShellApplication {
-    name = "nixos-install-helper";
-    runtimeInputs = [ pkgs.gawk ];
-    text = ''
-      awk '/^### _1\._/ { p = 1 } /^## / { p = 0 } p' ${../README.md}
-    '';
+  # Guided interactive installation of a host of the embedded flake (or offline cache), see README setup steps
+  guidedInstall = pkgs.writeShellApplication {
+    name = "cfg";
+    runtimeInputs = with pkgs; [
+      age
+      coreutils
+      curl
+      findutils
+      gawk
+      gnugrep
+      jq
+      sbctl
+      util-linux
+      usbMount
+    ];
+    runtimeEnv.INSTALL_README = "${../README.md}"; # Setup guide printed along the steps
+    text = readScript ../script/live-install.sh;
   };
 
-  # Fallback CLI `cfg` for non-Nushell sessions (Nushell's `def --env cfg` shadows this)
-  cfgFallback = pkgs.writeShellApplication {
-    name = "cfg";
-    runtimeInputs = [ installHelper ];
-    text = ''
-      nixos-install-helper
-      cd /etc/nix-flake || exit 1
-      exec "${pkgs.nushell}/bin/nu"
-    '';
-  };
+  # Same Helix editor settings & bépo keymap as Home Manager homes (home/module/editor/helix)
+  helixConfig = (pkgs.formats.toml { }).generate "helix-config.toml" (
+    import ../home/module/editor/helix/settings.nix
+  );
 in
 {
   networking.hostName = "LiveNixOS";
@@ -108,7 +107,7 @@ in
       hibernate.enable = false;
       hybrid-sleep.enable = false;
     };
-    # Wire shared Nushell + ov configs into both `nixos` and `root` home directories on the Live ISO
+    # Wire shared Nushell, ov & Helix configs into both `nixos` and `root` home directories on the Live ISO
     tmpfiles.rules = [
       "d /home/nixos/.config 0755 nixos users -"
       "d /home/nixos/.config/nushell 0755 nixos users -"
@@ -116,17 +115,22 @@ in
       "L+ /home/nixos/.config/nushell/plugin.msgpackz - - - - /etc/nushell/plugin.msgpackz"
       "d /home/nixos/.config/ov 0755 nixos users -"
       "L+ /home/nixos/.config/ov/config.yaml - - - - /etc/ov/config.yaml"
+      "d /home/nixos/.config/helix 0755 nixos users -"
+      "L+ /home/nixos/.config/helix/config.toml - - - - /etc/helix/config.toml"
       "d /root/.config 0700 root root -"
       "d /root/.config/nushell 0700 root root -"
       "L+ /root/.config/nushell/config.nu - - - - /etc/nushell/config.nu"
       "L+ /root/.config/nushell/plugin.msgpackz - - - - /etc/nushell/plugin.msgpackz"
       "d /root/.config/ov 0700 root root -"
       "L+ /root/.config/ov/config.yaml - - - - /etc/ov/config.yaml"
+      "d /root/.config/helix 0700 root root -"
+      "L+ /root/.config/helix/config.toml - - - - /etc/helix/config.toml"
     ];
   };
   networking.wireless.enable = lib.mkForce false; # Prefer NetworkManager
   boot.supportedFilesystems.zfs = lib.mkForce false; # Unused here (Btrfs), ZFS kernel module & tools weigh on the ISO size limit
   services = {
+    getty.helpLine = "\nRun `cfg` for a guided installation of a host of this flake (see `cfg --help`).";
     openssh.enable = true; # Enable the OpenSSH daemon
     qemuGuest.enable = true; # To use inside VMs
     openssh.settings = {
@@ -151,13 +155,12 @@ in
       "nushell/config.nu".source = liveNuConfig;
       "nushell/plugin.msgpackz".source = "${nuPluginRegistry}/plugin.msgpackz";
       "ov/config.yaml".source = ../home/module/shell/ov.yaml;
+      "helix/config.toml".source = helixConfig;
     };
-    # Consider making configure.sh able to install NixOS from live ISO, auto detect situation
     systemPackages =
       with pkgs;
       [
-        installHelper
-        cfgFallback
+        guidedInstall
         dateEdit
         extract
         usbMount

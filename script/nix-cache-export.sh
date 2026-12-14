@@ -10,7 +10,8 @@ usage() {
   printf '              e.g. pass show nix/offline-cache | nix-cache-export --key - /run/media/USER/DISK/nix-cache\n'
   printf '  --prune     Delete cached paths no longer needed by the current systems, homes & flake inputs\n'
   printf '  FLAKE       Flake to export (default: .), its nixosConfigurations & homeConfigurations\n'
-  printf 'Writes DIR/systems (NAME TOPLEVEL DISKO), DIR/homes (NAME ACTIVATION) & DIR/flake (source path).\n'
+  printf 'Writes DIR/systems (NAME TOPLEVEL DISKO DEVICE PERSIST AGEKEY, - when none), DIR/homes (NAME ACTIVATION)\n'
+  printf '& DIR/flake (source path), read by the live ISO guided installer (cfg) and the README offline steps.\n'
 }
 
 key=""
@@ -63,9 +64,12 @@ store="file://$dest?compression=zstd&parallel-compression=true&secret-key=$key"
 
 printf '==> Evaluating systems & homes of %s\n' "$flake"
 nix eval --json "$flake#nixosConfigurations" --apply '
-  cs: let p = d: { out = d.outPath; drv = d.drvPath; }; in builtins.mapAttrs (_: c: {
+  cs: let p = d: { out = d.outPath; drv = d.drvPath; }; in builtins.mapAttrs (_: c: let f = c.config.filesystem; in {
     toplevel = p c.config.system.build.toplevel;
-    disko = if c.config.system.build ? diskoScript then p c.config.system.build.diskoScript else null;
+    disko = if f.disko.enable && c.config.system.build ? diskoScript then p c.config.system.build.diskoScript else null;
+    device = c.config.disko.devices.disk.main.device or null;
+    persist = if f.impermanence.enable then f.impermanence.persistPath else null;
+    ageKey = c.config.sops.age.keyFile or null;
   }) (removeAttrs cs [ "live" ])' >"$tmp/systems.json"
 nix eval --json "$flake#homeConfigurations" --apply '
   builtins.mapAttrs (_: h: { out = h.activationPackage.outPath; drv = h.activationPackage.drvPath; })' \
@@ -85,7 +89,8 @@ printf '==> Archiving flake sources & inputs\n'
 nix flake archive --json --to "$store" "$flake" >"$tmp/archive.json"
 
 # Manifests, read by the offline install steps of the README
-jq -r 'to_entries[] | "\(.key) \(.value.toplevel.out) \(.value.disko.out // "-")"' "$tmp/systems.json" >"$dest/systems"
+jq -r 'to_entries[] | .value as $v | [.key, $v.toplevel.out, $v.disko.out // "-", $v.device // "-", $v.persist // "-", $v.ageKey // "-"]
+  | join(" ")' "$tmp/systems.json" >"$dest/systems"
 jq -r 'to_entries[] | "\(.key) \(.value.out)"' "$tmp/homes.json" >"$dest/homes"
 jq -r '.path' "$tmp/archive.json" >"$dest/flake"
 

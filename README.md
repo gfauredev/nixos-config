@@ -127,8 +127,15 @@ Build a custom live NixOS ISO image from this flake with `nix build` (default).
 Boot it from a bootable USB stick (I recommend a multi-ISO one, using a tool
 like [Ventoy]).
 
-It should contain a `cfg` installation helper script that among other niceties
-brings you to this current flake embedded at `/etc/nix-flake`.
+Its `cfg` command is a guided interactive installation, following the steps
+below for a host of this flake (embedded at `/etc/nix-flake`, `cfg --help` for
+options): network or offline cache, Secure Boot readiness, disks with disko (or
+a shell to do it by hand), hardware configuration, Secure Boot and sops-nix
+keys, `nixos-install`, Home Manager homes, then the post-install notes (also
+kept in `/etc/nixos/install-notes.md` on the target, `/persist/etc/nixos/` with
+root impermanence). Each step asks before running and can be skipped, so `cfg`
+can be rerun after a failure. Helix has the same settings and bépo keymap as in
+homes.
 
 To install without any network, also export a signed binary cache of every
 system (and its disko script), every home, and the flake with all its inputs
@@ -144,7 +151,8 @@ echo $KEY | nix key convert-secret-to-public # Into offlineCache.publicKeys
 echo $KEY | nix-cache-export --key - --prune /run/media/$USER/DISK/nix-cache ../private
 ```
 
-> Re-running it only adds new store paths (`--prune` drops unused ones).
+> Re-running it only adds new store paths (`--prune` drops unused ones). `cfg`
+> detects such caches on mounted media (`--cache DIR` otherwise).
 
 The cache holds the whole private configuration (secrets stay SOPS-encrypted),
 so it must be treated with the same treat model.
