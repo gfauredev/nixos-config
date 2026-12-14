@@ -13,8 +13,8 @@ trash/**
 *.ignore
 *.ignore.*
 
-.git/**
-**/.git/**
+*.git
+**/*.git
 .direnv/**
 **/.direnv/**
 .venv*/**

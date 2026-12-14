@@ -62,7 +62,8 @@ _inhibit_start() {
 
 _rsync() {
   rsync --verbose --archive --human-readable --partial --progress \
-    --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_IMG" "$@"
+    --exclude-from="$EXCLUDE_COMMON" --exclude='*.large' --exclude-from="$EXCLUDE_IMG" \
+    "$@"
 }
 
 # WARN RESTIC_PASSWORD / RESTIC_FROM_PASSWORD are passed via process env
