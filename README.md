@@ -389,4 +389,5 @@ mkpasswd -m yescrypt
 - [Mitchellh’s config](https://github.com/mitchellh/nixos-config)
 
 [Nix]: https://nixos.org
+[NixOS]: https://nixos.org
 [Ventoy]: https://www.ventoy.net
