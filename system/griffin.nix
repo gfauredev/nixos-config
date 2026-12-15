@@ -17,6 +17,7 @@
     ./module/finance.nix # On-demand Actual Budget + Caddy
     ./module/languagetool.nix # On-demand local LanguageTool server
     ./module/embedded.nix # Embedded dev & hardware udev rules
+    ./module/resource-analytics # Month-long per-process resource & energy recording (resource-report)
   ];
 
   filesystem.impermanence.enable = false; # To TEST wipe / on every boot, keeping only /home and opt-in /persist state

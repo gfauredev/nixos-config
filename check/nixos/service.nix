@@ -85,4 +85,15 @@ lib.optionals (!isLive) (
       nymCfg.InaccessiblePaths or [ ]
     )) "nym-vpnd must not reach the host age key (/var/lib/sops-nix)"
   )
+  ++ lib.optionals (c.systemd.services ? power-log) (
+    let
+      power = c.systemd.services.power-log.serviceConfig;
+    in
+    check ((power.PrivateNetwork or false) == true) "power-log must have no network (PrivateNetwork)"
+    ++ check ((power.ProtectSystem or false) == "strict") "power-log must set ProtectSystem = strict"
+    ++ check ((power.CapabilityBoundingSet or null) == "") "power-log must drop every capability"
+    ++ check (
+      (power.ReadWritePaths or [ ]) == [ "/var/log/power" ]
+    ) "power-log may only write to /var/log/power"
+  )
 )
