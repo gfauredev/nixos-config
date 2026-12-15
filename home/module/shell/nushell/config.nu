@@ -10,13 +10,13 @@ $env.config.hooks.pre_execution = (
       if $st.exit_code == 124 {
         print $"(ansi yellow)git status timed out after 0.5s(ansi reset)"
       } else if $st.exit_code == 0 {
-        let status_lines = ($st.stdout | lines)
-        if ($status_lines | length) == 1 {
-          let header = ($status_lines.0 | str replace -r '^##\s*' '')
-          print $"(ansi green)($header)(ansi reset) (clean)"
-        } else if ($st.stdout | is-not-empty) {
-          print -n $st.stdout
-        }
+        # let status_lines = ($st.stdout | lines)
+        # if ($status_lines | length) == 1 {
+        #   let header = ($status_lines.0 | str replace -r '^##\s*' '')
+        #   print $"(ansi green)($header)(ansi reset) (clean)" # FIX clean command not found
+        # } else if ($st.stdout | is-not-empty) {
+          print -n $st.stdout # FIXME No colors
+        # }
       } else {
         print (date now)
       }

@@ -165,6 +165,8 @@ in
             ];
           };
         in
+        # FIXME Helix complains about missing scopes in language configs,
+        # falls back to default language config
         [
           {
             name = "nix";

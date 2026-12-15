@@ -132,7 +132,8 @@ in
       {
         # config.debug.disable_logs = false; # Enable logs (performance hit)
         bind = [
-          (mkAppExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator")
+          # (mkAppExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator") # FIX Don’t seem to work
+          (mkExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator") # FIXME Extremely slow (about 1min to start)
           (mkAppExecBind "SUPER + CONTROL + RETURN" config.term.alt.cmd "Open alternative terminal emulator")
           (mkBind "SUPER + q" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + BackSpace" "hl.dsp.window.close()" "Close focused window")
