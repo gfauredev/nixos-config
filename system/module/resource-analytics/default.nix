@@ -51,50 +51,52 @@ in
 
   # Cumulative CPU energy counters (RAPL) and battery draw every minute. RAPL is root-only against
   # high-frequency side channels: minute-level totals are harmless, so the log stays world-readable
-  systemd.services = {
-    atop.environment = {
-      LOGOPTS = "-K"; # Read netatop counters, atop 2.13 ignores them otherwise
-      LOGGENERATIONS = toString retentionDays;
-    };
-    netatop.serviceConfig = {
-      ExecStartPre = [ "" ]; # Replace upstream unit's bare modprobe
-      ExecCondition = netatop-load;
-      ExecStopPost = [
-        ""
-        "-${pkgs.kmod}/bin/rmmod netatop" # Not loaded if skipped
-      ];
-    };
-    power-log = {
-      description = "Log RAPL energy counters and battery power";
-      environment.POWER_LOG_DIR = powerLogDir;
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = lib.getExe power-log;
-        CapabilityBoundingSet = "";
-        DevicePolicy = "closed";
-        IPAddressDeny = "any";
-        LockPersonality = true;
-        MemoryDenyWriteExecute = true;
-        NoNewPrivileges = true;
-        PrivateDevices = true;
-        PrivateNetwork = true;
-        PrivateTmp = true;
-        ProtectClock = true;
-        ProtectControlGroups = true;
-        ProtectHome = true;
-        ProtectHostname = true;
-        ProtectKernelLogs = true;
-        ProtectKernelModules = true;
-        ProtectKernelTunables = true; # /sys stays readable
-        ProtectSystem = "strict";
-        ReadWritePaths = [ powerLogDir ];
-        RestrictAddressFamilies = "none";
-        RestrictNamespaces = true;
-        RestrictRealtime = true;
-        RestrictSUIDSGID = true;
-        SystemCallArchitectures = "native";
-        SystemCallFilter = [ "@system-service" ];
-        UMask = "0022";
+  systemd = {
+    services = {
+      atop.environment = {
+        LOGOPTS = "-K"; # Read netatop counters, atop 2.13 ignores them otherwise
+        LOGGENERATIONS = toString retentionDays;
+      };
+      netatop.serviceConfig = {
+        ExecStartPre = [ "" ]; # Replace upstream unit's bare modprobe
+        ExecCondition = netatop-load;
+        ExecStopPost = [
+          ""
+          "-${pkgs.kmod}/bin/rmmod netatop" # Not loaded if skipped
+        ];
+      };
+      power-log = {
+        description = "Log RAPL energy counters and battery power";
+        environment.POWER_LOG_DIR = powerLogDir;
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe power-log;
+          CapabilityBoundingSet = "";
+          DevicePolicy = "closed";
+          IPAddressDeny = "any";
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          NoNewPrivileges = true;
+          PrivateDevices = true;
+          PrivateNetwork = true;
+          PrivateTmp = true;
+          ProtectClock = true;
+          ProtectControlGroups = true;
+          ProtectHome = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          ProtectKernelModules = true;
+          ProtectKernelTunables = true; # /sys stays readable
+          ProtectSystem = "strict";
+          ReadWritePaths = [ powerLogDir ];
+          RestrictAddressFamilies = "none";
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          SystemCallArchitectures = "native";
+          SystemCallFilter = [ "@system-service" ];
+          UMask = "0022";
+        };
       };
     };
     timers.power-log = {
