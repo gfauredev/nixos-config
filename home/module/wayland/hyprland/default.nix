@@ -66,6 +66,9 @@ let
   mouse = {
     mouse = true;
   };
+  release = {
+    release = true;
+  };
   lidCloseLock = pkgs.writeShellApplication {
     name = "lid-close-lock";
     runtimeInputs = [
@@ -161,7 +164,7 @@ in
           (mkExecBind "SUPER + j" mirror.default "Mirror output or region")
           (mkExecBind "SUPER + SHIFT + j" mirror.freeze "Freeze mirrored image")
           (mkExecBind "SUPER + CONTROL + j" mirror.region "Change mirrored output or region")
-          (mkExecBind "SUPER + Super_L" config.launch.all "Default launcher")
+          (mkExecBindOpts release "SUPER + Super_L" config.launch.all "Default launcher")
           (mkExecBind "SUPER + SPACE" config.launch.app "Application launcher")
           (mkExecBind "Menu" config.launch.all "Open launcher with media key")
           (mkExecBind "XF86MenuKB" config.launch.all "Open launcher with media key")

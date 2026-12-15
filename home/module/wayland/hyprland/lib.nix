@@ -5,9 +5,8 @@ let
     _args = [
       key
       (mkLuaInline action)
-    ]
-    ++ lib.optional (opts != { }) opts
-    ++ [ { inherit description; } ];
+      (opts // { inherit description; })
+    ];
   };
   mkExecBindOpts =
     opts: key: cmd: description:
