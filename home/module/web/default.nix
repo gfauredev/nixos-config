@@ -57,30 +57,32 @@ let
   );
 
   chromiumPolicies = pkgs.writeText "chromium-policies.json" (
-    builtins.toJSON {
-      AutofillAddressEnabled = false;
-      AutofillCreditCardEnabled = false;
-      BlockThirdPartyCookies = true;
-      BookmarkBarEnabled = false;
-      BrowserThemeColor = "#000000"; # Pitch-black OLED window chrome
-      BuiltInDnsClientEnabled = false;
-      DefaultBrowserSettingEnabled = false;
-      DnsOverHttpsMode = "off"; # Use system-wide Blocky DoH resolver instead
-      HttpsOnlyMode = "force_enabled";
-      MetricsReportingEnabled = false;
-      PasswordManagerEnabled = false;
-      PrivacySandboxAdMeasurementEnabled = false;
-      PrivacySandboxAdTopicsEnabled = false;
-      PrivacySandboxPromptEnabled = false;
-      PrivacySandboxSiteEnabledAdsEnabled = false;
-      PromptForDownloadLocation = true; # Always prompt via XDG portal where to save
-      SearchSuggestEnabled = false;
-      WebRtcIPHandling = "default_public_interface_only"; # Prevent local/multi-homed WebRTC IP leaks
-    }
-    // import ./chromium-search.nix { inherit lib; } # Same search engines & shortcuts as Firefox
-    // lib.optionalAttrs config.programs.sioyek.enable {
-      AlwaysOpenPdfExternally = true; # No built-in PDFium viewer: download, then open with sioyek
-    }
+    builtins.toJSON (
+      {
+        AutofillAddressEnabled = false;
+        AutofillCreditCardEnabled = false;
+        BlockThirdPartyCookies = true;
+        BookmarkBarEnabled = false;
+        BrowserThemeColor = "#000000"; # Pitch-black OLED window chrome
+        BuiltInDnsClientEnabled = false;
+        DefaultBrowserSettingEnabled = false;
+        DnsOverHttpsMode = "off"; # Use system-wide Blocky DoH resolver instead
+        HttpsOnlyMode = "force_enabled";
+        MetricsReportingEnabled = false;
+        PasswordManagerEnabled = false;
+        PrivacySandboxAdMeasurementEnabled = false;
+        PrivacySandboxAdTopicsEnabled = false;
+        PrivacySandboxPromptEnabled = false;
+        PrivacySandboxSiteEnabledAdsEnabled = false;
+        PromptForDownloadLocation = true; # Always prompt via XDG portal where to save
+        SearchSuggestEnabled = false;
+        WebRtcIPHandling = "default_public_interface_only"; # Prevent local/multi-homed WebRTC IP leaks
+      }
+      // import ./chromium-search.nix { inherit lib; } # Same search engines & shortcuts as Firefox
+      // lib.optionalAttrs config.programs.sioyek.enable {
+        AlwaysOpenPdfExternally = true; # No built-in PDFium viewer: download, then open with sioyek
+      }
+    )
   );
 
   # ungoogled-chromium can't reach the Web Store (nor auto-update), so policy installs don't work:
