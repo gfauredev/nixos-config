@@ -19,6 +19,8 @@ trash/**
 **/.direnv/**
 .venv*/**
 **/.venv*/**
+venv*/**
+**/venv*/**
 .vagrant/**
 **/.vagrant/**
 node_modules/**
