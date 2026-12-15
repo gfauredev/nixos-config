@@ -18,7 +18,7 @@ let
 
   resource-report = pkgs.writeShellApplication {
     name = "resource-report";
-    runtimeEnv.ATOP_BIN = lib.getExe atop;
+    runtimeEnv.ATOP_BIN = lib.getExe' atop "atop";
     text = ''
       exec ${
         pkgs.writers.writePython3 "resource-report" { flakeIgnore = [ "E501" ]; } (
