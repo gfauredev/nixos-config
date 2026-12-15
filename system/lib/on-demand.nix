@@ -49,6 +49,9 @@ lib.mkIf onDemand {
     };
   };
 
+  # The session service's systemctl runs in the user manager (user@.service), outside any
+  # logind session, so polkit always sees it as inactive and remote: gating on
+  # subject.active/subject.local denies every start. Limit by group, unit and verb instead.
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
       if (
@@ -56,7 +59,8 @@ lib.mkIf onDemand {
         (${polkitCond}) &&
         subject.isInGroup("wheel")
       ) {
-        if (action.lookup("verb") == "stop" || (subject.active && subject.local)) {
+        var verb = action.lookup("verb");
+        if (verb == "start" || verb == "stop" || verb == "restart") {
           return polkit.Result.YES;
         }
       }
