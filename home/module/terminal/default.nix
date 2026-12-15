@@ -39,6 +39,11 @@
         default = "-e";
         description = "Main terminal option to execute a command";
       };
+      cwd = mkOption {
+        type = str;
+        default = "--working-directory"; # Single-instance daemon would otherwise open in its own cwd (~)
+        description = "Main terminal new window option to set the working directory (followed by =PATH)";
+      };
       alt = {
         name = mkOption {
           type = str;

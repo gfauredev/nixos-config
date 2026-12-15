@@ -106,7 +106,9 @@ in
       smart-terminal = writeShellApplication {
         name = "t";
         runtimeEnv = lib.optionalAttrs (config ? term) {
+          TERM_NEW_WINDOW = config.term.newWindow;
           TERM_EXEC = config.term.exec;
+          TERM_CWD = config.term.cwd;
         };
         text = readScript ./script/smart-terminal.sh;
       };
