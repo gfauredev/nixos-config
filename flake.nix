@@ -58,11 +58,43 @@
         system:
         let
           unfreeConfig.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreepkgs;
+          nhOverlay = _: prev: {
+            # Workaround for NixOS/nixpkgs#598216: nh 4.5.2 ships a Nushell vendor autoload
+            # completer using the deprecated `{|spans| ...}` signature (Nushell >= 0.116).
+            nh = prev.symlinkJoin {
+              inherit (prev.nh) pname version meta;
+              paths = [ prev.nh ];
+              postBuild = ''
+                f="$out/share/nushell/vendor/autoload/nh.nu"
+                if [ -e "$f" ] && grep -q '{|spans|' "$f"; then
+                  rm "$f"
+                  cat > "$f" <<'EOF'
+                $env.config.completions.external = (
+                  $env.config.completions.external?
+                  | default { enable: true }
+                  | upsert completer {
+                    let previous = $env.config.completions.external.completer?
+                    {|place|
+                      let spans = $place.command
+                      if ($spans | is-not-empty) and ($spans | first) == "nh" {
+                        COMPLETE=nu ^nh -- ...($spans | skip 1) | from json
+                      } else if $previous != null {
+                        do $previous $place
+                      }
+                    }
+                  }
+                )
+                EOF
+                fi
+              '';
+            };
+          };
         in
         {
           inherit system;
           pkgs = import nixpkgs {
             inherit system;
+            overlays = [ nhOverlay ];
             config = unfreeConfig;
           };
           pkgs-unstable = import unstablepkgs {

@@ -29,11 +29,9 @@ check (!c.users.mutableUsers) "users.mutableUsers must be false"
     ) "SSH PermitRootLogin must be no"
   )
   ++ lib.optionals (c.services.fprintd.enable or false) (
-    check (
-      c.security.pam.services.sudo.fprintAuth or false
+    check (c.security.pam.services.sudo.fprintAuth or false
     ) "sudo PAM service must enable fprintAuth when fprintd is enabled"
-    ++ check (
-      c.security.pam.services.sudo-i.fprintAuth or false
+    ++ check (c.security.pam.services.sudo-i.fprintAuth or false
     ) "sudo-i PAM service must enable fprintAuth when fprintd is enabled"
     ++ check (
       !(c.security.pam.services.login.fprintAuth or false)
