@@ -171,9 +171,11 @@ in
 
     programs = {
       firefox.enable = true; # Gecko web browser
-      chromium.enable = true; # Blink web browser
-      chromium.package = chromium-sandboxed; # Sandboxed ungoogled-chromium
-      chromium.extensions = chromiumExtensions; # Chromium versions of Firefox's installed extensions
+      chromium = {
+        enable = true; # Blink web browser
+        package = chromium-sandboxed; # Sandboxed ungoogled-chromium
+        extensions = chromiumExtensions; # Chromium versions of Firefox's installed extensions
+      };
       firefox = {
         configPath = "${config.xdg.configHome}/mozilla/firefox"; # Seems hardcoded in Firefox
         # Wrapper's own native-messaging-hosts (MOZ_SYSTEM_DIR in the store), unlike nativeMessagingHosts (~/.mozilla)

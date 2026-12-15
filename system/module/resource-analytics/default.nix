@@ -48,23 +48,23 @@ in
     atopRotateTimer.enable = true; # New file per day
     atopacctService.enable = true;
   };
-  systemd.services.atop.environment = {
-    LOGOPTS = "-K"; # Read netatop counters, atop 2.13 ignores them otherwise
-    LOGGENERATIONS = toString retentionDays;
-  };
-  systemd.services.netatop.serviceConfig = {
-    ExecStartPre = [ "" ]; # Replace upstream unit's bare modprobe
-    ExecCondition = netatop-load;
-    ExecStopPost = [
-      ""
-      "-${pkgs.kmod}/bin/rmmod netatop" # Not loaded if skipped
-    ];
-  };
 
   # Cumulative CPU energy counters (RAPL) and battery draw every minute. RAPL is root-only against
   # high-frequency side channels: minute-level totals are harmless, so the log stays world-readable
-  systemd = {
-    services.power-log = {
+  systemd.services = {
+    atop.environment = {
+      LOGOPTS = "-K"; # Read netatop counters, atop 2.13 ignores them otherwise
+      LOGGENERATIONS = toString retentionDays;
+    };
+    netatop.serviceConfig = {
+      ExecStartPre = [ "" ]; # Replace upstream unit's bare modprobe
+      ExecCondition = netatop-load;
+      ExecStopPost = [
+        ""
+        "-${pkgs.kmod}/bin/rmmod netatop" # Not loaded if skipped
+      ];
+    };
+    power-log = {
       description = "Log RAPL energy counters and battery power";
       environment.POWER_LOG_DIR = powerLogDir;
       serviceConfig = {
