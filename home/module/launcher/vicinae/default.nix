@@ -161,14 +161,35 @@ in
             "${config.user.home}/image"
           ];
           excludedIndexingPaths = [
+            ".Trash"
+            ".trash"
+            "Trash"
+            "trash"
+            "Trash-1000" # TODO Dynamic current user ID
+            ".Trash-1000" # TODO Dynamic current user ID
+            ".stfolder"
+            ".stversions"
             ".git"
             ".direnv"
             ".venv"
-            ".cache"
+            "venv"
+            ".vagrant"
             "node_modules"
-            "target"
+            ".build"
             "build"
+            ".target"
+            "target"
+            "result"
+            "CMakeCache.txt"
+            "CMakeFiles"
+            ".cache"
+            "cache"
             "__pycache__"
+            ".thumbnails"
+            "thumbnails"
+            ".DS_Store"
+            "Thumbs.db"
+            ".directory"
           ];
         };
         power.entrypoints = {
@@ -183,6 +204,38 @@ in
         theme.enabled = false;
         shortcuts.entrypoints = shortcutAliases;
         system.entrypoints.run.alias = "$";
+        ai.preferences = {
+          providers = {
+            antigravity = {
+              type = "antigravity";
+              fields = { };
+            };
+            claude-code = {
+              type = "claude-code";
+              fields = { };
+            };
+          };
+          defaultModel = "claude-code=default";
+          instructions = "";
+          enableTools = true;
+        };
+        "@Gelei/bluetooth".preferences.connectionToggleable = true;
+        "@dagimg-dot/wifi-commander".preferences.network-cli-tool = "nmcli";
+        "@knoopx/nix" = {
+          preferences = {
+            searchUrl = "https://search.nixos.org/backend/latest-48-nixos-unstable/_search";
+            homeManagerOptionsUrl = "https://home-manager-options.extranix.com/data/options-master.json";
+          };
+          entrypoints = {
+            flake-packages.alias = "flake";
+            home-manager-options.options.alias = "opt";
+            packages.alias = "pkg";
+          };
+        };
+        "@luleyleo/wiktionary".preferences = {
+          source = "selected";
+          resultLanguages = "en,fr";
+        };
       };
     };
     systemd = {
