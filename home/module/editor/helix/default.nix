@@ -165,8 +165,6 @@ in
             ];
           };
         in
-        # FIXME Helix complains about missing scopes in language configs,
-        # falls back to default language config
         [
           {
             name = "nix";
@@ -356,7 +354,20 @@ in
             auto-format = true;
           }
           # Additional Harper-supported languages (preserving Helix's default LSPs)
-          (mkProseLang "asciidoc" [ ])
+          # Helix has no built-in asciidoc entry, so it must declare scope and file-types
+          {
+            name = "asciidoc";
+            scope = "text.asciidoc";
+            file-types = [
+              "adoc"
+              "asciidoc"
+            ];
+            comment-token = "//";
+            language-servers = [
+              "harper"
+              "ltex"
+            ];
+          }
           (mkProseLang "html" [
             "vscode-html-language-server"
             "superhtml"
