@@ -39,8 +39,11 @@ _: {
             ;; - press < 150ms, release: type space
             ;; - press > 150ms, release: noop (layer-while-held exits with no output)
             ;; - press space + symbol: use helixmode binding immediately (tap-hold-press)
-            ;; - press symbol, < 35ms, press space: type space (require-prior-idle 35)
-            spc-mod  (tap-hold-press 0 150 spc (layer-while-held helixmode) (require-prior-idle 35))
+            ;; - press symbol, < 150ms, press space: type space immediately (require-prior-idle 150)
+            ;;   While typing, space must never wait: a waiting tap-hold queues the other keys' events,
+            ;;   so a space→letter roll turns the letter into a Helix motion (eaten/selected characters)
+            ;;   and a delayed release of the previous letter exceeds Hyprland repeat_delay (doubled ones)
+            spc-mod  (tap-hold-press 0 150 spc (layer-while-held helixmode) (require-prior-idle 150))
 
             ;; Helix-like motions (adapted to BÉPO keyboard layout; physical QWERTY scancodes)
             ;; With Shift: j/k emit unshifted PageDown/PageUp; q/f/[/] select to line start/end
