@@ -471,10 +471,23 @@
                 runtimeEnv.GI_TYPELIB_PATH = lib.makeSearchPath "lib/girepository-1.0" [
                   libfprint
                   gusb.out
+                  json-glib.out # GUsb typelib depends on Json-1.0
                   glib.out
                   gobject-introspection.out
                 ];
                 text = readScript ./script/fingerprints-enroll.sh;
+              })
+              (writeShellApplication {
+                name = "chromium-extensions-update"; # Refresh pinned ungoogled-chromium extensions
+                runtimeInputs = [
+                  coreutils
+                  curl
+                  gnused
+                  jq
+                  openssl
+                  unzip
+                ];
+                text = readScript ./home/module/web/script/chromium-extensions-update.sh;
               })
               (writeShellApplication {
                 name = "hyprunlock";
