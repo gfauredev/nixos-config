@@ -133,11 +133,10 @@ options): network or offline cache, Secure Boot readiness, disks with disko (or
 a shell to do it by hand), hardware configuration (side by side with the host’s,
 found in the flake or its inputs), Secure Boot and sops-nix keys (detected on
 mounted media, or given with `--sb-keys DIR` and `--age-key FILE`),
-`nixos-install`, Home Manager homes, then the post-install notes (also
-kept in `/etc/nixos/install-notes.md` on the target, `/persist/etc/nixos/` with
-root impermanence). Each step asks before running and can be skipped, so `cfg`
-can be rerun after a failure. Helix has the same settings and bépo keymap as in
-homes.
+`nixos-install`, Home Manager homes, then the post-install notes (also kept in
+`/etc/nixos/install-notes.md` on the target, `/persist/etc/nixos/` with root
+impermanence). Each step asks before running and can be skipped, so `cfg` can be
+rerun after a failure. Helix has the same settings and bépo keymap as in homes.
 
 To install without any network, also export a signed binary cache of every
 system (and its disko script), every home, and the flake with all its inputs
@@ -153,11 +152,9 @@ echo $KEY | nix key convert-secret-to-public # Into offlineCache.publicKeys
 echo $KEY | nix-cache-export --key - --prune /run/media/$USER/DISK/nix-cache ../private
 ```
 
-> Re-running it only adds new store paths (`--prune` drops unused ones), and
-> repairs paths whose NAR file is missing (`file 'nar/….nar.zst' does not exist
-> in binary cache`, from `--prune` deleting NAR files shared by identical paths
-> before it was fixed). `cfg` detects such caches on mounted media
-> (`--cache DIR` otherwise).
+> Rerunning it only adds new store paths (`--prune` drops unused ones), and
+> repairs paths whose NAR file is missing. `cfg` detects such caches on mounted
+> media (`--cache DIR` otherwise).
 
 The cache holds the whole private configuration (secrets stay SOPS-encrypted),
 so it must be treated with the same treat model.
@@ -272,9 +269,9 @@ sudo nix copy --from "file://$CACHE" --to /mnt "$SYSTEM"
 sudo nixos-install -v --root /mnt --system "$SYSTEM"
 ```
 
-Then user home(s) can be installed in the target store, and are activated at
-the first boot, before any login, by `home-manager-first-activation.service`
-(`cfg` does it for every home of the host):
+Then user home(s) can be installed in the target store, and are activated at the
+first boot, before any login, by `home-manager-first-activation.service` (`cfg`
+does it for every home of the host):
 
 ```sh
 HM=$(nix build --no-link --print-out-paths --store /mnt '/etc/nix-flake#homeConfigurations."USER@HOST".activationPackage')
