@@ -27,6 +27,16 @@ let
       } --power-dir ${powerLogDir} "$@"
     '';
   };
+
+  # NixOS modprobe only looks in the booted system's modules: after a switch adding netatop (or a
+  # rebuild of it) for the same kernel, only the new generation has it. If neither matches the running
+  # kernel (upgraded, not rebooted yet), skip netatop until reboot instead of failing the activation
+  netatop-load = pkgs.writeShellScript "netatop-load" ''
+    ${pkgs.kmod}/bin/modprobe netatop 2>/dev/null && exit 0
+    MODULE_DIR=/run/current-system/kernel-modules/lib/modules ${pkgs.kmod}/bin/modprobe netatop && exit 0
+    echo "No netatop module for running kernel $(${pkgs.coreutils}/bin/uname -r), reboot to enable" >&2
+    exit 1 # ExecCondition: skipped, not failed
+  '';
 in
 {
   # atop: per-process CPU, memory, disk & network (netatop) every 10 minutes, exited processes included
@@ -41,6 +51,14 @@ in
   systemd.services.atop.environment = {
     LOGOPTS = "-K"; # Read netatop counters, atop 2.13 ignores them otherwise
     LOGGENERATIONS = toString retentionDays;
+  };
+  systemd.services.netatop.serviceConfig = {
+    ExecStartPre = [ "" ]; # Replace upstream unit's bare modprobe
+    ExecCondition = netatop-load;
+    ExecStopPost = [
+      ""
+      "-${pkgs.kmod}/bin/rmmod netatop" # Not loaded if skipped
+    ];
   };
 
   # Cumulative CPU energy counters (RAPL) and battery draw every minute. RAPL is root-only against
