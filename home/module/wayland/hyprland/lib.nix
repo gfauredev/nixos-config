@@ -26,6 +26,8 @@ let
     in
     if cmd == config.launch.app then
       cmd
+    else if cmd == config.term.newWindow then
+      "if command -v ${lib.escapeShellArg bin} >/dev/null 2>&1; then exec ${cmd}; else exec ${config.launch.app}; fi"
     else if lib.hasPrefix "/nix/store/" bin then
       uwsmExec cmd
     else

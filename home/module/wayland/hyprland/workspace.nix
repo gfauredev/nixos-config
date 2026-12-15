@@ -51,8 +51,8 @@ rec {
   };
   l = {
     name = "cli"; # command Line (terminaLs)
-    empty = config.term.cmd; # Exec if focused + empty
-    already = config.term.cmd; # Execute if already focusing workspace
+    empty = config.term.newWindow; # Exec if focused + empty
+    already = config.term.newWindow; # Execute if already focusing workspace
     icon = "";
   };
   m = {

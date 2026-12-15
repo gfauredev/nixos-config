@@ -469,7 +469,12 @@ in
   xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
   # Mount the document portal ($XDG_RUNTIME_DIR/doc) with the session instead of on first D-Bus use:
   # NixPak GUI sandboxes bind doc/by-app/<id> at launch and silently skip it if it isn't mounted yet
-  systemd.user.services.xdg-document-portal.wantedBy = [ "graphical-session.target" ];
+  systemd.user.services.xdg-document-portal = {
+    wantedBy = [ "graphical-session.target" ];
+    enableDefaultPath = false; # Preserve /run/wrappers/bin and UWSM-imported PATH on this drop-in
+  };
+  # Expose hyprland-session.target in /etc/systemd/user if start-hyprland is ever run without UWSM
+  systemd.packages = [ config.programs.hyprland.package ];
 
   # dejavu_fonts, freefont_ttf, gyre-fonts, TrueType substitutes
   # liberation_ttf, unifont, noto-fonts-color-emoji

@@ -24,6 +24,11 @@
         default = "ghostty"; # Main, full-featured terminal
         description = "Main terminal command";
       };
+      newWindow = mkOption {
+        type = str;
+        default = "ghostty +new-window"; # Synchronous D-Bus IPC to single-instance daemon
+        description = "Command to open a new main terminal window";
+      };
       desktop = mkOption {
         type = str;
         default = "com.mitchellh.ghostty";

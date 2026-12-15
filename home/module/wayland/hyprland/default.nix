@@ -130,10 +130,22 @@ in
         black = "rgb(000000)"; # Pitch black background for OLED
       in
       {
+        # Export Hyprland session/cursor env vars to systemd/D-Bus and register them for UWSM cleanup on exit
+        on = [
+          {
+            _args = [
+              "hyprland.start"
+              (lib.generators.mkLuaInline ''
+                function()
+                  hl.exec_cmd([=[if command -v uwsm >/dev/null 2>&1 && [ -n "''${MANAGERPID:-}" ]; then exec uwsm finalize; fi]=])
+                end
+              '')
+            ];
+          }
+        ];
         # config.debug.disable_logs = false; # Enable logs (performance hit)
         bind = [
-          # (mkAppExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator") # FIX Don’t seem to work
-          (mkExecBind "SUPER + RETURN" config.term.cmd "Open terminal emulator") # FIXME Extremely slow (about 1min to start)
+          (mkExecBind "SUPER + RETURN" config.term.newWindow "Open terminal emulator")
           (mkAppExecBind "SUPER + CONTROL + RETURN" config.term.alt.cmd "Open alternative terminal emulator")
           (mkBind "SUPER + q" "hl.dsp.window.close()" "Close focused window")
           (mkBind "SUPER + BackSpace" "hl.dsp.window.close()" "Close focused window")
