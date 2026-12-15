@@ -421,7 +421,8 @@ in
 
     # Hardened Bubblewrap + pasta sandbox for AI coding agents:
     # - Refuses launch unless $PWD is >= 2 levels below $HOME and has NO hidden path component,
-    #   or is exactly one of the workDirs (e.g. Vicinae's ACP scratch dir, empty & agent-only)
+    #   or is exactly one of the workDirs (e.g. Vicinae's ACP scratch dir, empty & agent-only), which may bind
+    #   $XDG_RUNTIME_DIR sockets (e.g. a filtering proxy) for agents started there only
     # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
     # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
     # - Blocks host localhost AND all LAN/RFC1918/link-local/ULA destinations by default via pasta + in-netns nftables
@@ -479,19 +480,35 @@ in
             fi
             bwrap_args+=(--bind "$state_file" "$state_file")
           '';
-        # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir)
+        # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir),
+        # with $XDG_RUNTIME_DIR sockets bound only for agents started there ({ source; target; } relative paths)
+        safeRelPath =
+          what: path:
+          let
+            relPath = lib.removePrefix "/" path;
+          in
+          assert lib.assertMsg (
+            !(lib.hasInfix ".." relPath) && relPath != ""
+          ) "mkAgent: ${what} must be a non-empty relative path without '..': ${path}";
+          relPath;
         renderWorkDir =
           entry:
           let
             baseVar =
               stateBaseVar.${entry.base}
                 or (throw "mkAgent: invalid workDirs base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
-            relPath = lib.removePrefix "/" entry.path;
+            runtimePath = what: path: ''"$XDG_RUNTIME_DIR/"${lib.escapeShellArg (safeRelPath what path)}'';
+            socketBinds = lib.concatMapStrings (
+              sock:
+              "\n  work_dir_binds+=(--bind-try ${runtimePath "workDirs socket source" sock.source} ${runtimePath "workDirs socket target" sock.target})"
+            ) (entry.sockets or [ ]);
           in
-          assert lib.assertMsg (
-            !(lib.hasInfix ".." relPath) && relPath != ""
-          ) "mkAgent: workDirs path must be a non-empty relative path without '..': ${entry.path}";
-          ''work_dirs+=("${baseVar}/"${lib.escapeShellArg relPath})'';
+          ''
+            work_dir="${baseVar}/"${lib.escapeShellArg (safeRelPath "workDirs path" entry.path)}
+            if [ "$pwd_real" = "$(realpath -m -- "$work_dir")" ]; then
+              exempt_pwd=1${socketBinds}
+            fi
+          '';
         workDirList = lib.concatMapStringsSep "\n" renderWorkDir workDirs;
         stateDirMounts = lib.concatMapStringsSep "\n" renderStateDir stateDirs;
         stateFileMounts = lib.concatMapStringsSep "\n" renderStateFile stateFiles;
@@ -536,14 +553,10 @@ in
           XDG_CACHE_HOME="''${XDG_CACHE_HOME:-$home_real/.cache}"
 
           # Only the exact directories listed in workDirs skip the location checks, never their subdirectories
-          work_dirs=()
-          ${workDirList}
+          XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$outer_uid}"
           exempt_pwd=0
-          for work_dir in "''${work_dirs[@]}"; do
-            if [ "$pwd_real" = "$(realpath -m -- "$work_dir")" ]; then
-              exempt_pwd=1
-            fi
-          done
+          work_dir_binds=()
+          ${workDirList}
 
           if [ "$exempt_pwd" -eq 0 ]; then
             case "$pwd_real" in
@@ -692,6 +705,7 @@ in
             --bind "$pwd_real" "$pwd_real"
             --chdir "$pwd_real"
           )
+          bwrap_args+=("''${work_dir_binds[@]}")
 
           # Explicit environment allowlist (prevents leaking direnv / .env / shell secrets)
           allowed_vars=(

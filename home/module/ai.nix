@@ -11,11 +11,17 @@ let
   # - Block host localhost and all LAN/RFC1918/link-local egress by default (opt-in via AGENT_ALLOW_PORTS / AGENT_ALLOW_LAN)
   # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
   # Vicinae runs ACP agents (and opens their sessions) in its empty scratch dir $XDG_CACHE_HOME/vicinae/ai-cli,
-  # hidden so refused by default: allowed exactly for the agents it drives. Its vicinae-mcp tools stay out of
-  # reach, the Vicinae socket can launch anything on the host so is never mounted in the sandbox
+  # hidden so refused by default: allowed exactly for the agents it drives. Their vicinae-mcp tools reach Vicinae
+  # only through the allowlisting proxy (launcher/vicinae), bound where vicinae-mcp expects the raw socket
   vicinaeAcpDir = {
     base = "xdgCache";
     path = "vicinae/ai-cli";
+    sockets = [
+      {
+        source = "vicinae-agent/vicinae.sock";
+        target = "vicinae/vicinae.sock";
+      }
+    ];
   };
   opencode-sandboxed = mkAgent {
     package = pkgs-unstable.opencode;

@@ -244,9 +244,49 @@ in
     };
   };
 
-  # Sandboxed browsers' vicinae-browser-link (tab switching, bookmarks, history) reach Vicinae only through
-  # this proxy, which forwards browser methods alone: the raw socket would let them launch apps/commands
   systemd.user = {
+    # Sandboxed coding agents (home/module/ai.nix) get Vicinae's MCP tools through this proxy, which forwards
+    # MCP over Ipc/mcpSend alone and only the tools below: Vicinae runs MCP tool calls without asking, and
+    # clipboard history (secrets), system_open (launches apps) or core_write_config (adds agent commands Vicinae
+    # runs unsandboxed) would let an agent out. Extension tools are blocked too, they run arbitrary extension code
+    sockets.vicinae-agent-proxy = {
+      Unit.Description = "Allowlisting Vicinae MCP socket for sandboxed coding agents";
+      Socket = {
+        ListenStream = "%t/vicinae-agent/vicinae.sock"; # Bound as $XDG_RUNTIME_DIR/vicinae/vicinae.sock in agents
+        SocketMode = "0600";
+        DirectoryMode = "0700";
+      };
+      Install.WantedBy = [ "sockets.target" ];
+    };
+    services.vicinae-agent-proxy = {
+      Unit = {
+        Description = "Allowlisting Vicinae MCP proxy for sandboxed coding agents";
+        Requires = [ "vicinae-agent-proxy.socket" ];
+      };
+      Service = {
+        ExecStart = pkgs.writers.writePython3 "vicinae-agent-proxy" {
+          flakeIgnore = [ "E501" ]; # Long lines
+        } (builtins.readFile ./agent-proxy.py);
+        Environment = "VICINAE_AGENT_TOOLS=${
+          lib.concatStringsSep "," [
+            "files_search" # File names only, from the index
+            "notes_search"
+            "notes_read"
+            "notes_write"
+            "core_read_config" # API keys are stored apart, not in this file
+            "core_read_themes"
+          ]
+        }";
+        NoNewPrivileges = true;
+        RestrictAddressFamilies = "AF_UNIX";
+        LockPersonality = true;
+        RestrictRealtime = true;
+        SystemCallArchitectures = "native";
+        MemoryMax = "128M";
+      };
+    };
+    # Sandboxed browsers' vicinae-browser-link (tab switching, bookmarks, history) reach Vicinae only through
+    # this proxy, which forwards browser methods alone: the raw socket would let them launch apps/commands
     sockets.vicinae-browser-proxy = {
       Unit.Description = "Allowlisting Vicinae socket for sandboxed browsers";
       Socket = {
