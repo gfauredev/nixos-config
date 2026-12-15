@@ -62,6 +62,15 @@
           default = [ ];
           description = "Devices with which to sync";
         };
+        ignore-patterns = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          description = ''
+            Syncthing ignore patterns (https://docs.syncthing.net/users/ignoring.html) applied to every folder.
+            Definitions concatenate (private config appends; mkForce replaces). Written to this device's .stignore
+            and exported to each folder's synced .stglobalignore for devices not managed by Nix (`#include .stglobalignore`)
+          '';
+        };
       };
     };
 }

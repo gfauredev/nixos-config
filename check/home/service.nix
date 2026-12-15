@@ -11,6 +11,9 @@ lib.optionals (c.services.syncthing.enable && c.services.syncthing.settings != {
   ++ check (
     (c.systemd.user.services.syncthing-init.Install.WantedBy or [ ]) == [ "syncthing.service" ]
   ) "syncthing-init.service must only be wanted by syncthing.service"
+  ++ check (lib.all (f: builtins.elem "(?d)node_modules" (f.ignorePatterns or [ ])) (
+    lib.attrValues (c.services.syncthing.settings.folders or { })
+  )) "Syncthing folders must declare ignore patterns excluding node_modules"
 )
 ++ lib.optionals (c.services.activitywatch.enable && c.services.activitywatch.watchers ? awatcher) (
   check (
