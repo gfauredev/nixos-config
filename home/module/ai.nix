@@ -10,6 +10,13 @@ let
   # - Mount .git read-only with hooks & config shadowed; shadow all other hidden files/dirs/sockets
   # - Block host localhost and all LAN/RFC1918/link-local egress by default (opt-in via AGENT_ALLOW_PORTS / AGENT_ALLOW_LAN)
   # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
+  # Vicinae runs ACP agents (and opens their sessions) in its empty scratch dir $XDG_CACHE_HOME/vicinae/ai-cli,
+  # hidden so refused by default: allowed exactly for the agents it drives. Its vicinae-mcp tools stay out of
+  # reach, the Vicinae socket can launch anything on the host so is never mounted in the sandbox
+  vicinaeAcpDir = {
+    base = "xdgCache";
+    path = "vicinae/ai-cli";
+  };
   opencode-sandboxed = mkAgent {
     package = pkgs-unstable.opencode;
     stateDirs = [
@@ -50,6 +57,7 @@ let
   };
   antigravity-sandboxed = mkAgent {
     package = pkgs-unstable.antigravity-cli;
+    workDirs = [ vicinaeAcpDir ]; # agy acp
     stateDirs = [
       {
         base = "home";
@@ -84,8 +92,7 @@ let
       "GOOGLE_CLOUD_PROJECT"
     ];
   };
-  claude-sandboxed = mkAgent {
-    package = pkgs-unstable.claude-code;
+  claudeState = {
     stateDirs = [
       {
         base = "home";
@@ -124,6 +131,15 @@ let
       "CLAUDE_CONFIG_DIR"
     ];
   };
+  claude-sandboxed = mkAgent (claudeState // { package = pkgs-unstable.claude-code; });
+  # Claude Code over ACP for Vicinae, found on PATH so it never falls back to an unsandboxed `npx` download
+  claude-agent-acp-sandboxed = mkAgent (
+    claudeState
+    // {
+      package = pkgs-unstable.claude-agent-acp; # Runs the claude-code it was built with, sharing its state
+      workDirs = [ vicinaeAcpDir ];
+    }
+  );
   codex-sandboxed = mkAgent {
     package = pkgs-unstable.codex;
     stateDirs = [
@@ -162,6 +178,7 @@ in
     pi-sandboxed # Sandboxed coding agent CLI
     antigravity-sandboxed # Sandboxed Antigravity coding agent CLI
     claude-sandboxed # Sandboxed Claude Code coding agent CLI
+    claude-agent-acp-sandboxed # Sandboxed Claude Code ACP adapter (Vicinae AI)
     codex-sandboxed # Sandboxed OpenAI Codex coding agent CLI
     pkgs-unstable.llama-cpp
     pkgs-unstable.whisper-cpp # STT

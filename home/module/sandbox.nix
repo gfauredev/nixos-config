@@ -420,7 +420,8 @@ in
       });
 
     # Hardened Bubblewrap + pasta sandbox for AI coding agents:
-    # - Refuses launch unless $PWD is >= 2 levels below $HOME and has NO hidden path component
+    # - Refuses launch unless $PWD is >= 2 levels below $HOME and has NO hidden path component,
+    #   or is exactly one of the workDirs (e.g. Vicinae's ACP scratch dir, empty & agent-only)
     # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
     # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
     # - Blocks host localhost AND all LAN/RFC1918/link-local/ULA destinations by default via pasta + in-netns nftables
@@ -432,6 +433,7 @@ in
         package,
         stateDirs ? [ ],
         stateFiles ? [ ],
+        workDirs ? [ ],
         allowLocalPorts ? [ ],
         allowLanCidrs ? [ ],
         allowedEnvVars ? [ ],
@@ -477,6 +479,20 @@ in
             fi
             bwrap_args+=(--bind "$state_file" "$state_file")
           '';
+        # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir)
+        renderWorkDir =
+          entry:
+          let
+            baseVar =
+              stateBaseVar.${entry.base}
+                or (throw "mkAgent: invalid workDirs base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
+            relPath = lib.removePrefix "/" entry.path;
+          in
+          assert lib.assertMsg (
+            !(lib.hasInfix ".." relPath) && relPath != ""
+          ) "mkAgent: workDirs path must be a non-empty relative path without '..': ${entry.path}";
+          ''work_dirs+=("${baseVar}/"${lib.escapeShellArg relPath})'';
+        workDirList = lib.concatMapStringsSep "\n" renderWorkDir workDirs;
         stateDirMounts = lib.concatMapStringsSep "\n" renderStateDir stateDirs;
         stateFileMounts = lib.concatMapStringsSep "\n" renderStateFile stateFiles;
         extraEnvFlags = lib.concatStringsSep "\n" (
@@ -514,27 +530,39 @@ in
           outer_uid=$(id -u)
           outer_gid=$(id -g)
 
-          case "$pwd_real" in
-          "$home_real"/*/*) ;;
-          *)
-            printf '%s: refusing to run in %s (must be at least two levels below %s, e.g. ~/author/project)\n' \
-              "${prog}" "$pwd_real" "$home_real" >&2
-            exit 1
-            ;;
-          esac
-
-          rel_pwd="''${pwd_real#"$home_real"/}"
-          case "$rel_pwd" in
-          .* | */.*)
-            printf '%s: refusing to run inside a hidden directory (%s)\n' "${prog}" "$pwd_real" >&2
-            exit 1
-            ;;
-          esac
-
           XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-$home_real/.config}"
           XDG_DATA_HOME="''${XDG_DATA_HOME:-$home_real/.local/share}"
           XDG_STATE_HOME="''${XDG_STATE_HOME:-$home_real/.local/state}"
           XDG_CACHE_HOME="''${XDG_CACHE_HOME:-$home_real/.cache}"
+
+          # Only the exact directories listed in workDirs skip the location checks, never their subdirectories
+          work_dirs=()
+          ${workDirList}
+          exempt_pwd=0
+          for work_dir in "''${work_dirs[@]}"; do
+            if [ "$pwd_real" = "$(realpath -m -- "$work_dir")" ]; then
+              exempt_pwd=1
+            fi
+          done
+
+          if [ "$exempt_pwd" -eq 0 ]; then
+            case "$pwd_real" in
+            "$home_real"/*/*) ;;
+            *)
+              printf '%s: refusing to run in %s (must be at least two levels below %s, e.g. ~/author/project)\n' \
+                "${prog}" "$pwd_real" "$home_real" >&2
+              exit 1
+              ;;
+            esac
+
+            rel_pwd="''${pwd_real#"$home_real"/}"
+            case "$rel_pwd" in
+            .* | */.*)
+              printf '%s: refusing to run inside a hidden directory (%s)\n' "${prog}" "$pwd_real" >&2
+              exit 1
+              ;;
+            esac
+          fi
 
           # Isolate network via pasta: host localhost is blocked by default; opt-in ports via AGENT_ALLOW_PORTS="8080,3000"
           pasta_args=(
