@@ -190,12 +190,14 @@ in
             };
             "78272b6fa58f4a1abaac99321d503a20@proton.me" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/proton-pass/latest.xpi";
-              installation_mode = "force_installed";
+              # installation_mode = "force_installed";
+              installation_mode = "normal_installed";
               private_browsing = true;
             };
             "uBlock0@raymondhill.net" = {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
-              installation_mode = "force_installed";
+              # installation_mode = "force_installed";
+              installation_mode = "normal_installed";
               private_browsing = true;
             };
             "harper@writewithharper.com" = {
