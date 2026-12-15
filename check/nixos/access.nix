@@ -28,6 +28,20 @@ check (!c.users.mutableUsers) "users.mutableUsers must be false"
       (c.services.openssh.settings.PermitRootLogin or "yes") == "no"
     ) "SSH PermitRootLogin must be no"
   )
+  ++ lib.optionals (c.services.fprintd.enable or false) (
+    check (
+      c.security.pam.services.sudo.fprintAuth or false
+    ) "sudo PAM service must enable fprintAuth when fprintd is enabled"
+    ++ check (
+      c.security.pam.services.sudo-i.fprintAuth or false
+    ) "sudo-i PAM service must enable fprintAuth when fprintd is enabled"
+    ++ check (
+      !(c.security.pam.services.login.fprintAuth or false)
+    ) "login PAM service must disable fprintAuth so GNOME Keyring unlocks with password"
+    ++ check (
+      !(c.security.pam.services.hyprlock.fprintAuth or false)
+    ) "hyprlock PAM service must disable fprintAuth (hyprlock uses native D-Bus fprintd)"
+  )
 )
 ++ lib.optionals isLive (
   check (

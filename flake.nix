@@ -431,7 +431,16 @@
                 name = "fingerprints-enroll";
                 runtimeInputs = [
                   coreutils
+                  findutils
                   fprintd
+                  systemd
+                  (python3.withPackages (p: [ p.pygobject3 ]))
+                ];
+                runtimeEnv.GI_TYPELIB_PATH = lib.makeSearchPath "lib/girepository-1.0" [
+                  libfprint
+                  gusb.out
+                  glib.out
+                  gobject-introspection.out
                 ];
                 text = readScript ./script/fingerprints-enroll.sh;
               })

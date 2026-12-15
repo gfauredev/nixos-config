@@ -176,8 +176,10 @@ in
   };
   security.pam = {
     services = {
-      login.fprintAuth = false; # Password login unlocks GNOME Keyring via pam_gnome_keyring (sudo still uses fprintd)
+      login.fprintAuth = false; # Password login unlocks GNOME Keyring via pam_gnome_keyring
       hyprlock.fprintAuth = false; # Hyprlock uses native parallel D-Bus fprintd auth (pam_fprintd would fight over the reader)
+      sudo.fprintAuth = lib.mkDefault config.services.fprintd.enable;
+      sudo-i.fprintAuth = lib.mkDefault config.services.fprintd.enable;
     };
     loginLimits = [
       {

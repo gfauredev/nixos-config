@@ -18,3 +18,8 @@ lib.optionals (c ? stylix && c.stylix.enable) (
     (c.programs.firefox.policies.Preferences."browser.taskbarTabs.enabled" or false) == true
   ) "Firefox Taskbar Tabs must be enabled"
 )
+++ lib.optionals (c.programs.hyprlock.enable or false) (
+  check (
+    (c.programs.hyprlock.settings.auth.fingerprint.enabled or false) == true
+  ) "Hyprlock must enable native parallel fingerprint authentication"
+)
