@@ -21,15 +21,20 @@ $env.config.hooks.pre_execution = (
         print (date now)
       }
       print ""
-    } else if ($cmd | path exists) and ($cmd | path type) in [file symlink] {
-      let target_type = ($cmd | path expand | path type)
-      if $target_type == "file" and not (ls -lD $cmd | get 0.mode | str contains x) {
-        print $"Opening ($cmd) with default app, but Nushell will complain command not found"
-        start $cmd
-      }
     }
   }
 )
+
+# Entering just a non-executable file path opens it with its default app. Nushell can't be told not to
+# report the failed command (and pre_execution can't rewrite the line), so the hook's message becomes
+# the help line of that error. Overriding Enter instead breaks multiline input and completion menus.
+$env.config.hooks.command_not_found = {|cmd|
+  let path = ($cmd | path expand)
+  if ($path | path type) == "file" and not (ls -lD $path | get 0.mode | str contains x) {
+    start $path
+    $"Opened ($cmd) with its default app"
+  }
+}
 
 # Helper: true if $path is equal to $root or inside $root/
 def path-under [path: path, root: path] {

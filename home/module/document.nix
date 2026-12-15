@@ -118,10 +118,30 @@ in
     sioyek = {
       enable = true; # Keyboard-focused PDF viewer (default for application/pdf, see desktop.nix)
       package = sioyek-sandboxed;
+      # bépo: ctsr moves like hjkl, displaced commands go where Helix puts them (see editor/helix/settings.nix)
+      # User bindings replace the default ones on the same key, even default prefixes like c in c/
+      bindings = {
+        move_right = "c"; # h, pans left (sioyek binds <left> to move_right)
+        move_visual_mark_down = "t"; # j
+        move_visual_mark_up = "s"; # k
+        move_left = "r"; # l, pans right
+        screen_down = "T"; # Quicker, like Helix T
+        screen_up = "S"; # Quicker, like Helix S
+        goto_left_smart = "C"; # Like Helix C (line start)
+        goto_right_smart = "R"; # Like Helix R (line end)
+        goto_toc = "h"; # t replacement
+        rotate_clockwise = "j"; # r replacement
+        rotate_counterclockwise = "J"; # R replacement
+        external_search = "k"; # s replacement
+        chapter_search = "l"; # c/ replacement
+        add_highlight = "a"; # h replacement (gh, gH, dh unchanged)
+        overview_definition = "e"; # l replacement
+      };
       config = {
         check_for_updates_on_startup = "0"; # Offline sandbox anyway
         should_launch_new_instance = "1"; # Each sandbox only sees its own file: never reuse another instance
         should_load_tutorial_when_no_other_file = "0";
+        should_warn_about_user_key_override = "0"; # Deliberate bépo overrides of default keys
         startup_commands = [ "toggle_custom_color" ]; # Recolor pages with the theme below
       }
       // lib.optionalAttrs (config.lib ? stylix) (
