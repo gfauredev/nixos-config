@@ -60,7 +60,17 @@ let
     ${aliasesNu}
   '';
 
-  # Guided interactive installation of a host of the embedded flake (or offline cache), see README setup steps
+  # Non-interactive installer for disko-configured hosts of the embedded flake (or offline cache)
+  installHosts = builtins.filter (
+    name:
+    lib.hasSuffix ".nix" name
+    && !(builtins.elem name [
+      "default.nix"
+      "live.nix"
+      "options.nix"
+    ])
+  ) (builtins.attrNames (builtins.readDir ./.));
+
   guidedInstall = pkgs.writeShellApplication {
     name = "cfg";
     runtimeInputs = with pkgs; [
@@ -71,12 +81,16 @@ let
       findutils
       gawk
       gnugrep
+      gnused
       jq
       sbctl
+      systemd
       util-linux
-      usbMount
     ];
-    runtimeEnv.INSTALL_README = "${../README.md}"; # Setup guide printed along the steps
+    runtimeEnv = {
+      INSTALL_HOSTS = lib.concatStringsSep " " (map (lib.removeSuffix ".nix") installHosts);
+      INSTALL_README = "${../README.md}"; # Setup guide printed in post-install notes
+    };
     text = readScript ../script/live-install.sh;
   };
 
@@ -131,7 +145,7 @@ in
   networking.wireless.enable = lib.mkForce false; # Prefer NetworkManager
   boot.supportedFilesystems.zfs = lib.mkForce false; # Unused here (Btrfs), ZFS kernel module & tools weigh on the ISO size limit
   services = {
-    getty.helpLine = "\nRun `cfg` for a guided installation of a host of this flake (see `cfg --help`).";
+    getty.helpLine = "\nRun `cfg` to list available hosts and installation usage (non-interactive).";
     openssh.enable = true; # Enable the OpenSSH daemon
     qemuGuest.enable = true; # To use inside VMs
     udisks2.enable = true; # mount.usb (cfg’s offline cache & keys disk), most of its closure is already in the ISO

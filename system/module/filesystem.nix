@@ -151,7 +151,12 @@ let
     "umask=077" # Make root the only one able to read or write into it
   ];
   luksName = "cryptroot";
-  luksInitKey = "/run/disko-luks-init.key"; # Throwaway random key formatting LUKS, wiped once the recovery key is enrolled
+  luksInitKey = "/run/disko-luks-init.key"; # Throwaway key formatting LUKS (TPM2-only) or dummy "password" without TPM2
+  hasTpm2Cmd =
+    if cfg.tpm2.enable then
+      "systemd-cryptenroll --tpm2-device=list 2>/dev/null | grep -q '^/'"
+    else
+      "false";
   luksSettings = {
     allowDiscards = true; # Trade some confidentiality for performance and durability
     bypassWorkqueues = true; # Reduce NVMe latency and CPU overhead
@@ -259,21 +264,35 @@ in
             content = {
               type = "luks";
               name = luksName;
-              # No passphrase to type: a throwaway random key formats the volume and enrolls a random recovery key
-              # (printed, keyboard layout independent, store it in the password manager), then its keyslot is wiped:
-              # the recovery key unlocks until TPM2 enrollment (tpm-reenroll, see README)
+              # Non-interactive LUKS2 setup: if TPM2 is enabled and present, format with a throwaway random key,
+              # enroll a PCR-less/PIN-less TPM2 slot so first boot & Secure Boot enrollment unlock unattended,
+              # and wipe the throwaway slot (`tpm-reenroll` later adds a recovery key and PCR 7+15 + optional PIN).
+              # Without TPM2, format with dummy passphrase "password" to replace from the booted system.
               passwordFile = luksInitKey;
               preCreateHook = ''
                 if ! cryptsetup isLuks "$device"; then
-                  (umask 077 && openssl rand -hex 32 >${luksInitKey})
+                  if ${hasTpm2Cmd}; then
+                    (umask 077 && openssl rand -hex 32 >${luksInitKey})
+                  else
+                    (umask 077 && printf '%s' password >${luksInitKey})
+                  fi
                 elif [ ! -s ${luksInitKey} ] && ! cryptsetup status ${luksName} >/dev/null 2>&1; then
-                  cryptsetup open "$device" ${luksName} # Formatted by a previous run: unlock with the recovery key
+                  cryptsetup open "$device" ${luksName}
                 fi
               '';
-              enrollRecovery = true;
               postCreateHook = ''
                 if [ -s ${luksInitKey} ]; then
-                  systemd-cryptenroll --unlock-key-file=${luksInitKey} --wipe-slot=password "$device"
+                  if ${hasTpm2Cmd}; then
+                    systemd-cryptenroll \
+                      --unlock-key-file=${luksInitKey} \
+                      --tpm2-device=auto \
+                      --tpm2-pcrs="" \
+                      --tpm2-with-pin=no \
+                      --wipe-slot=password \
+                      "$device"
+                  else
+                    printf 'WARNING: no TPM2 device found; %s formatted with dummy passphrase "password" — change it after boot!\n' "$device" >&2
+                  fi
                   rm -f ${luksInitKey}
                 fi
               '';
@@ -309,6 +328,8 @@ in
       name = "tpm-reenroll";
       runtimeInputs = [
         pkgs.coreutils
+        pkgs.cryptsetup
+        pkgs.gawk
         pkgs.gnugrep
         pkgs.systemd
       ];

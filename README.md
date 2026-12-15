@@ -127,16 +127,16 @@ Build a custom live NixOS ISO image from this flake with `nix build` (default).
 Boot it from a bootable USB stick (I recommend a multi-ISO one, using a tool
 like [Ventoy]).
 
-Its `cfg` command is a guided interactive installation, following the steps
-below for a host of this flake (embedded at `/etc/nix-flake`, `cfg --help` for
-options): network or offline cache, Secure Boot readiness, disks with disko (or
-a shell to do it by hand), hardware configuration (side by side with the host’s,
-found in the flake or its inputs), Secure Boot and sops-nix keys (detected on
-mounted media, or given with `--sb-keys DIR` and `--age-key FILE`),
-`nixos-install`, Home Manager homes, then the post-install notes (also kept in
-`/etc/nixos/install-notes.md` on the target, `/persist/etc/nixos/` with root
-impermanence). Each step asks before running and can be skipped, so `cfg` can be
-rerun after a failure. Helix has the same settings and bépo keymap as in homes.
+Its `cfg` command performs a non-interactive installation for a disko-configured
+host of this flake (embedded at `/etc/nix-flake`): run `cfg` with no arguments
+to list available hosts and usage (`cfg [--cache DIR] [--age-key FILE] HOST
+[FLAKE]`). It verifies that the host’s configured disko target disk matches the
+machine, wipes and formats it with disko, generates `hardware-configuration.nix`,
+creates Secure Boot keys, installs the given `--age-key` (or generates a new
+one), runs `nixos-install`, installs all Home Manager homes for first-boot
+activation, saves post-install notes in `/etc/nixos/install-notes.md`
+(`/persist/etc/nixos/` with root impermanence), and unmounts `/mnt`. Helix has
+the same settings and bépo keymap as in homes.
 
 To install without any network, also export a signed binary cache of every
 system (and its disko script), every home, and the flake with all its inputs
@@ -153,8 +153,8 @@ echo $KEY | nix-cache-export --key - --prune /run/media/$USER/DISK/nix-cache ../
 ```
 
 > Rerunning it only adds new store paths (`--prune` drops unused ones), and
-> repairs paths whose NAR file is missing. `cfg` detects such caches on mounted
-> media (`--cache DIR` otherwise).
+> repairs paths whose NAR file is missing. Pass it to the installer with
+> `cfg --cache DIR HOST`.
 
 The cache holds the whole private configuration (secrets stay SOPS-encrypted),
 so it must be treated with the same treat model.
@@ -185,11 +185,14 @@ filesystem.disk = { model = "WD_BLACK SN850X 2000GB"; serial = "23123A800123"; }
 ```
 
 Then host’s disko script can be run, **wiping entire disk without
-confirmation**. No passphrase is asked: a throwaway random key formats LUKS and
-enrolls a random recovery key, printed to store safely (it unlocks the disk
-until [_6._](#6-unlock-the-disk-with-tpm2)), then its keyslot is wiped and
-everything is mounted on `/mnt`. Once formatted, the disko script asks this
-recovery key to open the volume again.
+confirmation**. It is completely non-interactive: when a TPM2 chip is present, a
+throwaway random key formats LUKS2, enrolls a TPM2-only slot (no PIN, no PCR
+binding yet so first boot and Secure Boot enrollment unlock unattended), and
+wipes the throwaway slot; otherwise it formats with dummy passphrase `"password"`
+to replace after boot. In either case, run `tpm-reenroll` from the booted system
+in [_6._](#6-unlock-the-disk-with-tpm2) to enroll a recovery key, harden TPM2 to
+PCR 7+15, optionally add a PIN (`--pin`/`--no-pin`), and remove any dummy
+password.
 
 ```sh
 DISKO=$(nix build --no-link --print-out-paths '/etc/nix-flake#nixosConfigurations.HOST.config.system.build.diskoScript')
@@ -302,19 +305,22 @@ enablement can be checked with `bootctl status`.
 
 ### _6._ Unlock the disk with TPM2
 
-Once Secure Boot is enforced, bind the LUKS2 volume to the TPM2 with
-`tpm-reenroll`. It asks the passphrase (or recovery key), then a PIN (none on
-servers, see below). The policy (PCR 7, the Secure Boot state and keys, and PCR
-15 still blank, so it only unseals before any volume was unlocked) survives
-kernel and NixOS updates, as Lanzaboote signs them with the same key.
+Once Secure Boot is enforced, harden the LUKS2 volume with `tpm-reenroll`
+(pass `--pin` to require a PIN, or `--no-pin` to stay TPM2-only; defaults to
+PIN on PCs and no PIN on servers). On a freshly installed disko host, it unlocks
+automatically (via the initial PCR-less TPM2 slot or dummy `"password"`),
+enrolls a recovery key first (store it safely in your password manager), binds
+TPM2 to PCR 7 (Secure Boot state and keys) + PCR 15 = 0 (no volume unlocked yet
+this boot), and removes any dummy `"password"` slot. The policy survives kernel
+and NixOS updates, as Lanzaboote signs them with the same key.
 
 When the TPM refuses (firmware or `dbx` update, Secure Boot keys reset or
 toggled, TPM cleared, or too many wrong PINs), the initrd falls back to the
 passphrase prompt: unlock with the recovery key and rerun `tpm-reenroll`.
 
-Hosts formatted by disko only have the recovery key (and the TPM2) slots. Hosts
-installed by hand can replace their human passphrase with a long random recovery
-key, typed the same on any keyboard layout.
+After `tpm-reenroll`, disko hosts keep only the recovery key and TPM2 slots.
+Hosts installed by hand (or without TPM2) can replace their passphrase with a
+long random recovery key, typed the same on any keyboard layout:
 
 ```sh
 DEV=/dev/disk/by-partlabel/disk-main-luks # Or filesystem.luksDevice: see `tpm-reenroll --help`
