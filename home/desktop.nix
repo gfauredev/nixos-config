@@ -191,6 +191,9 @@ in
         "x-scheme-handler/https" = "${config.browser.entry}.desktop";
         "x-scheme-handler/http" = "${config.browser.entry}.desktop";
       }
+      // lib.optionalAttrs config.programs.sioyek.enable {
+        "application/pdf" = "sioyek.desktop"; # Sandboxed, see module/document.nix
+      }
       // lib.optionalAttrs (config ? organization && config.organization.email.entry != null) {
         "x-scheme-handler/mailto" = "${config.organization.email.entry}.desktop";
       }

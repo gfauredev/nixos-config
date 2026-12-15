@@ -1,5 +1,12 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
+
   onlyoffice-sandboxed = config.lib.sandbox.mkGui (
     { sloth, ... }:
     {
@@ -17,6 +24,63 @@ let
       };
     }
   );
+
+  # Offline PDF viewer sandbox seeing none of the host files but the opened one, bound read-only by
+  # sioyek-sandboxed (env SIOYEK_SANDBOX_SRC/DST, resolved by the NixPak launcher before bwrap starts)
+  sioyek-pak = config.lib.sandbox.mkGui (
+    { sloth, ... }:
+    {
+      app.package = pkgs.sioyek;
+      flatpak.appId = "com.github.ahrm.sioyek";
+      bubblewrap = {
+        network = false; # Links open in the browser through the OpenURI portal
+        env.QT_QPA_PLATFORM = "wayland";
+        bind.ro = [
+          (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/sioyek")) # Home Manager config (immutable)
+          [
+            (sloth.envOr "SIOYEK_SANDBOX_SRC" "${pkgs.emptyDirectory}") # No file: harmless no-op bind
+            (sloth.envOr "SIOYEK_SANDBOX_DST" "${pkgs.emptyDirectory}")
+          ]
+        ];
+        bind.rw = [
+          (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/sioyek")) # Bookmarks, highlights, history
+          (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/sioyek"))
+        ];
+      };
+    }
+  );
+
+  sioyek-sandboxed =
+    let
+      launcher = pkgs.writeShellApplication {
+        name = "sioyek";
+        runtimeInputs = with pkgs; [ coreutils ];
+        runtimeEnv.SIOYEK_PAK = lib.getExe' sioyek-pak "sioyek";
+        text = readScript ./script/sioyek-sandboxed.sh;
+      };
+    in
+    pkgs.symlinkJoin {
+      name = "sioyek-sandboxed";
+      paths = [
+        launcher # First: its bin/sioyek wins
+        sioyek-pak
+      ];
+      postBuild = ''
+        # NixPak may link share/ straight into the store: turn it into a writable symlink tree
+        for dir in "$out/share" "$out/share/applications"; do
+          if [ -L "$dir" ]; then
+            target=$(readlink -f "$dir")
+            rm "$dir"
+            cp -rs --no-preserve=mode "$target/." "$dir"
+          fi
+        done
+        desktop="$out/share/applications/sioyek.desktop"
+        cp --remove-destination "$(readlink -f "$desktop")" "$desktop"
+        chmod u+w "$desktop"
+        sed -i -e 's|^Exec=.*|Exec=${lib.getExe launcher} %f|' -e 's|^TryExec=.*|TryExec=${lib.getExe launcher}|' "$desktop"
+      '';
+      meta.mainProgram = "sioyek";
+    };
 in
 {
   imports = [
@@ -34,7 +98,6 @@ in
     # libreoffice-fresh # Office suite
     # PDF Reading & Editing & Scan
     # mupdf # Minimalist PDF reader
-    # sioyek # Minimalist PDF reader
     # poppler-utils # PDF metadata reading/editing
     qpdf # More modern CLI PDF manipulation
     # pdf-sign # Automated PDF signing
@@ -50,5 +113,31 @@ in
     # plantuml-server # Server for PlantUML
   ];
 
-  programs.mpv.enable = true; # Audio and video player
+  programs = {
+    mpv.enable = true; # Audio and video player
+    sioyek = {
+      enable = true; # Keyboard-focused PDF viewer (default for application/pdf, see desktop.nix)
+      package = sioyek-sandboxed;
+      config = {
+        check_for_updates_on_startup = "0"; # Offline sandbox anyway
+        should_launch_new_instance = "1"; # Each sandbox only sees its own file: never reuse another instance
+        should_load_tutorial_when_no_other_file = "0";
+        startup_commands = "toggle_custom_color"; # Recolor pages with the theme below
+      }
+      // lib.optionalAttrs (config.lib ? stylix) (
+        let
+          inherit (config.lib.stylix) colors;
+          rgb = base: "${colors."${base}-dec-r"} ${colors."${base}-dec-g"} ${colors."${base}-dec-b"}";
+        in
+        lib.mapAttrs (_: lib.mkDefault) {
+          background_color = rgb "base00"; # Around pages
+          dark_mode_background_color = rgb "base00";
+          custom_background_color = rgb "base00"; # Pitch-black OLED pages
+          custom_text_color = rgb "base05";
+          status_bar_color = rgb "base01";
+          status_bar_text_color = rgb "base05";
+        }
+      );
+    };
+  };
 }

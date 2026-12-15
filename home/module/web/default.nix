@@ -44,8 +44,14 @@ let
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/mozilla"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/mozilla"))
+          (sloth.mkdir (sloth.concat' sloth.runtimeDir "/firefox-tmp")) # See TMPDIR
         ];
-        env.MOZ_ENABLE_WAYLAND = "1";
+        env = {
+          MOZ_ENABLE_WAYLAND = "1";
+          # Host-visible temp dir: files opened with external apps (e.g. PDFs) must have a host path for the
+          # OpenFile portal; the sandbox's own /tmp is a private tmpfs
+          TMPDIR = sloth.concat' sloth.runtimeDir "/firefox-tmp";
+        };
       };
     }
   );
@@ -72,6 +78,9 @@ let
       WebRtcIPHandling = "default_public_interface_only"; # Prevent local/multi-homed WebRTC IP leaks
     }
     // import ./chromium-search.nix { inherit lib; } # Same search engines & shortcuts as Firefox
+    // lib.optionalAttrs config.programs.sioyek.enable {
+      AlwaysOpenPdfExternally = true; # No built-in PDFium viewer: download, then open with sioyek
+    }
   );
 
   # ungoogled-chromium can't reach the Web Store (nor auto-update), so policy installs don't work:
@@ -183,6 +192,13 @@ in
           BlockAboutProfiles = false; # May be set to true when configured
           BlockAboutSupport = false; # May be set to true when configured
           DNSOverHTTPS.Enabled = false; # Use custom system-wide DNS config (Blocky…) instead
+          DisableBuiltinPDFViewer = config.programs.sioyek.enable; # No pdf.js: PDFs go to sioyek
+          Handlers = lib.optionalAttrs config.programs.sioyek.enable {
+            mimeTypes."application/pdf" = {
+              action = "useSystemDefault"; # Through the OpenFile portal (see TMPDIR in the sandbox)
+              ask = false;
+            };
+          };
           DisableTelemetry = true;
           DisableFirefoxStudies = true;
           DisablePocket = true;
