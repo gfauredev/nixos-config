@@ -71,7 +71,19 @@ let
       SearchSuggestEnabled = false;
       WebRtcIPHandling = "default_public_interface_only"; # Prevent local/multi-homed WebRTC IP leaks
     }
+    // import ./chromium-search.nix { inherit lib; } # Same search engines & shortcuts as Firefox
   );
+
+  # ungoogled-chromium can't reach the Web Store (nor auto-update), so policy installs don't work:
+  # pin CRXs from chromium-extensions.json (refresh with `chromium-extensions-update` in the devShell)
+  chromiumExtensions = lib.mapAttrsToList (id: extension: {
+    inherit id;
+    inherit (extension) version;
+    crxPath = pkgs.fetchurl {
+      name = "${id}-${extension.version}.crx";
+      inherit (extension) url hash;
+    };
+  }) (lib.importJSON ./chromium-extensions.json);
 
   chromium-sandboxed = mkBrowser (
     { sloth, ... }:
@@ -150,6 +162,7 @@ in
       firefox.enable = true; # Gecko web browser
       chromium.enable = true; # Blink web browser
       chromium.package = chromium-sandboxed; # Sandboxed ungoogled-chromium
+      chromium.extensions = chromiumExtensions; # Chromium versions of Firefox's installed extensions
       firefox = {
         configPath = "${config.xdg.configHome}/mozilla/firefox"; # Seems hardcoded in Firefox
         # Wrapper's own native-messaging-hosts (MOZ_SYSTEM_DIR in the store), unlike nativeMessagingHosts (~/.mozilla)

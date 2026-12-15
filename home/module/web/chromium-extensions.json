@@ -1,0 +1,62 @@
+{
+  "ddkjiahejlhfcafbddmgiahcphecmpfh": {
+    "hash": "sha256-6UR/b7pEtuqKjVrf+QLPNKVitqclZnDamKAbtp6OjCc=",
+    "name": "uBlock Origin Lite",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZKcX-ISAsKopBiQnODucaGs8gNu-4HUty4B_0JQEv031aettoTxGz0hX9Re78oBTBlv1tNfZLg5I6KYEhvgDmI2eSVVg4ZJhFN7hJ1sbFrN6XyguPLSmRkF0PKrNLfyAMZSmuUsyrmEPruppH5G5hYvXSMwece5WA/DDKJIAHEJLHFCAFBDDMGIAHCPHECMPFH_2026_1214_1444_0.crx",
+    "version": "2026.1214.1444"
+  },
+  "eimadpbcbfnmbkopoojfekhnkhdbieeh": {
+    "hash": "sha256-C3hXrpL9Ouq0KSu3VaoPEI3mtovBLxjQyH/nV83UCp0=",
+    "name": "Dark Reader",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZJVvUOKBdgChdbwILO5Y1sy6azqCheQn9t2jyPUvlH_92yx4-sr2sJWbfEFdmgvHH2hvh0q06x7HnR4XSt7ElTB-CxUkq5O7quOfE9YldVC-jfPDZUdZ8KpTdIpKw0AxlKa5VEe-xaONeuuUcICg8WWhReI4iYQ/EIMADPBCBFNMBKOPOOJFEKHNKHDBIEEH_4_9_135_0.crx",
+    "version": "4.9.135"
+  },
+  "ghmbeldphafepmbegfdlkpapadhbakde": {
+    "hash": "sha256-TpJlhUJPntDgTf240wZOKaClRZubpPMPCfr+8Y9+UD0=",
+    "name": "Proton Pass: Free Password Manager",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZK-zUIpdLexgkIVxYEDHjXWWcRap1czTh4nkD6GrqRDTH0Sv2cb32IIscWMhAFknbGCpSXEMCbSSraz5SYM-vv-jnWAKY5rBB_Y26W6hk0M-M0rghqfE3duPXWtOUccAMZSmuVRz02y7ev6lamBbJy2m1RcojCQAg/GHMBELDPHAFEPMBEGFDLKPAPADHBAKDE_1_45_0_0.crx",
+    "version": "1.45.0"
+  },
+  "ibplnjkanclpjokhdolnendpplpjiace": {
+    "hash": "sha256-cC5FdeERprBc/zT66FtlkTW51/AsQ+gXRtixobw2IWg=",
+    "name": "Simple Translate",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZJ0N4bpZclyuNCgEcdGsB1FbJbhESIF0IqTQFOo-uRM-_OjrSB2qKaeokDET7u8i0nJR4fKvE2GVtD6Q8YQrffkU8TCgoFU2LODKtntE_cHebBW1CfrsCoqnj4mdN8AxlKa5YAuMTKLGYllKhV1q6QWAytSxkrP/IBPLNJKANCLPJOKHDOLNENDPPLPJIACE_3_1_0_0.crx",
+    "version": "3.1.0"
+  },
+  "infppggnoaenmfagbfknfkancpbljcca": {
+    "hash": "sha256-VAlcp3ZGdfHfb2IylBKnW+M7swlo/CGESX2dKRiLJ5c=",
+    "name": "Automa",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZJsXJqwIx2sOLzRCeszdgAUHCQwtc21B7fwb76XOc8-ntIV53te0qwa4kDmSdmvcKoA1xReYneAFreOw817GI7qd8Pgg0Vpfb8A_eg42ncOyj9VSqDoSFsOSArKKw9wAMZSmuU-tYutZe8mF7GwOYYpCjW6gZTeBg/INFPPGGNOAENMFAGBFKNFKANCPBLJCCA_1_30_2_0.crx",
+    "version": "1.30.02"
+  },
+  "jhhclmfgfllimlhabjkgkeebkbiadflb": {
+    "hash": "sha256-Ty42NObMlG1ok4x1ei35BLjBY5hV6SbaB2fvUfcWM/k=",
+    "name": "EPUBReader",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZISNryE3iFxAE93irXFoQZ3ouBvIfJQ5gAIJqhzN1XUsE50YsAJ1JuVVSac0Rk-rA0eRjlQzPFCqEIo6fh6sm8pLZ2a4yUrMpy51Q56Jh8l715aYhwTk3RYRIDBPBcAxlKa5VbTDOKHxjnPzbapH20ZL5Bc4liQ/JHHCLMFGFLLIMLHABJKGKEEBKBIADFLB_2_1_1_0.crx",
+    "version": "2.1.1"
+  },
+  "kcmipingpfbohfjckomimmahknoddnke": {
+    "hash": "sha256-l72iwdFpbAOFkN/fLc5eyLClJwzO8mlBeULvZ++YOgc=",
+    "name": "Vicinae Integration",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZKkGHaVDrK7cUuQzLbOYISF-wc-w2fYEtC91NtmJaOk2_zXtMZUArSXrZlIjiNymHmP6GxlGsPyWfdZW-faPT3sLP_iv_pwWVLK5exQU-exxM_TOFUrA_imW85ENU4AxlKa5UhFUg97-VolFXMn3LkteO05Lxmf/KCMIPINGPFBOHFJCKOMIMMAHKNODDNKE_1_2_0_0.crx",
+    "version": "1.2.0"
+  },
+  "kkeakohpadmbldjaiggikmnldlfkdfog": {
+    "hash": "sha256-zXObMYFQwy8NPnVfg4xGkMRAURZZaXvuROsD+KzSCMc=",
+    "name": "FastStream Video Player",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZKRTTzB3_jTsobXmSl90z7XDKjmmfad0lVOZaBZb2OkrEKUWhtf2GKNHVK6tDl5j2ZEYiACGWk1dLlJYHUkqZSjy4F1yhZNTj1f8NWXkMni5DsiU5PtAiqiOeVa1WpgAMZSmuXFmDYfk7PbtRlyIscD1IqfJsGZaw/KKEAKOHPADMBLDJAIGGIKMNLDLFKDFOG_1_3_78_0.crx",
+    "version": "1.3.78"
+  },
+  "lodbfhdipoipcjmlebjbgmmgekckhpfb": {
+    "hash": "sha256-EW850GBOjU5k3P1SC1fzwP7EGI/8Ngfts9ARk9OQEAo=",
+    "name": "Private Grammar & Spell Checker - Harper",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZJYgC_p4EC4yo24Ox5NFlj96rm6uvf1OZay3Jjb1HXENYNw9P2X8GpSn23eDt-bdsQUpTGw7t-I5eKXa4UeYnW2Fww3ErWztWBT0wRbZEtrK7cUFvyq0V2kv0pI7XMeAMZSmuUVRyvWN8tVCewEBt2jXG_QcGWgfA/LODBFHDIPOIPCJMLEBJBGMMGEKCKHPFB_3_4_0_0.crx",
+    "version": "3.4.0"
+  },
+  "mpbjkejclgfgadiemmefgebjfooflfhl": {
+    "hash": "sha256-/WSeIEBBc95MPD3eRvXkJgRbsLc/+YeCNFugHmFauWM=",
+    "name": "Buster: Captcha Solver for Humans",
+    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZIu0Wk-Dyl8OIHPQpgdCoBxogR06TsY6DoL5Cb_aiNZw5fTmncT1fMXRQtShSNmrmQd2OsixMAiRBCkel3PD25VIhtHvW6t9fWROqVaGnPESHDBuE42AJcze5ZSJ5kpAMZSmuWbalxgJhA37PBirzHhzzT61Bz8XA/MPBJKEJCLGFGADIEMMEFGEBJFOOFLFHL_3_4_2_0.crx",
+    "version": "3.4.2"
+  }
+}
