@@ -122,7 +122,7 @@ in
         check_for_updates_on_startup = "0"; # Offline sandbox anyway
         should_launch_new_instance = "1"; # Each sandbox only sees its own file: never reuse another instance
         should_load_tutorial_when_no_other_file = "0";
-        startup_commands = "toggle_custom_color"; # Recolor pages with the theme below
+        startup_commands = [ "toggle_custom_color" ]; # Recolor pages with the theme below
       }
       // lib.optionalAttrs (config.lib ? stylix) (
         let
