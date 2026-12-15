@@ -121,6 +121,9 @@ in
 
     settings = {
       close_on_focus_loss = true;
+      wrap_navigation = true;
+      encrypt_sensitive_data = true;
+      global_shortcuts.toggle = ""; # Done with Hyprland instead
       search_files_in_root = true;
       font.normal.size = lib.mkForce 11;
       telemetry.system_info = false;
@@ -141,6 +144,14 @@ in
           open-default-config.enabled = false;
           search-emojis.alias = ":";
           store.enabled = false;
+        };
+        developer.enabled = false;
+        dictation.preferences = {
+          model = "local=whisper-large-v3-turbo-q5_0";
+          language = "auto";
+          sound = true;
+          pauseMedia = true;
+          dictationAction = "paste";
         };
         files.preferences = {
           autoIndexing = true;
@@ -164,12 +175,16 @@ in
           power-off.alias = "off";
           reboot.alias = "boot";
         };
-        raycast-compat.entrypoints.store.enabled = false;
+        raycast-compat = {
+          enabled = false;
+          entrypoints.store.enabled = false;
+        };
+        snippets.enabled = false;
+        theme.enabled = false;
         shortcuts.entrypoints = shortcutAliases;
         system.entrypoints.run.alias = "$";
       };
     };
-
     systemd = {
       enable = true;
       autoStart = true;
@@ -210,6 +225,6 @@ in
   xdg.dataFile = {
     "vicinae/scripts".source = ./script;
     "vicinae/shortcuts/shortcuts.json".text = builtins.toJSON shortcutsList;
-    "vicinae/snippets".source = ./snippet;
+    # "vicinae/snippets".source = ./snippet;
   };
 }
