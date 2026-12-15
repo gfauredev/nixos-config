@@ -88,6 +88,14 @@ def --env mirror [
   print $"($wd_abs) (ansi red)not found(ansi reset) in any of ($mirrored_roots | append $mirror_root)"
 }
 
+# cargo install builds (and runs build scripts) in $TMPDIR, but /tmp is noexec:
+# use a temporary dir under CARGO_HOME, which is an exec bind mount (filesystem.execHomeDirs)
+def --wrapped "cargo install" [...rest] {
+  let tmp = ($env.CARGO_HOME? | default ($env.HOME | path join ".cargo") | path join "tmp")
+  mkdir $tmp
+  with-env {TMPDIR: $tmp} { ^cargo install ...$rest }
+}
+
 # Open in background with default app
 def x [file] {
   job spawn {start $file}
