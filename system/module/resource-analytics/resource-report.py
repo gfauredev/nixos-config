@@ -57,7 +57,9 @@ def in_period(path, prefix, cutoff):
 
 def unit_name(cgroup):
     """Systemd unit of a cgroup path, without uwsm/systemd-run random suffixes."""
-    if not cgroup or cgroup in ("-", "/"):
+    if not cgroup or cgroup == "-":
+        return "unknown"
+    if cgroup == "/":  # Kernel threads, nothing else on a systemd system
         return "kernel"
     unit = cgroup.rstrip("/").rsplit("/", 1)[-1]
     unit = re.sub(r"(@[^.]*)?\.(scope|service|slice)$", "", unit)
@@ -157,8 +159,8 @@ class DiskIo:
         self.lifetime = {}  # (pid, start time) → [read, written] bytes seen so far
         self.parent = {}  # (pid, start time) → parent pid
 
-    def interval(self, sample):
-        info = {process["pid"]: process for process in sample.get("PRG", [])}
+    def interval(self, sample, threads):
+        info = {process["pid"]: process for process in sample.get("PRG", []) if process["pid"] not in threads}
 
         def life(pid):
             return (pid, info[pid].get("btime") if pid in info else None)
@@ -169,6 +171,7 @@ class DiskIo:
                 max(process["wsz"] - process.get("cwsz", 0), 0) * 512,
             ]
             for process in sample.get("PRD", [])
+            if process["pid"] not in threads
         }
         for pid, (read, written) in io.items():
             key = life(pid)
@@ -186,6 +189,39 @@ class DiskIo:
         return io
 
 
+def group_names(sample, by, seen):
+    """Group of each process in a sample, and the thread IDs to skip.
+
+    atop lists every thread on its own besides its process, without a cgroup: its CPU time,
+    disk and network are already in its process' totals, and its memory is the whole process'.
+    Exited processes (from process accounting) have no cgroup either: they take the unit
+    they had when last seen alive, else their parent's.
+    """
+    processes = [process for process in sample.get("PRG", []) if process.get("isproc", 1)]
+    threads = {process["pid"] for process in sample.get("PRG", []) if not process.get("isproc", 1)}
+    if by == "cmd":
+        return {process["pid"]: process["cmd"] for process in processes}, threads
+    names, exited = {}, {}
+    for process in processes:
+        if process.get("state") == "E" and process.get("cgroup") in (None, "", "-"):
+            exited[process["pid"]] = process
+        else:
+            names[process["pid"]] = unit_name(process.get("cgroup"))
+    seen.update(names)
+
+    def resolve(pid, depth=0):
+        if pid in names:
+            return names[pid]
+        if pid in exited and depth < 32:
+            names[pid] = seen.get(pid) or resolve(exited[pid].get("ppid"), depth + 1)
+            return names[pid]
+        return seen.get(pid, "exited, unknown")
+
+    for pid in exited:
+        resolve(pid)
+    return names, threads
+
+
 def aggregate(args):
     cutoff = datetime.datetime.now().timestamp() - args.days * 86400
     segments = load_power(args.power_dir, cutoff)
@@ -196,25 +232,22 @@ def aggregate(args):
     first = last = None
     netatop = False
     disk = DiskIo()
+    seen = {}  # Last known group of each live PID, for processes that exit later
     for sample in atop_samples(args.atop_dir, cutoff):
         hertz = sample["CPU"]["hertz"]
         start, end = sample["timestamp"] - sample["elapsed"], sample["timestamp"]
         first, last = first or start, end
         covered += sample["elapsed"]
-        names = {
-            process["pid"]: (
-                unit_name(process.get("cgroup"))
-                if args.by == "unit"
-                else process["cmd"]
-            )
-            for process in sample.get("PRG", [])
-        }
+        names, threads = group_names(sample, args.by, seen)
 
         def key(process):
             return names.get(process["pid"], process["cmd"])
 
+        def own(label):
+            return [process for process in sample.get(label, []) if process["pid"] not in threads]
+
         ticks = defaultdict(float)
-        for process in sample.get("PRC", []):
+        for process in own("PRC"):
             ticks[key(process)] += process["utime"] + process["stime"]
         total_ticks = sum(ticks.values())
         joules, seconds = energy_between(segments, start, end)
@@ -223,16 +256,16 @@ def aggregate(args):
             groups[name]["cpu"] += used / hertz
             if total_ticks:
                 groups[name]["energy"] += active * used / total_ticks
-        for pid, (read, written) in disk.interval(sample).items():
+        for pid, (read, written) in disk.interval(sample, threads).items():
             name = names.get(pid, str(pid))
             groups[name]["read"] += read
             groups[name]["write"] += written
-        for process in sample.get("PRN", []):
+        for process in own("PRN"):
             netatop = True
             groups[key(process)]["sent"] += int(process["tcpssz"]) + int(process["udpssz"])
             groups[key(process)]["received"] += int(process["tcprsz"]) + int(process["udprsz"])
         rss = defaultdict(float)
-        for process in sample.get("PRM", []):
+        for process in own("PRM"):
             rss[key(process)] += process["rmem"] * 1024
         for name, size in rss.items():
             if size:
