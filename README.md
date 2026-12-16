@@ -48,7 +48,7 @@ complemented with [Waybar](https://github.com/Alexays/Waybar), also considering
 
 Physically, my keyboard looks like…
 [![Framework Laptop 13 keyboard](griffin-physical-keymap.png)](https://keyboard-layout-editor.com/#/gists/afaa8480eeb1b7cec95a0fbd7199ebd8)
-…but this configuration has its bunch of remaps… TODO add remaps layouts.
+…but this configuration has its bunch of remaps… TODO add remaps layers.
 
 [Nushell](https://www.nushell.sh) **interactive shell**, modern, working with
 structured data, allowing sophisticated pipelines on them. I use it along a lot
@@ -95,14 +95,14 @@ favorite fonts and other style settings everywhere. To fully leverage OLED
 screens for power saving, I always set background to pitch black `#000000`.
 
 - [Catppuccin Mocha](https://catppuccin.com) color scheme, with black background
-- [Libertinus Serif]() Serif font, for paragraphs…
-- [Inter]() Sans font, for UI, titles, slides…
-- [JetBrainsMono]() `Nerd Font` Mono font, for code, terminal…
-- [Noto Color Emoji]() for emoticons
-- [Bibata Modern Ice]() cursor theme
-
-<!-- - [Libre Baskerville]() Serif font, for paragraphs… -->
-<!-- - [FiraCode]() `Nerd Font` Mono font, for code, terminal… -->
+- [Libertinus Serif](https://github.com/alerque/libertinus) Serif font, for
+  paragraphs…
+- [Inter](https://github.com/rsms/inter) Sans font, for UI, titles, slides…
+- [JetBrainsMono](https://www.jetbrains.com/lp/mono) `Nerd Font` Mono font, for
+  code, terminal…
+- [Noto Color Emoji](https://fonts.google.com/noto/specimen/Noto+Color+Emoji)
+  for emoticons
+- [Bibata Modern Ice](https://github.com/ful1e5/Bibata_Cursor) cursor theme
 
 Nix flake’s dev shells to manage all my development environments declaratively,
 and [direnv](https://direnv.net) allows activating them effortlessly with my
@@ -314,7 +314,7 @@ Some other Git repositories constituting configuration elements.
 
 I use a flake in a private repository for private configuration. It takes this
 (public) flake as input and extends it where private configuration is needed, as
-in the example (`private/`)[./private/].
+in the example [`private/`](./private/).
 
 User passwords are stored encrypted with
 [sops-nix](https://github.com/Mic92/sops-nix), for which keys must be set up.
