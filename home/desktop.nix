@@ -260,6 +260,13 @@ in
         @define-color light_3 #bac2de;
         @define-color light_4 #a6adc8;
         @define-color light_5 #9399b2;
+
+        /* No client-side shadow nor margin around GTK3 windows: on Xwayland (e.g. portal dialogs of X11
+           apps, opened on X11 too) they show as a gap around the tiled window */
+        decoration, decoration:backdrop {
+          box-shadow: none;
+          margin: 0;
+        }
       '';
       # Stylix auto-disables qt on standalone HM (nixosConfig == null) for non-NixOS distros; safe on NixOS
       qt = {
