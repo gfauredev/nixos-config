@@ -13,16 +13,13 @@ _: # Single source of truth for backup excludes and Syncthing ignores (see sync.
     "*.ignore".type = "file";
     "*.ignore.*".type = "file";
 
-    # Version control: backups skip bare/working `*.git` names (rsync and restic also match `.git`
-    # directories), Syncthing still syncs `project.git` working trees but never their `.git` metadata
+    # Version control: backups skip bare/working `*.git` names (rsync and restic also match `project.git`
+    # directories), Syncthing still syncs `project.git` working trees; `.git` metadata is skipped by both
     "*.git" = {
       type = "file";
       syncthing = false;
     };
-    ".git" = {
-      disposable = true;
-      backup = false; # Kept as before: rsync and restic already skip it through *.git
-    };
+    ".git".disposable = true; # Its `/**` globs make rclone (Drive) skip .git directories too
 
     # Dependencies, environments, caches and build outputs (all regenerable)
     ".direnv".disposable = true;
