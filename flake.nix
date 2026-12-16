@@ -23,7 +23,7 @@
       };
     };
     vicinae-extensions = {
-      url = "github:vicinaehq/extensions/ca74eede9a778a9373c8f5fd221b0a5026dcd1ef"; # Pinned with npmDepsHash in vicinae/default.nix
+      url = "github:vicinaehq/extensions"; # Locked in flake.lock, updated with the other inputs (no npm hash)
       flake = false;
     };
   };

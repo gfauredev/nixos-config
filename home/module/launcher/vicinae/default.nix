@@ -79,66 +79,38 @@ in
     enable = true;
     package = pkgs-unstable.vicinae;
 
+    # No npmDepsHash: dependencies come from each package-lock.json (importNpmLock), so `nix flake update
+    # vicinae-extensions` is enough to update them. Install scripts stay skipped, as buildNpmPackage's default
+    # npm hook did (bluetooth and systemd's optional native usocket fails to build with node-gyp)
     extensions =
       let
-        vicinae-store = vicinae-extensions;
+        mkExtension =
+          name:
+          (config.lib.vicinae.mkExtension {
+            inherit name;
+            src = vicinae-extensions + "/extensions/${name}";
+          }).overrideAttrs
+            { npmRebuildFlags = [ "--ignore-scripts" ]; };
       in
       [
-        (
-          (config.lib.vicinae.mkExtension {
-            name = "bluetooth";
-            npmDepsHash = "sha256-F/vURwdEPwzZwlS4j0lGV8aN7VDGmdiV+WCy2vXN2Eo=";
-            src = vicinae-store + "/extensions/bluetooth";
-          }).overrideAttrs
-            (oldAttrs: {
-              preBuild = (oldAttrs.preBuild or "") + ''
-                echo "Patching node_modules for missing debug dependency..."
-                mkdir -p node_modules/debug
-                echo 'module.exports = function() { return function() {}; };' > node_modules/debug/index.js
-                echo '{"name": "debug", "version": "9.9.9", "main": "index.js"}' > node_modules/debug/package.json
-              '';
-            })
-        )
-        (config.lib.vicinae.mkExtension {
-          name = "process-manager";
-          npmDepsHash = "sha256-qHDcvlh4pIZaMdvrRy0il5ItVI7dh4HBXRTYXjI51/s=";
-          src = vicinae-store + "/extensions/process-manager";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "wifi-commander";
-          npmDepsHash = "sha256-jwqICwIlJPRV3UdFBtA5ltjR8dImPFtsOqda1MqPMY4=";
-          src = vicinae-store + "/extensions/wifi-commander";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "systemd";
-          npmDepsHash = "sha256-g7A5sImj9GRMpn4q8aovgTw3wyHDiDglZilE0qYXlZM=";
-          src = vicinae-store + "/extensions/systemd";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "it-tools";
-          npmDepsHash = "sha256-Z621hregr+twor+4idzIf/d9F7R5DPu5/vlAXOnt/c0=";
-          src = vicinae-store + "/extensions/it-tools";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "hypr-keybinds";
-          npmDepsHash = "sha256-luKBk70eXXq/U4lk3FmlRNyOFHKo5Zqm3pjOdOk4ESc=";
-          src = vicinae-store + "/extensions/hypr-keybinds";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "nix";
-          npmDepsHash = "sha256-TEyCCDjAtRYX2uH2TpLfe4/hTzyfMiyDhzVdyQXhEus=";
-          src = vicinae-store + "/extensions/nix";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "wikipedia";
-          npmDepsHash = "sha256-3OjunlyOsXZe1MBT90tZlUSOZk+PUwFcXRtCple+fEc=";
-          src = vicinae-store + "/extensions/wikipedia";
-        })
-        (config.lib.vicinae.mkExtension {
-          name = "wiktionary";
-          npmDepsHash = "sha256-C6IA0csz32kG+wxVcmstJ6ucXzSnNm+ceC1MhXI+ugI=";
-          src = vicinae-store + "/extensions/wiktionary";
-        })
+        ((mkExtension "bluetooth").overrideAttrs (oldAttrs: {
+          preBuild = (oldAttrs.preBuild or "") + ''
+            echo "Patching node_modules for missing debug dependency..."
+            mkdir -p node_modules/debug
+            echo 'module.exports = function() { return function() {}; };' > node_modules/debug/index.js
+            echo '{"name": "debug", "version": "9.9.9", "main": "index.js"}' > node_modules/debug/package.json
+          '';
+        }))
+      ]
+      ++ map mkExtension [
+        "process-manager"
+        "wifi-commander"
+        "systemd"
+        "it-tools"
+        "hypr-keybinds"
+        "nix"
+        "wikipedia"
+        "wiktionary"
       ];
 
     settings = {
