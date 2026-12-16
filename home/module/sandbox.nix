@@ -17,7 +17,7 @@ let
   wrapFlags =
     pkg: flags:
     let
-      prog = builtins.baseNameOf (lib.getExe pkg);
+      prog = baseNameOf (lib.getExe pkg);
     in
     pkgs.symlinkJoin {
       name = "${pkg.pname or pkg.name}-wrapped";
@@ -81,39 +81,41 @@ let
           "/tmp"
           "/dev/shm"
         ];
-        # sockets.x11 binds /tmp/.X11-unix before NixPak mounts the /tmp tmpfs over it: bind it again among
-        # the device binds, mounted after (read-write: the sandbox could add sockets next to Xwayland's)
-        bind.dev = lib.mkIf config.bubblewrap.sockets.x11 [ "/tmp/.X11-unix" ];
-        # Document portal view of this app ID only: files picked via the FileChooser portal (open/save,
-        # downloads) appear under $XDG_RUNTIME_DIR/doc/<id>/, nothing else from the host filesystem
-        bind.rw = [
-          [
-            (sloth.concat' sloth.runtimeDir "/doc/by-app/${config.flatpak.appId}")
-            (sloth.concat' sloth.runtimeDir "/doc")
-          ]
-        ];
-        bind.ro = [
-          "/etc/passwd"
-          "/etc/group"
-          "/etc/ssl/certs" # Include host-trusted CAs (e.g. Caddy local root CA)
-          "/etc/ssl/trust-source" # Host p11-kit trust store (Firefox ImportEnterpriseRoots / Chromium NSS)
-          "/etc/pki" # Host PKI compatibility symlinks (/etc/pki/tls/certs/ca-bundle.crt)
-          "/etc/static/ssl" # Resolve NixOS /etc/ssl/* -> /etc/static/ssl symlinks inside sandbox
-          "/etc/static/pki" # Resolve NixOS /etc/pki/* -> /etc/static/pki symlinks inside sandbox
-          "/run/current-system/sw/share/icons"
-          "/run/current-system/sw/share/themes"
-          (sloth.concat' sloth.homeDir "/.themes")
-          (sloth.concat' sloth.homeDir "/.nix-profile/share/icons")
-          (sloth.concat' sloth.homeDir "/.nix-profile/share/themes")
-          (sloth.concat' sloth.xdgConfigHome "/fontconfig")
-          (sloth.concat' sloth.xdgConfigHome "/gtk-3.0")
-          (sloth.concat' sloth.xdgConfigHome "/gtk-4.0")
-          (sloth.concat' sloth.xdgConfigHome "/dconf")
-          (sloth.concat' sloth.xdgConfigHome "/qt5ct")
-          (sloth.concat' sloth.xdgConfigHome "/qt6ct")
-          (sloth.concat' sloth.xdgConfigHome "/Kvantum")
-          (sloth.concat' sloth.xdgConfigHome "/kdeglobals")
-        ];
+        bind = {
+          # sockets.x11 binds /tmp/.X11-unix before NixPak mounts the /tmp tmpfs over it: bind it again among
+          # the device binds, mounted after (read-write: the sandbox could add sockets next to Xwayland's)
+          dev = lib.mkIf config.bubblewrap.sockets.x11 [ "/tmp/.X11-unix" ];
+          # Document portal view of this app ID only: files picked via the FileChooser portal (open/save,
+          # downloads) appear under $XDG_RUNTIME_DIR/doc/<id>/, nothing else from the host filesystem
+          rw = [
+            [
+              (sloth.concat' sloth.runtimeDir "/doc/by-app/${config.flatpak.appId}")
+              (sloth.concat' sloth.runtimeDir "/doc")
+            ]
+          ];
+          ro = [
+            "/etc/passwd"
+            "/etc/group"
+            "/etc/ssl/certs" # Include host-trusted CAs (e.g. Caddy local root CA)
+            "/etc/ssl/trust-source" # Host p11-kit trust store (Firefox ImportEnterpriseRoots / Chromium NSS)
+            "/etc/pki" # Host PKI compatibility symlinks (/etc/pki/tls/certs/ca-bundle.crt)
+            "/etc/static/ssl" # Resolve NixOS /etc/ssl/* -> /etc/static/ssl symlinks inside sandbox
+            "/etc/static/pki" # Resolve NixOS /etc/pki/* -> /etc/static/pki symlinks inside sandbox
+            "/run/current-system/sw/share/icons"
+            "/run/current-system/sw/share/themes"
+            (sloth.concat' sloth.homeDir "/.themes")
+            (sloth.concat' sloth.homeDir "/.nix-profile/share/icons")
+            (sloth.concat' sloth.homeDir "/.nix-profile/share/themes")
+            (sloth.concat' sloth.xdgConfigHome "/fontconfig")
+            (sloth.concat' sloth.xdgConfigHome "/gtk-3.0")
+            (sloth.concat' sloth.xdgConfigHome "/gtk-4.0")
+            (sloth.concat' sloth.xdgConfigHome "/dconf")
+            (sloth.concat' sloth.xdgConfigHome "/qt5ct")
+            (sloth.concat' sloth.xdgConfigHome "/qt6ct")
+            (sloth.concat' sloth.xdgConfigHome "/Kvantum")
+            (sloth.concat' sloth.xdgConfigHome "/kdeglobals")
+          ];
+        };
         env = {
           HOME = sloth.homeDir;
           USER = sloth.envOr "USER" "user";
@@ -445,7 +447,7 @@ in
       }:
       let
         exe = lib.getExe package;
-        prog = builtins.baseNameOf exe;
+        prog = baseNameOf exe;
         renderStateDir =
           entry:
           let
