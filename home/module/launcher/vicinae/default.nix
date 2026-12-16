@@ -7,6 +7,28 @@
   ...
 }:
 let
+  indexedDirs = map (dir: "${config.user.home}/${dir}") [
+    "author"
+    "collect"
+    "image"
+  ];
+  # Roots to exclude names from: indexed directories and the Syncthing folders inside them (image/camera…)
+  indexExcludeRoots = lib.unique (
+    indexedDirs
+    ++ lib.filter (path: lib.any (dir: lib.hasPrefix "${dir}/" path) indexedDirs) (
+      lib.mapAttrsToList (_: folder: folder.path) config.services.syncthing.settings.folders
+    )
+  );
+  # Excluded at the root of each of those
+  indexExcludedNames = [
+    ".Trash-${toString config.user.uid}"
+    ".stfolder"
+    ".stglobalignore"
+    ".stglobalignore-small"
+    ".stignore"
+    ".stversions"
+    ".ventoyignore"
+  ];
   searchEngines = import ../../web/search.nix;
   additionalSearchEngines = import ../../web/search-more.nix;
   validEngines = lib.filterAttrs (_: v: v ? urls) searchEngines // additionalSearchEngines;
@@ -155,42 +177,12 @@ in
         };
         files.preferences = {
           autoIndexing = true;
-          indexingPaths = [
-            "${config.user.home}/author"
-            "${config.user.home}/collect"
-            "${config.user.home}/image"
-          ];
-          excludedIndexingPaths = [
-            ".Trash"
-            ".trash"
-            "Trash"
-            "trash"
-            "Trash-1000" # TODO Dynamic current user ID
-            ".Trash-1000" # TODO Dynamic current user ID
-            ".stfolder"
-            ".stversions"
-            ".git"
-            ".direnv"
-            ".venv"
-            "venv"
-            ".vagrant"
-            "node_modules"
-            ".build"
-            "build"
-            ".target"
-            "target"
-            "result"
-            "CMakeCache.txt"
-            "CMakeFiles"
-            ".cache"
-            "cache"
-            "__pycache__"
-            ".thumbnails"
-            "thumbnails"
-            ".DS_Store"
-            "Thumbs.db"
-            ".directory"
-          ];
+          # Vicinae (0.31) excludes exact absolute paths only (no names nor globs): its built-in list already skips
+          # .git, .cache, __pycache__, .venv, venv, node_modules, .Trash, CACHEDIR.TAG dirs and *.noindex names
+          indexingPaths = indexedDirs;
+          excludedIndexingPaths = lib.concatMap (
+            dir: map (name: "${dir}/${name}") indexExcludedNames
+          ) indexExcludeRoots;
         };
         power.entrypoints = {
           power-off.alias = "off";

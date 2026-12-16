@@ -17,6 +17,11 @@
               type = types.str;
               description = "User home directory path";
             };
+            uid = mkOption {
+              type = types.ints.unsigned;
+              default = 1000; # First normal user NixOS allocates
+              description = "Numeric user ID (pin it in the shared user definition so NixOS uses the same)";
+            };
             description = mkOption {
               type = types.str;
               description = "Full name / display description";

@@ -3,6 +3,7 @@ rec {
     gf = rec {
       name = "gf"; # Initials # Used by Home-Manager before NixOS sets it
       home = "/home/${name}"; # Used by Home-Manager before NixOS sets it
+      uid = 1000; # Pinned for NixOS and Home-Manager alike (names per-user dirs like .Trash-1000)
       isNormalUser = true;
       # Password hash is encrypted in private/secret/secret.yaml and provisioned via hashedPasswordFile in private/system/sops.nix
       description = "Guilhem Fauré"; # Myself
