@@ -60,9 +60,11 @@ let
   onlyoffice-pak = config.lib.sandbox.mkGui (
     { sloth, ... }:
     {
-      # Window manager frame instead of its own, which leaves a gap around the window unless maximized
       app.package = config.lib.sandbox.wrapFlags pkgs.onlyoffice-desktopeditors [
-        "--system-title-bar"
+        "--system-title-bar" # Window manager frame, not its own: a gap around the window unless maximized
+        # FileChooser portal, not its own GTK dialog: picking any host file exposes only this one, read-write,
+        # through the document portal (its own dialog runs inside the sandbox, seeing only bound files)
+        "--xdg-desktop-portal"
       ];
       flatpak.appId = "org.onlyoffice.desktopeditors";
       bubblewrap = {
