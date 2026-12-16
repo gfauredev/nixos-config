@@ -3,7 +3,23 @@ name: Nix Flake CI
 on:
   push:
     branches: [main]
+    paths: # Skip when only non-code files changed (later patterns win)
+      - "**"
+      - "!**.md"
+      - "!**.png"
+      - "!LICENSE"
+      - "!**.gitignore"
+      - README.md # Embedded in the live ISO (system/live.nix)
+      - home/module/orga.md # Embedded by home/module/organization.nix
   pull_request:
+    paths: # Same as push
+      - "**"
+      - "!**.md"
+      - "!**.png"
+      - "!LICENSE"
+      - "!**.gitignore"
+      - README.md # Embedded in the live ISO (system/live.nix)
+      - home/module/orga.md # Embedded by home/module/organization.nix
   workflow_dispatch:
 
 concurrency:
