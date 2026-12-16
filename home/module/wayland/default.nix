@@ -49,7 +49,11 @@
       swayimg.enable = true;
       hyprlock = {
         enable = true;
-        settings.auth.fingerprint.enabled = true; # Parallel fprintd auth (reacts directly to finger touch)
+        settings = {
+          auth.fingerprint.enabled = true; # Parallel fprintd auth (reacts directly to finger touch)
+          # Its default fades capture the screen first: no capture, no permission prompt, no up to 2 s lock delay
+          general.disable_screencopy = true;
+        };
       };
     };
 
