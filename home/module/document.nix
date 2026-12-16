@@ -15,7 +15,12 @@ let
       bubblewrap = {
         network = false; # Offline office suite: no direct network access
         # Individual files are opened/saved via XDG FileChooser/Documents portal rather than blanket ~/author or ~/collect mounts
-        env.QT_QPA_PLATFORM = "wayland";
+        # Bundled Qt has no Wayland backend (nixpkgs forces QT_QPA_PLATFORM=xcb): runs on Xwayland
+        sockets.x11 = true;
+        env = {
+          DISPLAY = sloth.envOr "DISPLAY" ":0";
+          XAUTHORITY = sloth.envOr "XAUTHORITY" (sloth.concat' sloth.homeDir "/.Xauthority");
+        };
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/onlyoffice"))
           (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/onlyoffice"))
