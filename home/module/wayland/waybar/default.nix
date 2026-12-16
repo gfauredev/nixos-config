@@ -13,6 +13,12 @@ in
 {
   programs.waybar = {
     enable = true;
+    # Waybar 0.16.0 refuses dbusmenu layouts whose children are tuples (Proton VPN…): right-click shows no menu
+    # https://github.com/Alexays/Waybar/issues/5477, fix from unmerged https://github.com/Alexays/Waybar/pull/5488
+    # Applied unconditionally so the build fails (drop the patch then) once upstream ships it
+    package = pkgs.waybar.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./tray-dbusmenu-child-nodes.patch ];
+    });
     systemd.enable = true;
     settings = {
       bottomBar = {
