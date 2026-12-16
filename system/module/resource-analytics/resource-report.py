@@ -24,6 +24,7 @@ from pathlib import Path
 
 ATOP = os.environ.get("ATOP_BIN", "atop")
 GAP = 180  # Max seconds between power samples to count the energy in between (suspend, shutdown)
+MAX_ZONE_WATTS = 500  # Reject reboot-induced negative deltas in legacy logs without boot_id
 METRICS = {
     "energy": ("Est. CPU energy", "Wh"),
     "cpu": ("CPU time", "h"),
@@ -89,18 +90,29 @@ def load_power(power_dir, cutoff):
     samples.sort(key=lambda sample: sample["t"])
     segments = []
     for previous, current in zip(samples, samples[1:]):
-        if not 0 < current["t"] - previous["t"] <= GAP:
+        dt = current["t"] - previous["t"]
+        if not 0 < dt <= GAP:
+            continue
+        prev_boot = previous.get("boot")
+        curr_boot = current.get("boot")
+        if prev_boot and curr_boot and prev_boot != curr_boot:
             continue
         energy = defaultdict(float)
+        invalid = False
         for zone, now in current.get("rapl", {}).items():
             before = previous.get("rapl", {}).get(zone)
             if not before:
                 continue
             delta = now["uj"] - before["uj"]
-            if delta < 0:  # Counter wrapped around
+            if delta < 0:  # Counter wrapped around (or host rebooted in logs lacking boot_id)
                 delta += now["max"]
+                if delta / (dt * 1e6) > MAX_ZONE_WATTS:
+                    invalid = True
+                    break
             kind = "package" if now["name"].startswith("package") else now["name"]
             energy[kind] += delta / 1e6
+        if invalid:
+            continue
         battery = current.get("bat")
         discharging = battery and battery.get("status") == "Discharging"
         segments.append(

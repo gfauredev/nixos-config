@@ -28,4 +28,9 @@ for bat in "$power_supply"/BAT*; do
   break
 done
 
-printf '{"t":%s,"rapl":{%s}%s}\n' "$now" "$rapl" "$battery" >>"$dir/power_$(date +%Y%m%d).jsonl"
+boot=""
+if [ -r /proc/sys/kernel/random/boot_id ]; then
+  boot=",\"boot\":\"$(cat /proc/sys/kernel/random/boot_id)\""
+fi
+
+printf '{"t":%s%s,"rapl":{%s}%s}\n' "$now" "$boot" "$rapl" "$battery" >>"$dir/power_$(date +%Y%m%d).jsonl"
