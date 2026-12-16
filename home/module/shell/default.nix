@@ -1,7 +1,6 @@
 {
   lib,
   pkgs,
-  pkgs-unstable,
   config,
   ...
 }:
@@ -90,7 +89,7 @@ in
             direnv allow
         '';
       };
-      inherit (import ../../../lib/scripts.nix { inherit lib pkgs pkgs-unstable; })
+      inherit (import ../../../lib/scripts.nix { inherit lib pkgs; })
         dateEdit
         extract
         usbMount

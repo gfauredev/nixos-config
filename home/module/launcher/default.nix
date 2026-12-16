@@ -1,4 +1,5 @@
 {
+  pkgs,
   pkgs-unstable,
   lib,
   ...
@@ -28,7 +29,7 @@
     };
     mix = lib.mkOption {
       type = str;
-      default = "${pwvucontrol}/bin/pwvucontrol"; # Audio mixer (matches audio.nix)
+      default = "${pkgs.pwvucontrol}/bin/pwvucontrol"; # Audio mixer (matches audio.nix)
       description = "Audio mixer";
     };
   };

@@ -1,6 +1,5 @@
 {
   pkgs,
-  pkgs-unstable,
   lib,
   config,
   ...
@@ -49,7 +48,7 @@ in
     };
 
   config = {
-    home.packages = with pkgs-unstable; [
+    home.packages = with pkgs; [
       xournalpp # Handwriting notetaking
       # rnote # Modern handwriten note taking app
     ];
