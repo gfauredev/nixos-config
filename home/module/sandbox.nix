@@ -81,6 +81,9 @@ let
           "/tmp"
           "/dev/shm"
         ];
+        # sockets.x11 binds /tmp/.X11-unix before NixPak mounts the /tmp tmpfs over it: bind it again among
+        # the device binds, mounted after (read-write: the sandbox could add sockets next to Xwayland's)
+        bind.dev = lib.mkIf config.bubblewrap.sockets.x11 [ "/tmp/.X11-unix" ];
         # Document portal view of this app ID only: files picked via the FileChooser portal (open/save,
         # downloads) appear under $XDG_RUNTIME_DIR/doc/<id>/, nothing else from the host filesystem
         bind.rw = [
