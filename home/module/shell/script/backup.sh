@@ -6,6 +6,7 @@ ARCHIVE="$HOME/shelve"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 EXCLUDE_COMMON="$CONFIG/backup/exclude-common.glob"
 EXCLUDE_IMG="$CONFIG/backup/exclude-img.glob"
+EXCLUDE_LARGE="$CONFIG/backup/exclude-large.glob" # *.large… (generated from sync.exclude like EXCLUDE_COMMON)
 LAST_RESTIC_REPO=""
 ARCHIVE_BACKED_UP="" # Only offer to clean ARCHIVE once it has been saved
 BG_PIDS=""           # Background jobs (cloud syncs) to wait for
@@ -62,7 +63,7 @@ _inhibit_start() {
 
 _rsync() {
   rsync --verbose --archive --human-readable --partial --progress \
-    --exclude-from="$EXCLUDE_COMMON" --exclude='*.large' --exclude-from="$EXCLUDE_IMG" \
+    --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_LARGE" --exclude-from="$EXCLUDE_IMG" \
     "$@"
 }
 
@@ -334,7 +335,7 @@ case "$1" in
 
     if [ "$avail" -le "$used" ]; then
       low_space=1
-      used=$(_sources_kib --exclude='*.large')
+      used=$(_sources_kib --exclude-from="$EXCLUDE_LARGE") # du skips matched subtrees: the /** lines only repeat them
       printf "Space low on %s, excluding *.large (needed (max): %s MiB)\n" \
         "$local_repo" "$((used / 1024))"
       if [ "$avail" -le "$used" ] &&
@@ -362,7 +363,7 @@ case "$1" in
   printf "Backing up incrementally to %s (restic)\n" "$local_repo"
   if [ -n "$low_space" ]; then
     # shellcheck disable=SC2086
-    _restic "$local_repo" --exclude='*.large' $IMPORTANT $ARCHIVE
+    _restic "$local_repo" --exclude-file="$EXCLUDE_LARGE" $IMPORTANT $ARCHIVE
     # *.large files in ARCHIVE were not saved, so don't offer to trash them
   else
     # shellcheck disable=SC2086

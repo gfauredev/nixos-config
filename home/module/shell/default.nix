@@ -7,6 +7,26 @@
 }:
 let
   inherit (import ../../../lib { inherit lib; }) readScript;
+  # rsync, rclone and restic globs from sync.exclude: `name/**` excludes a directory's content for all three
+  # (rclone only matches directories through `/**`), `**/name/**` its nested occurrences
+  backupGlobs =
+    large:
+    pkgs.writeText "exclude.glob" (
+      lib.concatMapStrings (line: line + "\n") (
+        lib.concatLists (
+          lib.mapAttrsToList (
+            name: e:
+            lib.optionals (e.backup && e.large == large) (
+              lib.optional (e.type != "dir") name
+              ++ lib.optionals (e.type != "file") [
+                "${name}/**"
+                "**/${name}/**"
+              ]
+            )
+          ) config.sync.exclude
+        )
+      )
+    );
 in
 {
   imports = [
@@ -207,7 +227,12 @@ in
   };
 
   xdg.configFile = {
-    "backup".source = ./script/backup;
+    # One linked directory (as before), so generated files never collide with a previous generation
+    "backup".source = pkgs.linkFarm "backup-excludes" {
+      "exclude-common.glob" = backupGlobs false; # sync.exclude (shared with Syncthing)
+      "exclude-large.glob" = backupGlobs true; # sync.exclude large = true
+      "exclude-img.glob" = ./script/backup/exclude-img.glob;
+    };
     "carapace/specs/nft.yaml".source = ./carapace/nft.yaml;
     "commitlintrc.yaml".source = ./commitlintrc.yaml;
     "ov/config.yaml".source = ./ov.yaml;

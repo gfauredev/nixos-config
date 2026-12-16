@@ -62,13 +62,48 @@
           default = [ ];
           description = "Devices with which to sync";
         };
-        ignore-patterns = mkOption {
-          type = types.listOf types.str;
-          default = [ ];
+        exclude = mkOption {
+          type = types.attrsOf (
+            types.submodule {
+              options = {
+                type = mkOption {
+                  type = types.enum [
+                    "dir"
+                    "file"
+                    "any"
+                  ];
+                  default = "dir";
+                  description = "Whether the glob names directories (excluded with their content), files, or both";
+                };
+                disposable = mkOption {
+                  type = types.bool;
+                  default = false;
+                  description = "Regenerable junk: Syncthing may delete it along with its parent directory ((?d) prefix)";
+                };
+                large = mkOption {
+                  type = types.bool;
+                  default = false;
+                  description = "Excluded only by small Syncthing devices and space-constrained backups";
+                };
+                backup = mkOption {
+                  type = types.bool;
+                  default = true;
+                  description = "Exclude from backups (back, drive)";
+                };
+                syncthing = mkOption {
+                  type = types.bool;
+                  default = true;
+                  description = "Ignore in Syncthing folders";
+                };
+              };
+            }
+          );
+          default = { };
           description = ''
-            Syncthing ignore patterns (https://docs.syncthing.net/users/ignoring.html) applied to every folder.
-            Definitions concatenate (private config appends; mkForce replaces). Written to this device's .stignore
-            and exported to each folder's synced .stglobalignore for devices not managed by Nix (`#include .stglobalignore`)
+            Single source of truth for files and directories excluded from backups and Syncthing, keyed by a glob
+            matched against names at any depth. Rendered to ~/.config/backup/exclude-{common,large}.glob, to this
+            device's .stignore, and to each folder's synced .stglobalignore (and .stglobalignore-small, which adds
+            large entries) for devices not managed by Nix: `#include .stglobalignore` or `#include .stglobalignore-small`
           '';
         };
       };
