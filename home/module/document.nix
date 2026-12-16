@@ -7,7 +7,57 @@
 let
   inherit (import ../../lib { inherit lib; }) readScript;
 
-  onlyoffice-sandboxed = config.lib.sandbox.mkGui (
+  # Bind of the file opened through withFileLauncher (env SANDBOX_OPEN_SRC/DST, resolved by the NixPak
+  # launcher before bwrap starts): without one, a missing path, skipped by NixPak's --bind-try
+  openedFile = sloth: [
+    (sloth.envOr "SANDBOX_OPEN_SRC" "/var/empty/none")
+    (sloth.envOr "SANDBOX_OPEN_DST" "/var/empty/none")
+  ];
+
+  # A NixPak sandbox seeing none of the host files but the one it is asked to open (script/sandbox-open.sh),
+  # from the command line and from its desktop entries
+  withFileLauncher =
+    pak: app:
+    let
+      launcher = pkgs.writeShellApplication {
+        name = app;
+        runtimeInputs = with pkgs; [
+          coreutils
+          gnused
+        ];
+        runtimeEnv = {
+          SANDBOX_PAK = lib.getExe' pak app;
+          SANDBOX_APP = app;
+        };
+        text = readScript ./script/sandbox-open.sh;
+      };
+    in
+    pkgs.symlinkJoin {
+      name = "${app}-sandboxed";
+      paths = [
+        launcher # First: its bin/${app} wins
+        pak
+      ];
+      postBuild = ''
+        # NixPak may link share/ straight into the store: turn it into a writable symlink tree
+        for dir in "$out/share" "$out/share/applications"; do
+          if [ -L "$dir" ]; then
+            target=$(readlink -f "$dir")
+            rm "$dir"
+            cp -rs --no-preserve=mode "$target/." "$dir"
+          fi
+        done
+        for desktop in "$out"/share/applications/*.desktop; do
+          [ -f "$(readlink -f "$desktop")" ] || continue # Not an entry (NixPak's /dev/null for a renamed one)
+          cp --remove-destination "$(readlink -f "$desktop")" "$desktop"
+          chmod u+w "$desktop"
+          sed -i -e 's|^Exec=[^ ]*|Exec=${lib.getExe launcher}|' -e 's|^TryExec=.*|TryExec=${lib.getExe launcher}|' "$desktop"
+        done
+      '';
+      meta.mainProgram = app;
+    };
+
+  onlyoffice-pak = config.lib.sandbox.mkGui (
     { sloth, ... }:
     {
       app.package = pkgs.onlyoffice-desktopeditors;
@@ -22,6 +72,7 @@ let
           XAUTHORITY = sloth.envOr "XAUTHORITY" (sloth.concat' sloth.homeDir "/.Xauthority");
         };
         bind.rw = [
+          (openedFile sloth) # Read-write: edited and saved in place
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/onlyoffice"))
           (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/onlyoffice"))
           (sloth.mkdir (sloth.concat' sloth.xdgCacheHome "/onlyoffice"))
@@ -30,8 +81,9 @@ let
     }
   );
 
-  # Offline PDF viewer sandbox seeing none of the host files but the opened one, bound read-only by
-  # sioyek-sandboxed (env SIOYEK_SANDBOX_SRC/DST, resolved by the NixPak launcher before bwrap starts)
+  onlyoffice-sandboxed = withFileLauncher onlyoffice-pak "onlyoffice-desktopeditors";
+
+  # Offline PDF viewer sandbox seeing none of the host files but the opened one, read-only
   sioyek-pak = config.lib.sandbox.mkGui (
     { sloth, ... }:
     {
@@ -42,10 +94,7 @@ let
         env.QT_QPA_PLATFORM = "wayland";
         bind.ro = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/sioyek")) # Home Manager config (immutable)
-          [
-            (sloth.envOr "SIOYEK_SANDBOX_SRC" "${pkgs.emptyDirectory}") # No file: harmless no-op bind
-            (sloth.envOr "SIOYEK_SANDBOX_DST" "${pkgs.emptyDirectory}")
-          ]
+          (openedFile sloth)
         ];
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgDataHome "/sioyek")) # Bookmarks, highlights, history
@@ -55,37 +104,7 @@ let
     }
   );
 
-  sioyek-sandboxed =
-    let
-      launcher = pkgs.writeShellApplication {
-        name = "sioyek";
-        runtimeInputs = with pkgs; [ coreutils ];
-        runtimeEnv.SIOYEK_PAK = lib.getExe' sioyek-pak "sioyek";
-        text = readScript ./script/sioyek-sandboxed.sh;
-      };
-    in
-    pkgs.symlinkJoin {
-      name = "sioyek-sandboxed";
-      paths = [
-        launcher # First: its bin/sioyek wins
-        sioyek-pak
-      ];
-      postBuild = ''
-        # NixPak may link share/ straight into the store: turn it into a writable symlink tree
-        for dir in "$out/share" "$out/share/applications"; do
-          if [ -L "$dir" ]; then
-            target=$(readlink -f "$dir")
-            rm "$dir"
-            cp -rs --no-preserve=mode "$target/." "$dir"
-          fi
-        done
-        desktop="$out/share/applications/sioyek.desktop"
-        cp --remove-destination "$(readlink -f "$desktop")" "$desktop"
-        chmod u+w "$desktop"
-        sed -i -e 's|^Exec=.*|Exec=${lib.getExe launcher} %f|' -e 's|^TryExec=.*|TryExec=${lib.getExe launcher}|' "$desktop"
-      '';
-      meta.mainProgram = "sioyek";
-    };
+  sioyek-sandboxed = withFileLauncher sioyek-pak "sioyek";
 in
 {
   imports = [
