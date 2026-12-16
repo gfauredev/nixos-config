@@ -133,7 +133,10 @@ def energy_between(segments, start, end):
 
 
 def atop_samples(atop_dir, cutoff):
-    """Yield atop samples, skipping each run's first one (it covers the time since boot)."""
+    """Yield (atop sample, whether it follows the previous one, whether to count it).
+
+    Each atop run's first sample covers the time since boot: not counted, but it gives
+    cumulative cgroup counters."""
     for path in sorted(atop_dir.iterdir()) if atop_dir.is_dir() else []:
         if not in_period(path, "atop", cutoff):
             continue
@@ -153,8 +156,7 @@ def atop_samples(atop_dir, cutoff):
             start = sample["timestamp"] - sample["elapsed"]
             continuous = previous is not None and abs(start - previous) <= 2
             previous = sample["timestamp"]
-            if continuous and sample["timestamp"] >= cutoff:
-                yield sample
+            yield sample, continuous, continuous and sample["timestamp"] >= cutoff
 
 
 class DiskIo:
@@ -232,44 +234,105 @@ def group_names(sample, by, seen):
     return names, threads
 
 
-def cgroup_usage(sample):
-    """Per-unit CPU seconds, disk bytes read and written, and memory of a sample, by cgroup.
+class CgroupCounters:
+    """Per-unit CPU seconds, disk bytes read and written, and memory of each sample, by cgroup.
 
     cgroup v2 counters include descendants, so each cgroup keeps what its children don't
-    account for: its own processes, and children removed during the interval. The root
-    cgroup counts the whole system, so what it keeps is the kernel's own work. None if atop
-    recorded no cgroups (atop < 2.11, cgroup v1).
+    account for. The root cgroup counts the whole system, so what it keeps is the kernel's own
+    work. A cgroup removed during an interval leaves its last usage in its parent: it goes back
+    to the units ended then (by their previous usage, if several), else stays the parent's (a
+    slice: units started and ended between two samples).
+
+    atop gives each cgroup's counters since the previous sample, matched by path only: a unit
+    stopped and started again in between (service restart, new login) would get a negative
+    difference. Cumulative counters are kept from each atop run's first sample to recover it.
     """
-    cgroups = {cgroup["path"]: cgroup for cgroup in sample.get("CGR", [])}
-    if "/" not in cgroups:
-        return None
 
-    def defined(*values):
-        return all(value is not None and value >= 0 for value in values)
+    def __init__(self):
+        self.total = {}  # Path → cumulative [CPU s, read B, written B], None if undefined
+        self.last = {}  # Path → counters of the previous interval
 
-    def metrics(cgroup):
-        cpu = (cgroup["utime"] + cgroup["stime"]) / 1e6 if defined(cgroup["utime"], cgroup["stime"]) else 0
-        disk = [cgroup[field] if defined(cgroup[field]) else 0 for field in ("diskrbytes", "diskwbytes")]
+    @staticmethod
+    def counters(cgroup):
+        def defined(*values):  # atop: -1, other negatives are differences of a recreated cgroup
+            return all(value is not None and value != -1 for value in values)
+
+        return [
+            (cgroup["utime"] + cgroup["stime"]) / 1e6 if defined(cgroup["utime"], cgroup["stime"]) else None,
+            *(cgroup[field] if defined(cgroup[field]) else None for field in ("diskrbytes", "diskwbytes")),
+        ]
+
+    def interval(self, sample, continuous):
+        """Usage by unit of a sample, None if it has no cgroups (atop < 2.11, cgroup v1)."""
+        cgroups = {cgroup["path"]: cgroup for cgroup in sample.get("CGR", [])}
+        if "/" not in cgroups:
+            self.total, self.last = {}, {}
+            return None
+        deltas, totals, recreated = {}, {}, set()
+        for path, cgroup in cgroups.items():
+            delta, total = [], []
+            before = self.total.get(path) if continuous else None
+            for index, value in enumerate(self.counters(cgroup)):
+                if value is None:  # Undefined (controller disabled): left to the parent
+                    delta.append(0.0)
+                    total.append(None)
+                    continue
+                if not continuous:  # First sample of an atop run: since the cgroup was created
+                    previous = 0.0
+                else:  # Unseen before: atop also gives everything since the cgroup was created
+                    previous = before[index] if before and before[index] is not None else None
+                if previous is None:
+                    delta.append(value)
+                    total.append(value)
+                elif value < 0:  # Stopped and started again: all its new usage is in this interval
+                    recreated.add(path)
+                    delta.append(max(previous + value, 0.0))
+                    total.append(max(previous + value, 0.0))
+                else:
+                    delta.append(value)
+                    total.append(previous + value)
+            deltas[path], totals[path] = delta, total
+        ended = {path for path in self.last if path not in cgroups} | recreated
+        last = self.last
+        self.total, self.last = totals, deltas
+        if not continuous:
+            return None
+
+        def parent(path):
+            return path.rsplit("/", 1)[0] or "/"
+
+        remaining = {path: list(delta) for path, delta in deltas.items()}
+        for path, delta in deltas.items():
+            if path != "/" and parent(path) in remaining:
+                remaining[parent(path)] = [total - used for total, used in zip(remaining[parent(path)], delta)]
+        usage = defaultdict(lambda: [0.0] * 4)
+        for path, values in remaining.items():
+            heirs = [child for child in ended if child != path and parent(child) == path]
+            if path == "/" or not heirs:  # The root keeps it all: kernel work can't be told apart
+                heirs = [path]
+            for index, value in enumerate(values):
+                weights = [last.get(heir, [0.0] * 3)[index] for heir in heirs]
+                if not sum(weights):
+                    weights = [1.0] * len(heirs)
+                for heir, weight in zip(heirs, weights):
+                    usage[unit_name(heir)][index] += max(value, 0.0) * weight / sum(weights)
+
+        own = {path: self.memory(cgroup) for path, cgroup in cgroups.items()}
+        system = sample.get("MEM")
+        if system:  # The root has no memory counters: take used memory without page cache
+            own["/"] = system["physmem"] - system["freemem"] - system["buffermem"] - system["cachemem"] + system["shmem"]
+        for path, cgroup in cgroups.items():
+            if path != "/" and parent(path) in own:
+                own[parent(path)] -= self.memory(cgroup)
+        for path, memory in own.items():
+            usage[unit_name(path)][3] += max(memory, 0.0)
+        return usage
+
+    @staticmethod
+    def memory(cgroup):
+        """Memory without page cache: shared memory is still in use."""
         current, cache = cgroup["memcurrent"], cgroup["memfile"] - cgroup["memshmem"]
-        memory = current - max(cache, 0) if defined(current, cgroup["memfile"]) else 0
-        return [cpu, *disk, memory]
-
-    remaining = {path: metrics(cgroup) for path, cgroup in cgroups.items()}
-    system = sample.get("MEM")
-    if system:  # The root has no memory counters: take used memory without page cache
-        remaining["/"][3] = (
-            system["physmem"] - system["freemem"] - system["buffermem"] - system["cachemem"] + system["shmem"]
-        )
-    for path, cgroup in cgroups.items():
-        if path != "/":
-            parent = remaining.get(path.rsplit("/", 1)[0] or "/")
-            if parent:
-                parent[:] = [total - used for total, used in zip(parent, metrics(cgroup))]
-    usage = defaultdict(lambda: [0.0] * 4)
-    for path, values in remaining.items():
-        total = usage[unit_name(path)]
-        total[:] = [subtotal + max(value, 0) for subtotal, value in zip(total, values)]
-    return usage
+        return current - max(cache, 0) if current >= 0 and cgroup["memfile"] >= 0 else 0.0
 
 
 def aggregate(args):
@@ -283,7 +346,11 @@ def aggregate(args):
     netatop = False
     disk = DiskIo()
     seen = {}  # Last known group of each live PID, for processes that exit later
-    for sample in atop_samples(args.atop_dir, cutoff):
+    cgroups = CgroupCounters()
+    for sample, continuous, counted in atop_samples(args.atop_dir, cutoff):
+        usage = cgroups.interval(sample, continuous) if args.by == "unit" else None
+        if not counted:
+            continue
         hertz = sample["CPU"]["hertz"]
         start, end = sample["timestamp"] - sample["elapsed"], sample["timestamp"]
         first, last = first or start, end
@@ -296,7 +363,6 @@ def aggregate(args):
         def own(label):
             return [process for process in sample.get(label, []) if process["pid"] not in threads]
 
-        usage = cgroup_usage(sample) if args.by == "unit" else None
         if usage:
             cpu = {name: values[0] for name, values in usage.items()}
             for name, (_, read, written, _) in usage.items():
