@@ -60,7 +60,10 @@ let
   onlyoffice-pak = config.lib.sandbox.mkGui (
     { sloth, ... }:
     {
-      app.package = pkgs.onlyoffice-desktopeditors;
+      # Window manager frame instead of its own, which leaves a gap around the window unless maximized
+      app.package = config.lib.sandbox.wrapFlags pkgs.onlyoffice-desktopeditors [
+        "--system-title-bar"
+      ];
       flatpak.appId = "org.onlyoffice.desktopeditors";
       bubblewrap = {
         network = false; # Offline office suite: no direct network access
