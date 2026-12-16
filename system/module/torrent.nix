@@ -132,6 +132,7 @@ lib.mkMerge [
         after = [ "nftables.service" ];
         serviceConfig = {
           BindReadOnlyPaths = [ "${torrentResolvConf}:/etc/resolv.conf" ];
+          InaccessiblePaths = [ "-/run/nscd" ]; # Defense in depth alongside upstream RestrictAddressFamilies (no AF_UNIX)
           ReadWritePaths = [ config.services.qbittorrent.profileDir ];
           ProtectSystem = lib.mkForce "strict";
           PrivateTmp = lib.mkForce true;

@@ -39,6 +39,14 @@ check (
       check (lib.hasInfix "445" c.networking.firewall.extraInputRules) "Server with Samba enabled must allow TCP/445 on LAN in extraInputRules"
     )
   )
+  ++ lib.optionals c.isServer (
+    check (
+      lib.hasInfix "iifname !=" c.networking.firewall.extraInputRules
+      && lib.hasInfix ''"virbr*"'' c.networking.firewall.extraInputRules
+      && lib.hasInfix ''"podman*"'' c.networking.firewall.extraInputRules
+      && lib.hasInfix ''"wg*"'' c.networking.firewall.extraInputRules
+    ) "Server LAN firewall extraInputRules must exclude VPN, VM, and container interfaces"
+  )
   ++ lib.optionals c.services.chrony.enable (
     check c.services.chrony.enableNTS "chrony must authenticate time with NTS (services.chrony.enableNTS)"
   )

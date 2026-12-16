@@ -6,6 +6,7 @@
   ...
 }: # Local services: loopback-only exposure, sandboxing and fail-closed VPN killswitch binding
 let
+  qbtSvc = c.systemd.services.qbittorrent.serviceConfig;
   autobrr = c.systemd.services.autobrr.serviceConfig;
 in
 lib.optionals (!isLive) (
@@ -19,6 +20,10 @@ lib.optionals (!isLive) (
     ++ check (builtins.elem "nftables.service" (
       c.systemd.services.qbittorrent.bindsTo or [ ]
     )) "qBittorrent must bind fail-closed to nftables.service"
+    ++ check (
+      !(builtins.elem "AF_UNIX" (qbtSvc.RestrictAddressFamilies or [ "AF_UNIX" ]))
+      && builtins.elem "-/run/nscd" (qbtSvc.InaccessiblePaths or [ ])
+    ) "qBittorrent must block AF_UNIX and /run/nscd so host resolvers cannot leak DNS outside the VPN"
     ++ lib.optionals (c.torrent.interface != null) (
       check (
         (c.services.qbittorrent.serverConfig.BitTorrent.Session.Interface or "") == c.torrent.interface
@@ -55,6 +60,9 @@ lib.optionals (!isLive) (
     ++ check (
       (c.systemd.services.languagetool.serviceConfig.IPAddressDeny or "") == "any"
     ) "LanguageTool must set IPAddressDeny = any"
+    ++ check (
+      (c.systemd.services.languagetool.serviceConfig.RestrictNamespaces or false) == true
+    ) "LanguageTool must enforce RestrictNamespaces = true"
   )
   ++ lib.optionals c.services.caddy.enable (
     check (
@@ -75,10 +83,10 @@ lib.optionals (!isLive) (
     ++ check (
       (nym.environment.NYM_DNS_MODULE or "") == "systemd"
     ) "nym-vpnd must set tunnel DNS through systemd-resolved (NYM_DNS_MODULE = systemd)"
-    ++ check (builtins.elem (nymCfg.ProtectSystem or false) [
-      "full"
-      "strict"
-    ]) "nym-vpnd must set ProtectSystem = full or strict"
+    ++ check ((nymCfg.ProtectSystem or false) == "strict") "nym-vpnd must set ProtectSystem = strict"
+    ++ check (
+      (nymCfg.LogsDirectory or "") == "nym-vpnd"
+    ) "nym-vpnd must set LogsDirectory = nym-vpnd under ProtectSystem = strict"
     ++ check ((nymCfg.NoNewPrivileges or false) == true) "nym-vpnd must set NoNewPrivileges"
     ++ check ((nymCfg.DevicePolicy or "auto") == "closed") "nym-vpnd must set DevicePolicy = closed"
     ++ check (builtins.elem "-/var/lib/sops-nix" (

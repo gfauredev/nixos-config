@@ -29,6 +29,7 @@ lib.mkMerge [
       ProtectControlGroups = true;
       ProtectClock = true;
       ProtectHostname = true;
+      RestrictNamespaces = lib.mkForce true; # Override upstream module's `[ "" ]` reset
       RestrictRealtime = true;
       RestrictSUIDSGID = true;
       LockPersonality = true;

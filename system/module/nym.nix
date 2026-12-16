@@ -87,6 +87,7 @@ in
             RestartSec = 2;
             LimitCORE = 0;
             StateDirectory = "nym-vpnd";
+            LogsDirectory = "nym-vpnd";
             ConfigurationDirectory = "nym";
             AmbientCapabilities = [
               "CAP_NET_ADMIN"
@@ -102,9 +103,13 @@ in
             BindReadOnlyPaths = [ "/run/systemd/resolve/stub-resolv.conf:/etc/resolv.conf" ];
 
             # Hardening: the daemon runs as root (DAC owner of most secrets) and is network-facing prebuilt code.
-            # ProtectSystem "full" (not "strict") keeps /run writable for its fixed /run/nym-vpn.sock socket.
-            ProtectSystem = "full";
-            ReadWritePaths = [ "/etc/nym" ]; # ConfigurationDirectory: network discovery cache, global config
+            # ProtectSystem "strict" locks down /var/lib/* (including exec-mounted /var/lib/flatpak); /run stays
+            # writable for its fixed /run/nym-vpn.sock socket while more-specific InaccessiblePaths hide /run/secrets*
+            ProtectSystem = "strict";
+            ReadWritePaths = [
+              "/etc/nym" # ConfigurationDirectory: network discovery cache, global config
+              "/run" # Fixed /run/nym-vpn.sock client socket
+            ];
             ProtectHome = true;
             PrivateTmp = true;
             InaccessiblePaths = [
@@ -115,6 +120,7 @@ in
               "-/run/secrets"
               "-/run/secrets.d"
               "-/run/secrets-for-users"
+              "-/etc/nix/netrc" # Private registry / binary cache credentials
               "-/etc/secrets"
               "-/etc/shadow"
               "-/etc/ssh"
@@ -124,6 +130,11 @@ in
               "-/var/lib/caddy" # Local CA private key
               "-/var/lib/bluetooth" # Pairing keys
               "-/var/lib/fprint" # Fingerprint templates
+              "-/var/lib/flatpak" # Exec-mounted system Flatpaks
+              "-/var/lib/libvirt" # VM images and config
+              "-/var/lib/samba" # SMB credential DB
+              "-/var/lib/qBittorrent"
+              "-/var/lib/autobrr"
               "-/var/lib/systemd/credential.secret"
             ];
             NoNewPrivileges = true;
