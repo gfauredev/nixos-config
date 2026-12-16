@@ -117,20 +117,55 @@ in
       close_on_focus_loss = true;
       wrap_navigation = true;
       encrypt_sensitive_data = true;
+      search_files_in_root = true; # NOTE What this does?
       global_shortcuts.toggle = ""; # Done with Hyprland instead
-      search_files_in_root = true;
       font.normal.size = lib.mkForce 11;
       telemetry.system_info = false;
       launcher_window = {
         client_side_decorations.enabled = true;
         compact_mode.enabled = true;
-        # opacity = 0.8;
       };
       fallbacks = [
         "shortcuts:sct-ecosia"
         "files:search"
       ];
       providers = {
+        "@Gelei/bluetooth".preferences.connectionToggleable = true;
+        "@dagimg-dot/wifi-commander".preferences.network-cli-tool = "nmcli";
+        "@knoopx/nix" = {
+          # preferences = {
+          #   searchUrl = "https://search.nixos.org/backend/latest-48-nixos-unstable/_search";
+          #   homeManagerOptionsUrl = "https://home-manager-options.extranix.com/data/options-master.json";
+          # };
+          entrypoints = {
+            flake-packages.alias = "flake";
+            home-manager-options.alias = "hm";
+            options.alias = "opt";
+            packages.alias = "pkg";
+          };
+        };
+        "@luleyleo/wiktionary".preferences = {
+          source = "selected";
+          resultLanguages = "fr,en,es";
+        };
+        ai = {
+          enabled = true;
+          preferences = {
+            providers = {
+              antigravity = {
+                type = "antigravity";
+                # fields = { };
+              };
+              claude-code = {
+                type = "claude-code";
+                # fields = { };
+              };
+            };
+            defaultModel = "claude-code:default";
+            instructions = "";
+            enableTools = true;
+          };
+        };
         calculator.entrypoints.history.alias = "=";
         core.entrypoints = {
           about.enabled = false;
@@ -141,7 +176,7 @@ in
         };
         developer.enabled = false;
         dictation.preferences = {
-          model = "local=whisper-large-v3-turbo-q5_0";
+          model = "local:whisper-large-v3-turbo-q5_0";
           language = "auto";
           sound = true;
           pauseMedia = true;
@@ -156,6 +191,11 @@ in
             dir: map (name: "${dir}/${name}") indexExcludedNames
           ) indexExcludeRoots;
         };
+        notes.preferences = {
+          defaultDirectory = "~/author/vicinae-notes";
+          directories = [ ];
+          fontSize = null;
+        };
         power.entrypoints = {
           power-off.alias = "off";
           reboot.alias = "boot";
@@ -164,42 +204,13 @@ in
           enabled = false;
           entrypoints.store.enabled = false;
         };
-        snippets.enabled = false;
-        theme.enabled = false;
         shortcuts.entrypoints = shortcutAliases;
+        snippets = {
+          enabled = false;
+          preferences.enabled = false;
+        };
         system.entrypoints.run.alias = "$";
-        ai.preferences = {
-          providers = {
-            antigravity = {
-              type = "antigravity";
-              fields = { };
-            };
-            claude-code = {
-              type = "claude-code";
-              fields = { };
-            };
-          };
-          defaultModel = "claude-code=default";
-          instructions = "";
-          enableTools = true;
-        };
-        "@Gelei/bluetooth".preferences.connectionToggleable = true;
-        "@dagimg-dot/wifi-commander".preferences.network-cli-tool = "nmcli";
-        "@knoopx/nix" = {
-          preferences = {
-            searchUrl = "https://search.nixos.org/backend/latest-48-nixos-unstable/_search";
-            homeManagerOptionsUrl = "https://home-manager-options.extranix.com/data/options-master.json";
-          };
-          entrypoints = {
-            flake-packages.alias = "flake";
-            home-manager-options.options.alias = "opt";
-            packages.alias = "pkg";
-          };
-        };
-        "@luleyleo/wiktionary".preferences = {
-          source = "selected";
-          resultLanguages = "en,fr";
-        };
+        theme.enabled = false;
       };
     };
     systemd = {
