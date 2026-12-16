@@ -43,13 +43,18 @@ lib.mkIf cfg.enable {
       mount -t btrfs -o subvolid=5 ${lib.escapeShellArg config.filesystem.cryptrootDevice} /btrfs_tmp
       trap 'umount /btrfs_tmp' EXIT
 
-      # First-boot migration safety: create persist subvolume and seed existing host state if missing
+      # Create persist subvolume if missing (disko pre-creates an empty one on fresh installs)
       if [ ! -e /btrfs_tmp/persist ]; then
         btrfs subvolume create /btrfs_tmp/persist
-        if [ -d /btrfs_tmp/root ]; then
+      fi
+
+      # First-boot migration safety: seed existing host state once before archiving root
+      if [ ! -e /btrfs_tmp/persist/.impermanence-seeded ]; then
+        if [ -d /btrfs_tmp/root ] && [ ! -e /btrfs_tmp/persist/var/lib/nixos ]; then
           for rel in \
             etc/machine-id \
             etc/nix/netrc \
+            etc/nixos \
             etc/NetworkManager/system-connections \
             etc/nym \
             etc/secrets \
@@ -88,6 +93,7 @@ lib.mkIf cfg.enable {
             fi
           done
         fi
+        touch /btrfs_tmp/persist/.impermanence-seeded
       fi
 
       if [ -e /btrfs_tmp/root ]; then

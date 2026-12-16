@@ -17,7 +17,7 @@ lang: en
   - [_2._ Partition, Encrypt, Format Disks](#2-partition-encrypt-format-disks)
   - [_3._ Install from the Nix Flake](#3-install-from-the-nix-flake)
   - [_4._ Set up Secure Boot](#4-set-up-secure-boot)
-  - [_6._ Unlock the Disk with TPM2](#6-unlock-the-disk-with-tpm2)
+  - [_5._ Unlock the Disk with TPM2](#5-unlock-the-disk-with-tpm2)
 - [Other Configuration Repositories](#other-configuration-repositories)
 - [Documentation and Learning Resources](#documentation-and-learning-resources)
 
@@ -279,7 +279,7 @@ reboot (and definitively enable Secure Boot in UEFI if needed).
 
 Proper Secure Boot activation can be checked with `bootctl status`.
 
-### _6._ Unlock the Disk with TPM2
+### _5._ Unlock the Disk with TPM2
 
 > A freshly installed `disko` host unlocks automatically (via the initial
 > PCR-less TPM2 slot or dummy `"password"`).

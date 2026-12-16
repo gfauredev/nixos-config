@@ -264,7 +264,7 @@
               )
             ) systemNixosConfigs;
 
-            # Synthetic evaluations exercising opt-in private branches (trusted-networks, SMB3, torrent.interface, server OpenSSH)
+            # Synthetic evaluations exercising opt-in private branches (trusted-networks, impermanence, SMB3, torrent.interface, server OpenSSH)
             # mkOverride 900: beats module mkDefaults, yields to the private configurations mkChecks also extends
             syntheticNixosConfigs =
               lib.optionalAttrs (systemNixosConfigs ? griffin) {
@@ -281,6 +281,13 @@
                       };
                       services.samba.enable = lib.mkOverride 900 true;
                       torrent.interface = lib.mkOverride 900 "wg0-mullvad";
+                    }
+                  ];
+                };
+                griffin-impermanence = systemNixosConfigs.griffin.extendModules {
+                  modules = [
+                    {
+                      filesystem.impermanence.enable = lib.mkForce true;
                     }
                   ];
                 };

@@ -129,7 +129,7 @@ readme_section() {
   if [ -r "$readme" ]; then
     awk -v s="### $1" 'index($0, s) == 1 { p = 1 } p && /^##/ && index($0, s) != 1 { p = 0 } p' "$readme"
   else
-    warn "README not found ($readme), see https://github.com/gfauredev/nixos-config#nixos-setup-instructions"
+    warn "README not found ($readme), see https://github.com/gfauredev/nixos-config#set-up-instructions"
   fi
 }
 
@@ -372,8 +372,8 @@ notes="$etc/install-notes.md"
     printf 'check with "systemctl status home-manager-first-activation". If it failed, run as each user:\n\n%s\n' \
       "$activations"
   fi
+  readme_section "_4._"
   readme_section "_5._"
-  readme_section "_6._"
 } >"$notes"
 cat "$notes"
 ok "Notes saved on target as ${notes#/mnt}"
