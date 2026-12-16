@@ -1,7 +1,6 @@
 {
   config,
   pkgs,
-  pkgs-unstable,
   lib,
   ...
 }: # Headless base Home Manager configuration (shared by servers and desktops)
@@ -100,7 +99,7 @@ in
       imagemagick # CLI image edition
       mediainfo # info about audio or video
       exiftool # Edit EXIF
-      pkgs-unstable._7zz-rar # Extracts archives & VM disk images (qcow2/vmdk/vhd/ext4/ntfs)
+      _7zz-rar # Extracts archives & VM disk images (qcow2/vmdk/vhd/ext4/ntfs)
       samba # SMB3 client tools (`smbclient`)
       qemu-utils # Lightweight qemu-nbd / qemu-img to mount VM disk images (replaces libguestfs-with-appliance)
     ];

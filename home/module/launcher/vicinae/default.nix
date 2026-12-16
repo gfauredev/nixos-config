@@ -77,7 +77,7 @@ in
 {
   programs.vicinae = {
     enable = true;
-    package = pkgs-unstable.vicinae;
+    package = pkgs-unstable.vicinae; # Bleeding edge features wanted
 
     # No npmDepsHash: dependencies come from each package-lock.json (importNpmLock), so `nix flake update
     # vicinae-extensions` is enough to update them. Install scripts stay skipped, as buildNpmPackage's default

@@ -1,6 +1,6 @@
 {
   config,
-  pkgs-unstable,
+  pkgs-unstable, # AI evolves FAST
   ...
 }: # Local LLM inference, STT & Bubblewrap-sandboxed coding agents
 let
@@ -186,7 +186,7 @@ in
     claude-sandboxed # Sandboxed Claude Code coding agent CLI
     claude-agent-acp-sandboxed # Sandboxed Claude Code ACP adapter (Vicinae AI)
     codex-sandboxed # Sandboxed OpenAI Codex coding agent CLI
-    pkgs-unstable.llama-cpp
-    pkgs-unstable.whisper-cpp # STT
+    # llama-cpp
+    # whisper-cpp # STT
   ];
 }

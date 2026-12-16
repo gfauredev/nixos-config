@@ -88,7 +88,7 @@ in
 {
   programs.helix = {
     enable = true;
-    package = pkgs-unstable.helix;
+    package = pkgs-unstable.helix; # Bleeding edge features wanted
     defaultEditor = true;
     extraPackages = config.editor.commonPackages ++ [
       hx-blame

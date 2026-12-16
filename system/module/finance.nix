@@ -16,7 +16,7 @@ lib.mkMerge [
     services = {
       actual = {
         enable = true; # Finances software (needs HTTPS for Bank Sync)
-        package = pkgs-unstable.actual-server;
+        package = pkgs-unstable.actual-server; # Latest bank sync wanted
         settings = {
           hostname = "127.0.0.1";
           port = 3000;

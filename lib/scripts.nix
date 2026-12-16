@@ -1,7 +1,6 @@
 {
   lib,
   pkgs,
-  pkgs-unstable,
 }:
 let
   inherit (import ./default.nix { inherit lib; }) readScript;
@@ -16,7 +15,7 @@ in
   extract = pkgs.writeShellApplication {
     name = "ex";
     runtimeInputs = with pkgs; [
-      pkgs-unstable._7zz-rar
+      _7zz-rar
       brotli
       bzip2
       coreutils

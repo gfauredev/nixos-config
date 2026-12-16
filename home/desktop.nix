@@ -1,7 +1,6 @@
 {
   config,
   pkgs,
-  pkgs-unstable,
   lib,
   ...
 }: # Desktop GUI Home Manager layer (imported by PCs/laptops)
@@ -68,7 +67,7 @@ let
     {
       # Keep Signal's SQLCipher key inside its isolated config dir (on LUKS2 FDE)
       # rather than granting unrestricted org.freedesktop.secrets access to GNOME Keyring
-      app.package = wrapFlags pkgs-unstable.signal-desktop [ "--password-store=basic" ];
+      app.package = wrapFlags pkgs.signal-desktop [ "--password-store=basic" ];
       flatpak.appId = "org.signal.Signal";
       bubblewrap = {
         sockets.pipewire = true;
@@ -89,7 +88,7 @@ let
     { sloth, ... }:
     {
       # Proton Pass encrypts its vault with Proton account keys; avoid exposing full GNOME Keyring
-      app.package = wrapFlags pkgs-unstable.proton-pass [ "--password-store=basic" ];
+      app.package = wrapFlags pkgs.proton-pass [ "--password-store=basic" ];
       flatpak.appId = "me.proton.Pass";
       bubblewrap.bind.rw = [
         (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/Proton Pass"))
@@ -101,7 +100,7 @@ let
   proton-authenticator-sandboxed = mkGui (
     { sloth, ... }:
     {
-      app.package = pkgs-unstable.proton-authenticator;
+      app.package = pkgs.proton-authenticator;
       flatpak.appId = "me.proton.Authenticator";
       # Never grant unrestricted org.freedesktop.secrets; keep vault/keyring isolated to this app's dirs
       bubblewrap.bind.rw = [
@@ -124,9 +123,6 @@ in
     ./module/launcher # Quick keyboard launcher(s)
   ];
 
-  # Heavy desktop LSPs/runtimes (kept off headless servers like cerberus)
-  # Deno (used for Markdown formatting) and ltex-ls-plus (embedded JVM
-  # alongside pkgs-unstable.signal-cli) trade closure size for editor ergonomics
   editor.commonPackages = with pkgs; [
     deno # Runtime for LSPs and formatters
     ltex-ls-plus # Text grammar checker LSP using embedded LanguageTool (Java, slow)
@@ -284,7 +280,7 @@ in
       # Audio & media controls required by Wayland/Hyprland bindings on every PC
       playerctl
       qpwgraph # PipeWire router
-      pkgs-unstable.pwvucontrol # GUI PipeWire volume control
+      pwvucontrol # GUI PipeWire volume control
       bottles-sandboxed # Sandboxed wine management
     ] # Passwords & Secrets
     ++ [
@@ -294,7 +290,7 @@ in
     ] # Messaging & Social
     ++ [
       signal-sandboxed # Sandboxed secure messaging GUI
-      pkgs-unstable.signal-cli # Secure messaging CLI (JVM kept off headless servers)
+      signal-cli # Secure messaging CLI (JVM kept off headless servers)
     ];
 
   services = {

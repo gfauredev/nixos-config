@@ -1,7 +1,6 @@
 {
   config,
   pkgs,
-  pkgs-unstable,
   ...
 }: # VPN GUI & CLI clients
 let
@@ -22,7 +21,7 @@ let
   tor-browser-sandboxed = mkMinimalGui (
     { sloth, ... }:
     {
-      app.package = pkgs-unstable.tor-browser;
+      app.package = pkgs.tor-browser;
       flatpak.appId = "org.torproject.torbrowser";
       bubblewrap = {
         bind.rw = [
@@ -34,7 +33,7 @@ let
   );
 in
 {
-  home.packages = with pkgs-unstable; [
+  home.packages = with pkgs; [
     # VPN clients talk to host system D-Bus (NetworkManager) / nym-vpnd socket to manage tunnels
     nym-vpn-app # Nym mixnet / multi-hop AmneziaWG desktop VPN client
     nym-wallet # Nym desktop wallet (tokens, delegation, mixnode bonding)

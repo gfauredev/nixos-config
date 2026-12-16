@@ -1,15 +1,12 @@
 {
   pkgs,
-  pkgs-unstable,
   lib,
   ...
 }: # Live ISO to install NixOS
 let
-  # NOTE: Live ISO intentionally shares pkgs-unstable.helix (via system/default.nix) and pkgs-unstable._7zz-rar (via lib/scripts.nix),
-  # accepting a dual nixpkgs/unstablepkgs closure in exchange for parity with installed hosts.
   commonLib = import ../lib { inherit lib; };
   inherit (commonLib) readScript swapfileInstructions;
-  inherit (import ../lib/scripts.nix { inherit lib pkgs pkgs-unstable; })
+  inherit (import ../lib/scripts.nix { inherit lib pkgs; })
     dateEdit
     extract
     usbMount
