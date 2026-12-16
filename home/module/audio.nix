@@ -16,8 +16,8 @@
 
   home.packages = with pkgs; [
     pipewire.jack # PipeWire JACK CLI tools
-    wiremix # TUI mixer
-    coppwr # TEST
+    # wiremix # TUI mixer
+    # coppwr # To TEST
     ardour # Full fledged digital audio workstation
     # bespokesynth # Software modular synth, controllers support
     carla # VST Host & audio router
@@ -56,17 +56,11 @@
     # alsa-scarlett-gui
   ];
 
-  # home.file = with config.lib.file; {
-  #   ".local/share/vital".source = mkOutOfStoreSymlink "${config.user.home}/…/vital/";
-  # };
-
   xdg.desktopEntries.carla = {
     name = "Carla";
     genericName = "Audio Plugin Host";
     comment = "Carla audio plugin host (PipeWire JACK wrapper)";
-    # genericName[fr] = "Hôte de greffon Carla";
-    # comment[fr] = "Hôte de greffon audio";
-    exec = "${pkgs.pipewire.jack}/bin/pw-jack carla %u"; # FIX Find PW’s JACK
+    exec = "${pkgs.pipewire.jack}/bin/pw-jack carla %u";
     icon = "carla";
     terminal = false;
     type = "Application";

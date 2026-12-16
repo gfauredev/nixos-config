@@ -48,11 +48,7 @@ in
     };
 
   config = {
-    home.packages = with pkgs; [
-      xournalpp # Handwriting notetaking
-      # rnote # Modern handwriten note taking app
-    ];
-
+    home.packages = [ pkgs.rnote ]; # Modern handwritten note taking app
     programs = {
       thunderbird = {
         enable = false;
