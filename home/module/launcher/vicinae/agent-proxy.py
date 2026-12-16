@@ -29,6 +29,8 @@ MCP_REQUESTS = frozenset({"initialize", "ping", "tools/list", "tools/call"})
 MCP_NOTIFICATIONS = frozenset({"notifications/initialized", "notifications/cancelled"})
 BLOCKED = "(blocked by the agent sandbox)"  # Spaces & parentheses: never a valid Vicinae tool id
 MAX_FRAME = 16 * 1024 * 1024  # Bound memory use per frame
+MAX_PENDING_LISTS = 1024  # Cap in-flight tools/list requests per connection
+MAX_ID_LEN = 256  # Reject oversized JSON-RPC ids in tools/list tracking
 HEADER = struct.Struct("=I")
 UPSTREAM = os.path.join(os.environ["XDG_RUNTIME_DIR"], "vicinae", "vicinae.sock")
 SD_LISTEN_FDS_START = 3
@@ -79,7 +81,12 @@ def vet_mcp(text: str, pending_lists: set) -> str | None:
             out["method"] = BLOCKED  # Answered with "Method not found"
             return encode(out)
         if method == "tools/list":
-            pending_lists.add(encode(msg["id"]))
+            key = encode(msg["id"])
+            if len(key) > MAX_ID_LEN:
+                raise Rejected("tools/list id too long")
+            if len(pending_lists) >= MAX_PENDING_LISTS and key not in pending_lists:
+                raise Rejected("too many pending tools/list requests")
+            pending_lists.add(key)
         if method == "tools/call":
             params = msg.get("params")
             name = params.get("name") if isinstance(params, dict) else None
@@ -179,6 +186,7 @@ async def handle(client_reader, client_writer):
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
         task.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
     for task in done:
         exc = task.exception()
         if isinstance(exc, Rejected):

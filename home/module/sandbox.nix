@@ -260,7 +260,7 @@ let
         ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
         meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
         ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
-        ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
+        ip6 daddr { ::/128, 100::/64, 64:ff9b::0.0.0.0/104, 64:ff9b::10.0.0.0/104, 64:ff9b::100.64.0.0/106, 64:ff9b::127.0.0.0/104, 64:ff9b::169.254.0.0/112, 64:ff9b::172.16.0.0/108, 64:ff9b::192.0.0.0/120, 64:ff9b::192.168.0.0/112, 64:ff9b::198.18.0.0/111, 64:ff9b::224.0.0.0/100, 64:ff9b::240.0.0.0/100, 64:ff9b:1::/48, fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
       }
     }
   '';
@@ -505,7 +505,7 @@ in
             runtimePath = what: path: ''"$XDG_RUNTIME_DIR/"${lib.escapeShellArg (safeRelPath what path)}'';
             socketBinds = lib.concatMapStrings (
               sock:
-              "\n  work_dir_binds+=(--bind-try ${runtimePath "workDirs socket source" sock.source} ${runtimePath "workDirs socket target" sock.target})"
+              "\n  work_dir_binds+=(--ro-bind-try ${runtimePath "workDirs socket source" sock.source} ${runtimePath "workDirs socket target" sock.target})"
             ) (entry.sockets or [ ]);
           in
           ''
@@ -657,7 +657,7 @@ in
               ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
               meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
           ''${lan_allow_rules}    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
-              ip6 daddr { fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
+              ip6 daddr { ::/128, 100::/64, 64:ff9b::0.0.0.0/104, 64:ff9b::10.0.0.0/104, 64:ff9b::100.64.0.0/106, 64:ff9b::127.0.0.0/104, 64:ff9b::169.254.0.0/112, 64:ff9b::172.16.0.0/108, 64:ff9b::192.0.0.0/120, 64:ff9b::192.168.0.0/112, 64:ff9b::198.18.0.0/111, 64:ff9b::224.0.0.0/100, 64:ff9b::240.0.0.0/100, 64:ff9b:1::/48, fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
             }
           }
           EOF
@@ -710,7 +710,9 @@ in
             --bind "$pwd_real" "$pwd_real"
             --chdir "$pwd_real"
           )
-          bwrap_args+=("''${work_dir_binds[@]}")
+          if [ "''${#work_dir_binds[@]}" -gt 0 ]; then
+            bwrap_args+=(--setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" "''${work_dir_binds[@]}")
+          fi
 
           # Explicit environment allowlist (prevents leaking direnv / .env / shell secrets)
           allowed_vars=(
@@ -746,7 +748,47 @@ in
           # - All other hidden files, directories, sockets, FIFOs, and in-tree symlink targets are shadowed
           dotfiles_before=$(mktemp)
           dotfiles_after=$(mktemp)
-          trap 'rm -f "$dotfiles_before" "$dotfiles_after"' EXIT
+          session_stamp=""
+          session_started=0
+          # shellcheck disable=SC2329
+          cleanup() {
+            if [ "$session_started" -eq 1 ]; then
+              # Warn if the agent created new hidden entries (e.g. .helix/languages.toml, .envrc, .pre-commit-config.yaml)
+              find "$pwd_real" -mindepth 1 \
+                \( -type d \( -name node_modules -o -name target -o -name __pycache__ \) -prune \) -o \
+                \( -name '.*' -prune -print \) | LC_ALL=C sort > "$dotfiles_after" || true
+              new_dotfiles=$(LC_ALL=C comm -13 "$dotfiles_before" "$dotfiles_after" || true)
+              if [ -n "$new_dotfiles" ]; then
+                printf '\nWARN (%s): new hidden path(s) created in workspace (inspect before opening in hx/direnv/git):\n%s\n' \
+                  "${prog}" "$new_dotfiles" >&2
+              fi
+
+              # direnv trusts only the .envrc content, but `use flake` evaluates flake.nix/devShell shellHook
+              # unsandboxed on the next `cd`: revoke every ancestor allow when the agent touched Nix env files
+              changed_env=$(find "$pwd_real" -mindepth 1 \
+                \( -type d \( -name node_modules -o -name target -o -name __pycache__ -o -name '.*' \) -prune \) -o \
+                \( \( -type f -o -type l \) \( -name '*.nix' -o -name flake.lock -o -name 'devenv.*' -o -name devshell.toml \) \
+                -cnewer "$session_stamp" -print \) 2>/dev/null || true)
+              if [ -n "$changed_env" ]; then
+                rc_dir="$pwd_real"
+                while [ "$rc_dir" != "$home_real" ] && [ "$rc_dir" != / ]; do
+                  if [ -f "$rc_dir/.envrc" ]; then
+                    direnv deny "$rc_dir/.envrc" 2>/dev/null || true
+                    printf '\nWARN (%s): Nix environment file(s) changed, direnv allow revoked for %s (review, then run "direnv allow"):\n%s\n' \
+                      "${prog}" "$rc_dir/.envrc" "$changed_env" >&2
+                  fi
+                  rc_dir=$(dirname -- "$rc_dir")
+                done
+              fi
+            fi
+            rm -f "$dotfiles_before" "$dotfiles_after" "$session_stamp"
+          }
+          trap cleanup EXIT
+          # Do not trap INT: Bash's WCE runs EXIT cleanup if the agent dies on SIGINT, while preserving exit 0
+          # when an interactive agent catches Ctrl-C (e.g. cancelling a prompt) and exits normally later
+          trap 'exit 129' HUP
+          trap 'exit 143' TERM
+
           while IFS= read -r -d "" entry; do
             printf '%s\n' "$entry" >> "$dotfiles_before"
             base=$(basename -- "$entry")
@@ -790,11 +832,11 @@ in
               \( -name '.*' -prune -print0 \)
           )
           LC_ALL=C sort -o "$dotfiles_before" "$dotfiles_before"
-          # Reference time for the direnv check below (compared to ctime, which the agent cannot backdate)
+          # Reference time for the direnv check in cleanup() (compared to ctime, which the agent cannot backdate)
           session_stamp=$(mktemp)
-          trap 'rm -f "$dotfiles_before" "$dotfiles_after" "$session_stamp"' EXIT
 
           # Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
+          session_started=1
           rc=0
           # shellcheck disable=SC2016
           pasta "''${pasta_args[@]}" -- sh -eu -c '
@@ -802,35 +844,6 @@ in
             shift
             exec bwrap "$@"
           ' _ "$nft_rules" "''${bwrap_args[@]}" -- "${exe}" "$@" || rc=$?
-
-          # Warn if the agent created new hidden entries (e.g. .helix/languages.toml, .envrc, .pre-commit-config.yaml)
-          find "$pwd_real" -mindepth 1 \
-            \( -type d \( -name node_modules -o -name target -o -name __pycache__ \) -prune \) -o \
-            \( -name '.*' -prune -print \) | LC_ALL=C sort > "$dotfiles_after" || true
-          new_dotfiles=$(LC_ALL=C comm -13 "$dotfiles_before" "$dotfiles_after" || true)
-          if [ -n "$new_dotfiles" ]; then
-            printf '\nWARN (%s): new hidden path(s) created in workspace (inspect before opening in hx/direnv/git):\n%s\n' \
-              "${prog}" "$new_dotfiles" >&2
-          fi
-
-          # direnv trusts only the .envrc content, but `use flake` evaluates flake.nix/devShell shellHook
-          # unsandboxed on the next `cd`: revoke the allow when the agent touched Nix environment files
-          changed_env=$(find "$pwd_real" -mindepth 1 \
-            \( -type d \( -name node_modules -o -name target -o -name __pycache__ -o -name '.*' \) -prune \) -o \
-            \( -type f \( -name '*.nix' -o -name flake.lock -o -name 'devenv.*' -o -name devshell.toml \) \
-            -cnewer "$session_stamp" -print \) 2>/dev/null || true)
-          if [ -n "$changed_env" ]; then
-            rc_dir="$pwd_real"
-            while [ "$rc_dir" != "$home_real" ] && [ "$rc_dir" != / ]; do
-              if [ -f "$rc_dir/.envrc" ]; then
-                direnv deny "$rc_dir/.envrc" 2>/dev/null || true
-                printf '\nWARN (%s): Nix environment file(s) changed, direnv allow revoked for %s (review, then run "direnv allow"):\n%s\n' \
-                  "${prog}" "$rc_dir/.envrc" "$changed_env" >&2
-                break
-              fi
-              rc_dir=$(dirname -- "$rc_dir")
-            done
-          fi
           exit "$rc"
         '';
       };
