@@ -2,6 +2,12 @@
 
 Energy per program is an estimate: CPU package energy above the idle floor in each atop
 interval, split by each program's share of the CPU time used during that interval.
+
+By unit, CPU time, disk and memory come from the kernel's cgroup counters, which include
+every thread and child of a unit, even short-lived ones: disk is block I/O, writeback
+included, and memory leaves out page cache. "kernel" is what no unit accounts for: kernel
+threads, interrupts, and I/O and memory charged to no cgroup. Network is always per process
+(netatop), and so is everything by process name.
 """
 
 import argparse
@@ -61,7 +67,11 @@ def unit_name(cgroup):
         return "unknown"
     if cgroup == "/":  # Kernel threads, nothing else on a systemd system
         return "kernel"
-    unit = cgroup.rstrip("/").rsplit("/", 1)[-1]
+    parts = cgroup.strip("/").split("/")
+    units = [part for part in parts if re.search(r"\.(scope|service|slice)$", part)]
+    unit = units[-1] if units else parts[-1]  # Not a sub-cgroup a unit made for itself
+    if unit.endswith(".slice"):  # Units that ended during the interval, by cgroup counters
+        return unit
     unit = re.sub(r"(@[^.]*)?\.(scope|service|slice)$", "", unit)
     unit = re.sub(r"-([0-9a-f]{6,}|\d+)$", "", unit)  # app-…-<random>.scope, session-3.scope
     unit = re.sub(r"^app-(Hyprland-)?", "", unit)
@@ -128,7 +138,7 @@ def atop_samples(atop_dir, cutoff):
         if not in_period(path, "atop", cutoff):
             continue
         result = subprocess.run(
-            [ATOP, "-r", str(path), "-J", "CPU,PRG,PRC,PRM,PRD,PRN"],
+            [ATOP, "-r", str(path), "-J", "CPU,MEM,CGR,PRG,PRC,PRM,PRD,PRN"],
             capture_output=True,
             text=True,
         )
@@ -222,6 +232,46 @@ def group_names(sample, by, seen):
     return names, threads
 
 
+def cgroup_usage(sample):
+    """Per-unit CPU seconds, disk bytes read and written, and memory of a sample, by cgroup.
+
+    cgroup v2 counters include descendants, so each cgroup keeps what its children don't
+    account for: its own processes, and children removed during the interval. The root
+    cgroup counts the whole system, so what it keeps is the kernel's own work. None if atop
+    recorded no cgroups (atop < 2.11, cgroup v1).
+    """
+    cgroups = {cgroup["path"]: cgroup for cgroup in sample.get("CGR", [])}
+    if "/" not in cgroups:
+        return None
+
+    def defined(*values):
+        return all(value is not None and value >= 0 for value in values)
+
+    def metrics(cgroup):
+        cpu = (cgroup["utime"] + cgroup["stime"]) / 1e6 if defined(cgroup["utime"], cgroup["stime"]) else 0
+        disk = [cgroup[field] if defined(cgroup[field]) else 0 for field in ("diskrbytes", "diskwbytes")]
+        current, cache = cgroup["memcurrent"], cgroup["memfile"] - cgroup["memshmem"]
+        memory = current - max(cache, 0) if defined(current, cgroup["memfile"]) else 0
+        return [cpu, *disk, memory]
+
+    remaining = {path: metrics(cgroup) for path, cgroup in cgroups.items()}
+    system = sample.get("MEM")
+    if system:  # The root has no memory counters: take used memory without page cache
+        remaining["/"][3] = (
+            system["physmem"] - system["freemem"] - system["buffermem"] - system["cachemem"] + system["shmem"]
+        )
+    for path, cgroup in cgroups.items():
+        if path != "/":
+            parent = remaining.get(path.rsplit("/", 1)[0] or "/")
+            if parent:
+                parent[:] = [total - used for total, used in zip(parent, metrics(cgroup))]
+    usage = defaultdict(lambda: [0.0] * 4)
+    for path, values in remaining.items():
+        total = usage[unit_name(path)]
+        total[:] = [subtotal + max(value, 0) for subtotal, value in zip(total, values)]
+    return usage
+
+
 def aggregate(args):
     cutoff = datetime.datetime.now().timestamp() - args.days * 86400
     segments = load_power(args.power_dir, cutoff)
@@ -246,27 +296,38 @@ def aggregate(args):
         def own(label):
             return [process for process in sample.get(label, []) if process["pid"] not in threads]
 
-        ticks = defaultdict(float)
-        for process in own("PRC"):
-            ticks[key(process)] += process["utime"] + process["stime"]
-        total_ticks = sum(ticks.values())
+        usage = cgroup_usage(sample) if args.by == "unit" else None
+        if usage:
+            cpu = {name: values[0] for name, values in usage.items()}
+            for name, (_, read, written, _) in usage.items():
+                groups[name]["read"] += read
+                groups[name]["write"] += written
+        else:
+            cpu = defaultdict(float)
+            for process in own("PRC"):
+                cpu[key(process)] += (process["utime"] + process["stime"]) / hertz
+            for pid, (read, written) in disk.interval(sample, threads).items():
+                name = names.get(pid, str(pid))
+                groups[name]["read"] += read
+                groups[name]["write"] += written
+        total_cpu = sum(cpu.values())
         joules, seconds = energy_between(segments, start, end)
         active = max(joules - floor * seconds, 0.0)
-        for name, used in ticks.items():
-            groups[name]["cpu"] += used / hertz
-            if total_ticks:
-                groups[name]["energy"] += active * used / total_ticks
-        for pid, (read, written) in disk.interval(sample, threads).items():
-            name = names.get(pid, str(pid))
-            groups[name]["read"] += read
-            groups[name]["write"] += written
+        for name, used in cpu.items():
+            groups[name]["cpu"] += used
+            if total_cpu:
+                groups[name]["energy"] += active * used / total_cpu
         for process in own("PRN"):
             netatop = True
             groups[key(process)]["sent"] += int(process["tcpssz"]) + int(process["udpssz"])
             groups[key(process)]["received"] += int(process["tcprsz"]) + int(process["udprsz"])
         rss = defaultdict(float)
-        for process in own("PRM"):
-            rss[key(process)] += process["rmem"] * 1024
+        if usage:
+            for name, values in usage.items():
+                rss[name] = values[3]
+        else:
+            for process in own("PRM"):
+                rss[key(process)] += process["rmem"] * 1024
         for name, size in rss.items():
             if size:
                 present[name] += 1

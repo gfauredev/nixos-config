@@ -109,6 +109,11 @@ in
       };
     };
     tmpfiles.rules = [ "d ${powerLogDir} 0755 root root m:${toString retentionDays}d" ]; # By modification time
+
+    # Per-unit block I/O counters for user session apps too (resource-report): system units already
+    # have them (NixOS DefaultIOAccounting), but user@.service has no io controller to hand down
+    services."user@".serviceConfig.Delegate = "pids memory cpu io"; # Upstream: pids memory cpu
+    user.settings.Manager.DefaultIOAccounting = true;
   };
 
   environment.systemPackages = [ resource-report ];
