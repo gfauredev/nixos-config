@@ -129,14 +129,19 @@ like [Ventoy]).
 
 Its `cfg` command performs a non-interactive installation for a disko-configured
 host of this flake (embedded at `/etc/nix-flake`): run `cfg` with no arguments
-to list available hosts and usage (`cfg [--cache DIR] [--age-key FILE] HOST
-[FLAKE]`). It verifies that the host’s configured disko target disk matches the
-machine, wipes and formats it with disko, generates `hardware-configuration.nix`,
-creates Secure Boot keys, installs the given `--age-key` (or generates a new
-one), runs `nixos-install`, installs all Home Manager homes for first-boot
-activation, saves post-install notes in `/etc/nixos/install-notes.md`
-(`/persist/etc/nixos/` with root impermanence), and unmounts `/mnt`. Helix has
-the same settings and bépo keymap as in homes.
+to list available hosts and usage
+(`cfg [--cache DIR] [--age-key FILE] HOST [FLAKE]`).
+
+1. Verifies that the host’s configured disko target disk matches the machine
+2. Wipes and formats it with disko
+3. Generates `hardware-configuration.nix`
+4. Creates Secure Boot keys, installs the given `--age-key` (or generates a new
+   one)
+5. Runs `nixos-install`
+6. Installs all Home Manager homes for first-boot activation
+7. Saves post-install notes in `/etc/nixos/install-notes.md`
+   (`/persist/etc/nixos/` with root impermanence)
+8. Unmounts `/mnt`
 
 To install without any network, also export a signed binary cache of every
 system (and its disko script), every home, and the flake with all its inputs
@@ -188,11 +193,11 @@ Then host’s disko script can be run, **wiping entire disk without
 confirmation**. It is completely non-interactive: when a TPM2 chip is present, a
 throwaway random key formats LUKS2, enrolls a TPM2-only slot (no PIN, no PCR
 binding yet so first boot and Secure Boot enrollment unlock unattended), and
-wipes the throwaway slot; otherwise it formats with dummy passphrase `"password"`
-to replace after boot. In either case, run `tpm-reenroll` from the booted system
-in [_6._](#6-unlock-the-disk-with-tpm2) to enroll a recovery key, harden TPM2 to
-PCR 7+15, optionally add a PIN (`--pin`/`--no-pin`), and remove any dummy
-password.
+wipes the throwaway slot; otherwise it formats with dummy passphrase
+`"password"` to replace after boot. In either case, run `tpm-reenroll` from the
+booted system in [_6._](#6-unlock-the-disk-with-tpm2) to enroll a recovery key,
+harden TPM2 to PCR 7+15, optionally add a PIN (`--pin`/`--no-pin`), and remove
+any dummy password.
 
 ```sh
 DISKO=$(nix build --no-link --print-out-paths '/etc/nix-flake#nixosConfigurations.HOST.config.system.build.diskoScript')
@@ -305,9 +310,9 @@ enablement can be checked with `bootctl status`.
 
 ### _6._ Unlock the disk with TPM2
 
-Once Secure Boot is enforced, harden the LUKS2 volume with `tpm-reenroll`
-(pass `--pin` to require a PIN, or `--no-pin` to stay TPM2-only; defaults to
-PIN on PCs and no PIN on servers). On a freshly installed disko host, it unlocks
+Once Secure Boot is enforced, harden the LUKS2 volume with `tpm-reenroll` (pass
+`--pin` to require a PIN, or `--no-pin` to stay TPM2-only; defaults to PIN on
+PCs and no PIN on servers). On a freshly installed disko host, it unlocks
 automatically (via the initial PCR-less TPM2 slot or dummy `"password"`),
 enrolls a recovery key first (store it safely in your password manager), binds
 TPM2 to PCR 7 (Secure Boot state and keys) + PCR 15 = 0 (no volume unlocked yet
@@ -409,11 +414,15 @@ mkpasswd -m yescrypt
 - [Noogle search engine](https://noogle.dev)
 - [Global Nix options search engine](https://searchix.alanpearce.eu/all/search)
 - [NixOS and flakes](https://nixos-and-flakes.thiscute.world/nixos-with-flakes/nixos-flake-configuration-explained)
+  - <https://nixos-and-flakes.thiscute.world/other-usage-of-flakes>
 - [NixOS starter flake configs](https://github.com/Misterio77/nix-starter-configs)
+  - <https://github.com/Misterio77/nix-config/blob/main/flake.nix>
 - [Hlissner’s config](https://github.com/hlissner/dotfiles)
 - [Gvolpe’s flake article](https://gvolpe.com/blog/private-flake)
+  - <https://github.com/gvolpe/nix-config/blob/master/flake.nix>
 - [Yelite’s cfg article](https://greenfield.blog/posts/private-nix-flake-with-public-subtree)
 - [Mitchellh’s config](https://github.com/mitchellh/nixos-config)
+- <https://determinate.systems/posts/extending-nixos-configurations>
 
 [Config]: https://github.com/gfauredev/nixos-config
 [Repository]: https://github.com/gfauredev/nixos-config
