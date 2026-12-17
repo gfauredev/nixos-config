@@ -1,17 +1,12 @@
 {
   description = "Example Private Nix Configurations Flake";
   inputs = {
-    public.url = "git+https://github.com/gfauredev/nixos-config"; # Most of config in this public Git repo
-    sops-nix = {
-      url = "github:Mic92/sops-nix"; # Encrypted secrets management
-      inputs.nixpkgs.follows = "public/nixpkgs";
-    };
+    public.url = "git+https://github.com/gfauredev/nixos-config"; # Most of config in this public Git repo (brings sops-nix)
   };
   outputs =
     {
       self,
       public,
-      sops-nix,
     }:
     let
       user-def = import ./user.nix; # Common users configurations
@@ -30,14 +25,13 @@
           map (hostName: {
             name = hostName;
             value = extendSystem hostName [
-              sops-nix.nixosModules.sops # Decrypt secrets from ./secret/secret.yaml
-              ./system/sops.nix # Encrypted user passwords (hashedPasswordFile)
+              { secrets.sopsFile = ./secret/secret.yaml; } # Encrypted user passwords & secrets (public system/module/sops.nix)
             ];
           }) hostNames
         ))
         // {
           # WARN Embeds private `self` into the Live ISO (secrets remain SOPS-encrypted,
-          # sops-nix is omitted from `live` so no host decryption keys are embedded); keep USB media secured
+          # `live` sets no secrets.sopsFile so no host decryption keys are embedded); keep USB media secured
           live = extendSystem "live" [
             { environment.etc.nix-flake.source = self; } # Include this repo
           ];

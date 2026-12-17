@@ -22,6 +22,8 @@
         home-manager.follows = "home-manager"; # Follow Home Manager
       };
     };
+    sops-nix.url = "github:Mic92/sops-nix"; # Encrypted secrets management
+    sops-nix.inputs.nixpkgs.follows = "nixpkgs"; # Follow NixOS Stable
     vicinae-extensions = {
       url = "github:vicinaehq/extensions"; # Locked in flake.lock, updated with the other inputs (no npm hash)
       flake = false;
@@ -39,6 +41,7 @@
       nixpak,
       stylix,
       impermanence,
+      sops-nix,
       vicinae-extensions,
     }:
     let
@@ -173,7 +176,7 @@
           userDef ? user-def,
           extraModules ? [
             ./private/system
-            # Public flake example omits sops-nix; real private flakes pass their own extraModules with sops-nix hashedPasswordFile
+            # Public flake example sets no secrets.sopsFile; real private flakes set it (system/module/sops.nix) for hashedPasswordFile
             { users.allowNoPasswordLogin = lib.mkDefault true; }
           ],
         }:
@@ -184,6 +187,7 @@
               nixpkgs.pkgs = perSystem.${host.system}.pkgs;
               user-def = userDef;
             }
+            sops-nix.nixosModules.sops # Inert until secrets.sopsFile is set (system/module/sops.nix)
           ]
           ++ host.nixosModules
           ++ extraModules;
@@ -264,7 +268,7 @@
               )
             ) systemNixosConfigs;
 
-            # Synthetic evaluations exercising opt-in private branches (trusted-networks, impermanence, SMB3, torrent.interface, server OpenSSH)
+            # Synthetic evaluations exercising opt-in private branches (trusted-networks, impermanence + SOPS, SMB3, torrent.interface, server OpenSSH)
             # mkOverride 900: beats module mkDefaults, yields to the private configurations mkChecks also extends
             syntheticNixosConfigs =
               lib.optionalAttrs (systemNixosConfigs ? griffin) {
@@ -288,6 +292,7 @@
                   modules = [
                     {
                       filesystem.impermanence.enable = lib.mkForce true;
+                      secrets.sopsFile = lib.mkOverride 900 ./private/secret/secret.yaml; # Example SOPS file
                     }
                   ];
                 };

@@ -318,6 +318,11 @@ in the example [`private/`](./private/).
 
 User passwords are stored encrypted with
 [sops-nix](https://github.com/Mic92/sops-nix), for which keys must be set up.
+The public [`system/module/sops.nix`](./system/module/sops.nix) wires it once
+the private flake sets `secrets.sopsFile` for its hosts (as in
+[`private/flake.nix`](./private/flake.nix)), so private modules only declare
+their extra `sops.secrets` (Wi-Fi PSKs…, see
+[`private/system/default.nix`](./private/system/default.nix)).
 
 ```sh
 # Generate a root-only host age key and print its public key

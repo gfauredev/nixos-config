@@ -176,6 +176,12 @@ in
         description = "DNS server IPs written to the isolated torrent-stack resolv.conf (routed strictly inside the VPN tunnel; override to a single VPN DNS IP in private config)";
       };
     };
+    secrets.sopsFile = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = lib.literalExpression "./secret/secret.yaml";
+      description = "SOPS-encrypted secrets file (set by the private flake for real hosts, null on the live ISO): enables sops-nix with the host age key and provisions users' hashedPasswordFile from its `user-password/<name>` keys";
+    };
     dns.privateDomains = mkOption {
       type = types.listOf (types.strMatching "^[a-zA-Z0-9.-]+$");
       default = [ ];

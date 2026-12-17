@@ -19,6 +19,24 @@ _: {
   #   interfaces = [ "wg0" ];
   # };
 
+  # Wi-Fi with an encrypted PSK: add `wifi.home: <psk>` with `sops secret/secret.yaml`, never written to a profile
+  # file (nm-file-secret-agent hands it to NetworkManager on demand). mkIf: the live ISO sets no secrets.sopsFile
+  # (needs `{ config, lib, ... }:` above instead of `_:`)
+  # sops.secrets."wifi/home" = lib.mkIf (config.secrets.sopsFile != null) { };
+  # networking.networkmanager.ensureProfiles = {
+  #   profiles.home-wifi = {
+  #     connection = { id = "home-wifi"; type = "wifi"; };
+  #     wifi.ssid = "Home Wi-Fi";
+  #     wifi-security = { key-mgmt = "wpa-psk"; psk-flags = 1; }; # 1: agent-owned, provided by the secret agent
+  #   };
+  #   secrets.entries = lib.optional (config.secrets.sopsFile != null) {
+  #     matchId = "home-wifi";
+  #     matchSetting = "wifi-security";
+  #     key = "psk";
+  #     file = config.sops.secrets."wifi/home".path;
+  #   };
+  # };
+
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved
   # dns.privateDomains = [ "corp.example.com" ];
 

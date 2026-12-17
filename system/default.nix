@@ -81,6 +81,7 @@ in
 {
   imports = [
     ./options.nix
+    ./module/sops.nix # Encrypted secrets (only active when secrets.sopsFile is set)
   ];
 
   nix.settings = {

@@ -5,7 +5,7 @@ rec {
       home = "/home/${name}"; # Used by Home-Manager before NixOS sets it
       uid = 1000; # Pinned for NixOS and Home-Manager alike (names per-user dirs like .Trash-1000)
       isNormalUser = true;
-      # Password hash is encrypted in private/secret/secret.yaml and provisioned via hashedPasswordFile in private/system/sops.nix
+      # Password hash is encrypted in private/secret/secret.yaml and provisioned via hashedPasswordFile in system/module/sops.nix (public), enabled by secrets.sopsFile in private/flake.nix
       description = "Guilhem Fauré"; # Myself
       homeMode = "700"; # No permissions for others
       useDefaultShell = true; # The only one allowed
