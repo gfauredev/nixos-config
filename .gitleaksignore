@@ -1,0 +1,3 @@
+# False positives in history (generic-api-key reads `api… || var=value` as an assignment), for full `gitleaks git` scans
+c7f7b5f91373f41041e41b45ac7ba73e6ea59f7b:home/module/shell/script/configure.sh:generic-api-key:660
+5ae17e2a5748a2f4b93df79b762c6125af46fb66:home/module/shell/script/configure.sh:generic-api-key:664

@@ -661,7 +661,7 @@ ci_wait_job() {
   # CI_MIN_DURATION (every 2 minutes without authentication, limited to 60 requests/hour)
   ci_start_interval=15
   ci_interval=60
-  ci_api_authenticated || ci_interval=120
+  if ! ci_api_authenticated; then ci_interval=120; fi
   emph
   printf 'ci: Wait for "%s" of %s@%.7s to reach the binary cache (Ctrl-C to abort)\n' "$ci_job" "$CI_REPO" "$CI_SHA"
   regular

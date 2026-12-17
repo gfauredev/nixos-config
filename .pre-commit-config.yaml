@@ -1,14 +1,20 @@
 # `pre-commit install` (run by the dev shell's shellHook) installs both hook types below
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit] # Linters run at commit; only gitleaks-push runs at push
+# Submodules are excluded, as from the flake checks (flake sources do not include them)
 repos:
   - repo: local
     hooks:
+      # Scans the files pre-commit passes: staged ones at commit, every tracked one with `--all-files`
+      # (`gitleaks git --staged` ignored `--all-files` and passed on an empty index); `dir` takes one path
       - id: gitleaks
         name: gitleaks
-        entry: gitleaks git --staged --no-banner --config .gitleaks.toml
+        entry: >-
+          sh -c 'status=0; for f; do
+          gitleaks dir --no-banner --log-level warn --config .gitleaks.toml "$f" || status=1;
+          done; exit "$status"' --
         language: system
-        pass_filenames: false
+        exclude: &submodules '^(dev-templates|home/module/typst/(cv|letter|lib|polytech|report|slide))(/|$)'
       # Scans the commits being pushed, including ones made with `--no-verify` or outside the hook
       # pre-commit sets PRE_COMMIT_FROM_REF..PRE_COMMIT_TO_REF to them; without FROM_REF (new root), full history
       - id: gitleaks-push
@@ -25,23 +31,23 @@ repos:
         entry: nixfmt --check
         language: system
         files: '\.nix$'
-        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+        exclude: *submodules
       - id: statix
         name: statix
-        entry: statix check --ignore home/module/typst/cv --ignore home/module/typst/letter --ignore home/module/typst/lib --ignore home/module/typst/polytech --ignore home/module/typst/report --ignore home/module/typst/slide .
+        entry: statix check --ignore dev-templates --ignore home/module/typst/cv --ignore home/module/typst/letter --ignore home/module/typst/lib --ignore home/module/typst/polytech --ignore home/module/typst/report --ignore home/module/typst/slide .
         language: system
         files: '\.nix$'
-        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+        exclude: *submodules
         pass_filenames: false
       - id: deadnix
         name: deadnix
         entry: deadnix --fail
         language: system
         files: '\.nix$'
-        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+        exclude: *submodules
       - id: shellcheck
         name: shellcheck
         entry: shellcheck -s sh
         language: system
         files: '\.sh$'
-        exclude: '^home/module/typst/(cv|letter|lib|polytech|report|slide)/'
+        exclude: *submodules
