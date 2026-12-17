@@ -18,13 +18,15 @@ EDIT_DIR=""
 # GitHub Actions CI building & pushing to the binary cache (.github/workflows/ci.yml), waited for by `ci`
 CI_REPO="${CFG_CI_REPO:-}"                  # owner/repo, defaults to the built repository’s GitHub origin
 CI_WORKFLOW="${CFG_CI_WORKFLOW:-ci.yml}"    # Workflow file name
-CI_TIMEOUT="${CFG_CI_TIMEOUT:-10800}"       # Max seconds to wait for a CI job (cold builds are long)
+CI_TIMEOUT="${CFG_CI_TIMEOUT:-2700}"        # Max seconds to wait for a CI job (successful runs average 14 min)
+CI_MIN_DURATION="${CFG_CI_MIN_DURATION:-420}" # Successful runs never take less, so no polling before then
 CI_START_TIMEOUT="${CFG_CI_START_TIMEOUT:-300}" # Max seconds for a run to appear (none if only CI-ignored files changed)
 CI_JOB_PREFIX="Build "                      # Build job name: "Build ${{ matrix.name }}"
 CI_PUSH_STEP="Push verified build output to Cachix" # Step name in the build job
 CI_DIR=""
 CI_SHA=""
 CI_RUN_ID=""
+CI_RUN_READY=0 # Epoch before which the run cannot have succeeded (start + CI_MIN_DURATION)
 CI_API=""
 INHIBIT_PID=""
 SUDO_KEEPALIVE_PID=""
@@ -655,9 +657,11 @@ ci_wait_job() {
   ci_job="$CI_JOB_PREFIX$1"
   ci_start=$(date +%s)
   ci_last=""
-  # Unauthenticated GitHub API: 60 requests/hour
-  ci_interval=20
-  ci_api_authenticated || ci_interval=60
+  # Few requests: a run appears seconds after the push, then its jobs are checked once a minute after
+  # CI_MIN_DURATION (every 2 minutes without authentication, limited to 60 requests/hour)
+  ci_start_interval=15
+  ci_interval=60
+  ci_api_authenticated || ci_interval=120
   emph
   printf 'ci: Wait for "%s" of %s@%.7s to reach the binary cache (Ctrl-C to abort)\n' "$ci_job" "$CI_REPO" "$CI_SHA"
   regular
@@ -669,6 +673,10 @@ ci_wait_job() {
       CI_RUN_ID=$(printf '%s' "$ci_runs" | jq -r '.workflow_runs[0].id // empty' 2>/dev/null || true)
       if [ -n "$CI_RUN_ID" ]; then
         printf 'ci: Run %s\n' "$(printf '%s' "$ci_runs" | jq -r '.workflow_runs[0].html_url')"
+        # An already completed run is checked at once, else not before it can have succeeded
+        CI_RUN_READY=$(printf '%s' "$ci_runs" | jq -r --argjson min "$CI_MIN_DURATION" '.workflow_runs[0]
+          | if .status == "completed" then 0
+            else ((.run_started_at // .created_at) | fromdateiso8601) + $min end' 2>/dev/null || printf '0')
       elif [ "$ci_elapsed" -ge "$CI_START_TIMEOUT" ]; then
         printf 'ci: No CI run for %.7s after %ss (only CI-ignored files changed?), rebuilding without waiting\n' \
           "$CI_SHA" "$ci_elapsed" >&2
@@ -677,6 +685,13 @@ ci_wait_job() {
       else
         ci_state="waiting for the run to start"
       fi
+    fi
+    ci_wait_for=$((CI_RUN_READY - $(date +%s)))
+    if [ -n "$CI_RUN_ID" ] && [ "$ci_wait_for" -gt 0 ]; then
+      printf 'ci: "%s": CI runs take at least %sm, first check in %sm%ss\n' "$ci_job" \
+        "$((CI_MIN_DURATION / 60))" "$((ci_wait_for / 60))" "$((ci_wait_for % 60))"
+      sleep "$ci_wait_for"
+      continue
     fi
     if [ -n "$CI_RUN_ID" ]; then
       ci_jobs=$(ci_api "repos/$CI_REPO/actions/runs/$CI_RUN_ID/jobs?per_page=100" 2>/dev/null || true)
@@ -716,14 +731,18 @@ ci_wait_job() {
       esac
     fi
     if [ "$ci_elapsed" -ge "$CI_TIMEOUT" ]; then
-      printf 'ci: "%s" not cached after %ss, not rebuilding (CFG_CI_TIMEOUT)\n' "$ci_job" "$ci_elapsed" >&2
+      printf 'ci: "%s" not cached after %sm, not rebuilding (CFG_CI_TIMEOUT)\n' "$ci_job" "$((ci_elapsed / 60))" >&2
       return 1
     fi
     if [ "$ci_state" != "$ci_last" ]; then
       printf 'ci: "%s": %s (%sm elapsed)\n' "$ci_job" "$ci_state" "$((ci_elapsed / 60))"
       ci_last="$ci_state"
     fi
-    sleep "$ci_interval"
+    if [ -n "$CI_RUN_ID" ]; then
+      sleep "$ci_interval"
+    else
+      sleep "$ci_start_interval"
+    fi
   done
 }
 

@@ -311,8 +311,12 @@ the public repository (if it has unpushed commits), then waits for
 of compiling. For example, `cfg u ci s r` updates inputs, lets CI build them,
 then rebuilds.
 
-`cfg` stops without rebuilding if the job fails or isn't cached after 3 hours
-(`CFG_CI_TIMEOUT`, in seconds). It rebuilds without waiting if no CI run
+Successful CI runs take 14 minutes on average and never less than 7
+(`CFG_CI_MIN_DURATION`, in seconds), so `cfg` checks the job status only once
+the run is 7 minutes old, then every minute (every 2 minutes without GitHub
+authentication). A CI failure is therefore noticed at the earliest 7 minutes
+after the run starts. `cfg` stops without rebuilding if the job fails or isn't
+cached after 45 minutes (`CFG_CI_TIMEOUT`, in seconds). It rebuilds without waiting if no CI run
 appears within 5 minutes (`CFG_CI_START_TIMEOUT`), as happens when only files
 ignored by CI changed. It doesn't wait at all in `loc`/`offl` mode, off the
 default branch, or if the repository's `origin` isn't on GitHub (set
@@ -330,7 +334,7 @@ GitHub configuration needed:
   succeeds but skips the push, and `cfg` warns that the rebuild may compile.
 - **GitHub API access** for `cfg`: log in once with `gh auth login` (or export
   `GITHUB_TOKEN`). It's optional for a public repository, but unauthenticated
-  requests are limited to 60 per hour, so `cfg` then polls only every minute.
+  requests are limited to 60 per hour, so `cfg` then checks every 2 minutes.
   It's required for a private repository.
 
 A fork pushing to its own cache must also change the cache name in `ci.yml`
