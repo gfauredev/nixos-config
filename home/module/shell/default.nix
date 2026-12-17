@@ -234,6 +234,8 @@ in
       "exclude-large.glob" = backupGlobs true; # sync.exclude large = true
       "exclude-img.glob" = ./script/backup/exclude-img.glob;
     };
+    # Carapace's own gpg completer offers files after --edit-key and similar options; fish's lists keys
+    "carapace/choices/gpg".text = "gpg/fish@bridge";
     "carapace/specs/nft.yaml".source = ./carapace/nft.yaml;
     "commitlintrc.yaml".source = ./commitlintrc.yaml;
     "ov/config.yaml".source = ./ov.yaml;
