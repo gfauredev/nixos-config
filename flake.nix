@@ -226,7 +226,6 @@
           nixosConfigurations,
           homeConfigurations,
           prunePaths ? map (dir: "home/module/typst/${dir}") typstSubmodules,
-          gitleaksConfig ? ./.gitleaks.toml,
         }:
         let
           fs = lib.fileset;
@@ -356,17 +355,6 @@
               find ${nixSrc} -name '*.nix' -exec deadnix --fail {} +
               touch $out
             '';
-            gitleaks = pkgs.runCommand "check-gitleaks" { nativeBuildInputs = [ pkgs.gitleaks ]; } ''
-              # Canary: a config without rules (no `[extend] useDefault`) silently reports "no leaks found"
-              mkdir canary
-              printf 'ghp_%s\n' "$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 36)" > canary/token.txt
-              if gitleaks dir --no-banner --config ${gitleaksConfig} canary >/dev/null 2>&1; then
-                echo "gitleaks: ${gitleaksConfig} detects no canary GitHub token, its rules are missing" >&2
-                exit 1
-              fi
-              gitleaks dir --no-banner --config ${gitleaksConfig} ${allSrc}
-              touch $out
-            '';
             trivy-secrets = pkgs.runCommand "check-trivy-secrets" { nativeBuildInputs = [ pkgs.trivy ]; } ''
               trivy fs --scanners secret --offline-scan --skip-version-check --disable-telemetry \
                 --cache-dir "$TMPDIR/trivy-cache" --exit-code 1 ${allSrc}
@@ -459,10 +447,10 @@
               nvme-cli # NVMe utilities
               sbctl # SecureBoot key manager, used for install with Lanzaboote
               sops # Edit SOPS-encrypted secrets for private flake
-              pre-commit # Git pre-commit hook runner
+              pre-commit # Git hook runner (.pre-commit-config.yaml, installed by shellHook below)
               pkgs-unstable.nixfmt # Nix formatter (used by .pre-commit-config.yaml)
               shellcheck # Shell linter (used by .pre-commit-config.yaml)
-              gitleaks # Secret scanner (used by .pre-commit-config.yaml)
+              gitleaks # Secret scanner (pre-commit & pre-push hooks in .pre-commit-config.yaml, not in CI)
               statix # Nix linter
               deadnix # Unused Nix binding detector
               lynis # Live system security auditing (run `sudo lynis audit system` on target host)
@@ -530,6 +518,13 @@
                 text = readScript ./script/usbunguard.sh;
               })
             ];
+            # Install the Git hooks of .pre-commit-config.yaml (gitleaks runs only there, not in CI)
+            shellHook = ''
+              if [ -f .pre-commit-config.yaml ] && git rev-parse --git-dir >/dev/null 2>&1 \
+                && [ ! -f "$(git rev-parse --git-path hooks/pre-push)" ]; then
+                pre-commit install
+              fi
+            '';
           };
         }
       );

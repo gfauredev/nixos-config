@@ -1,3 +1,6 @@
+# `pre-commit install` (run by the dev shell's shellHook) installs both hook types below
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit] # Linters run at commit; only gitleaks-push runs at push
 repos:
   - repo: local
     hooks:
@@ -6,6 +9,17 @@ repos:
         entry: gitleaks git --staged --no-banner --config .gitleaks.toml
         language: system
         pass_filenames: false
+      # Scans the commits being pushed, including ones made with `--no-verify` or outside the hook
+      # pre-commit sets PRE_COMMIT_FROM_REF..PRE_COMMIT_TO_REF to them; without FROM_REF (new root), full history
+      - id: gitleaks-push
+        name: gitleaks (pushed commits)
+        entry: >-
+          sh -c 'range="${PRE_COMMIT_FROM_REF:+$PRE_COMMIT_FROM_REF..}${PRE_COMMIT_TO_REF:-HEAD}";
+          exec gitleaks git --no-banner --config .gitleaks.toml --log-opts="$range"'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
       - id: nixfmt
         name: nixfmt
         entry: nixfmt --check
