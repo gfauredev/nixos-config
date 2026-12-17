@@ -177,6 +177,11 @@ in
     "wa"
     "alpha"
   ];
+  yeggi = mkPath "Yeggi" "https://www.yeggi.com/q/{searchTerms}/" [
+    "yeggi"
+    "3d"
+    "model"
+  ];
   youtube = mkQuery "YouTube" "https://www.youtube.com/results" "search_query" [
     "y"
     "yt"
