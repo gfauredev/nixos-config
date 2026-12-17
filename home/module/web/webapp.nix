@@ -2,6 +2,7 @@
   config,
   lib,
   options,
+  pkgs,
   ...
 }: # Declarative web apps as both Firefox Taskbar Tabs (in Containers) and Chromium PWAs to compare
 let
@@ -166,6 +167,44 @@ let
     };
   };
 
+  # Scheme-less host and path of a web app URL (path without query nor fragment, "" when absent)
+  urlParts =
+    url:
+    let
+      m = builtins.match "^https?://([^/?#]+)([^?#]*).*$" url;
+    in
+    {
+      host = builtins.elemAt m 0;
+      path = builtins.elemAt m 1;
+    };
+
+  # Window classes (Wayland app IDs), which Vicinae matches against StartupWMClass to switch to open windows
+  # Firefox: "<GLib program name>.webapp-<Taskbar Tab ID>", the ID being one from its taskbartabs.json registry
+  ffClass = app: "firefox.webapp-${app.uuid}";
+  # Chromium ignores --class on Wayland: "chrome-<host>_<path, / → _>-<profile directory>"
+  crClass =
+    app:
+    let
+      inherit (urlParts app.url) host path;
+    in
+    "chrome-${host}_${
+      builtins.replaceStrings [ "/" ] [ "_" ] (if path == "" then "/" else path)
+    }-${app.container}";
+
+  # Firefox ignores an unknown -taskbar-tab ID and registers the web app under a random one (hence a random window
+  # class): register them with our fixed UUIDs instead, replacing any entry Firefox made for the same URL & container
+  ffRegistry = pkgs.writeText "taskbartabs-webapps.json" (
+    builtins.toJSON (
+      lib.mapAttrsToList (_: app: {
+        id = app.uuid;
+        scopes = [ { hostname = (urlParts app.url).host; } ];
+        userContextId = containers.${app.container}.id;
+        startUrl = app.url;
+        inherit (app) name;
+      }) webapps
+    )
+  );
+
   ffExec =
     app:
     let
@@ -173,9 +212,7 @@ let
     in
     "${config.browser.command} -taskbar-tab ${app.uuid} -new-window ${app.url} -profile ${firefoxProfileDir} -container ${toString cid}";
 
-  crExec =
-    id: app:
-    "${config.browser.alt.command} --app=${app.url} --profile-directory=${app.container} --class=webapp-cr-${id}";
+  crExec = app: "${config.browser.alt.command} --app=${app.url} --profile-directory=${app.container}";
 
   firefoxEntries = lib.mapAttrs' (
     id: app:
@@ -188,7 +225,7 @@ let
       type = "Application";
       settings = {
         StartupNotify = "true";
-        StartupWMClass = "org.mozilla.firefox.webapp-${app.uuid}";
+        StartupWMClass = ffClass app;
         Keywords =
           lib.concatStringsSep ";" (
             app.keywords
@@ -209,12 +246,12 @@ let
       name = "${app.name} (Chromium)";
       inherit (app) genericName icon categories;
       comment = "${app.comment} [Chromium PWA: ${app.container}]";
-      exec = crExec id app;
+      exec = crExec app;
       terminal = false;
       type = "Application";
       settings = {
         StartupNotify = "true";
-        StartupWMClass = "webapp-cr-${id}";
+        StartupWMClass = crClass app;
         Keywords =
           lib.concatStringsSep ";" (
             app.keywords
@@ -232,6 +269,27 @@ in
 {
   config = {
     xdg.desktopEntries = firefoxEntries // chromiumEntries;
+    # Firefox rewrites this file from memory: restart it after a change to the web apps
+    home.activation.firefoxTaskbarTabs = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      registry=${lib.escapeShellArg "${firefoxProfileDir}/taskbartabs/taskbartabs.json"}
+      jq=${lib.getExe pkgs.jq}
+      current='{"version":1,"taskbarTabs":[]}'
+      if [ -s "$registry" ]; then current=$(cat "$registry"); fi
+      if updated=$(printf '%s' "$current" | $jq -c --slurpfile ours ${ffRegistry} '
+        $ours[0] as $o
+        | .taskbarTabs = [
+            (.taskbarTabs // [])[]
+            | select(. as $t | $o | all(.id != $t.id and (.startUrl != $t.startUrl or .userContextId != $t.userContextId)))
+          ] + $o
+      '); then
+        if [ "$updated" != "$(printf '%s' "$current" | $jq -c .)" ]; then
+          run mkdir -p "$(dirname "$registry")"
+          run --quiet ${pkgs.coreutils}/bin/install -m 600 /dev/stdin "$registry" <<<"$updated"
+        fi
+      else
+        warnEcho "Unreadable $registry: web app windows keep Firefox's random IDs"
+      fi
+    '';
   }
   // lib.optionalAttrs (options ? organization) {
     organization = {

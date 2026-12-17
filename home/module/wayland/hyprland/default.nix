@@ -376,6 +376,12 @@ in
             border_size = 0; # No border for single tiled
           }
           {
+            # Browsers (web app windows included) may focus themselves on request, e.g. when Vicinae switches tabs
+            # through its browser extension; Hyprland still ignores requests not backed by the window's recent input
+            match.class = "(?i)(firefox|chromium|chrome-).*";
+            focus_on_activate = true;
+          }
+          {
             match.workspace = "name:dpp";
             idle_inhibit = "fullscreen"; # Inhibit while presenting
           }
