@@ -303,12 +303,12 @@
                           };
                           wifi.ssid = "Home Wi-Fi";
                         };
-                        eduroam = {
+                        edunet = {
                           connection = {
                             id = "eduroam";
                             type = "wifi";
                           };
-                          wifi.ssid = "edunet";
+                          wifi.ssid = "eduroam";
                           "802-1x" = {
                             eap = "ttls";
                             identity = "user@example.edu";
