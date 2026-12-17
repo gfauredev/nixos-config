@@ -65,7 +65,7 @@ jobs:
             .
 
   build:
-    name: Build ${{ matrix.name }}
+    name: Build ${{ matrix.name }} # Job name waited for by `cfg ci` (home/module/shell/script/configure.sh)
     needs: check
     runs-on: ubuntu-latest
     strategy:
@@ -142,7 +142,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Push verified build output to Cachix
+      - name: Push verified build output to Cachix # Step name waited for by `cfg ci`
         # Skip live-iso (~1.8 GiB per commit) so it does not evict cached host/home derivations from Cachix storage
         if: matrix.name != 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:

@@ -15,6 +15,17 @@ TOPLEVEL_DIR=""
 SUBFLAKE_DIR=""
 SUBFLAKE_OVERRIDE=""
 EDIT_DIR=""
+# GitHub Actions CI building & pushing to the binary cache (.github/workflows/ci.yml), waited for by `ci`
+CI_REPO="${CFG_CI_REPO:-}"                  # owner/repo, defaults to the built repository’s GitHub origin
+CI_WORKFLOW="${CFG_CI_WORKFLOW:-ci.yml}"    # Workflow file name
+CI_TIMEOUT="${CFG_CI_TIMEOUT:-10800}"       # Max seconds to wait for a CI job (cold builds are long)
+CI_START_TIMEOUT="${CFG_CI_START_TIMEOUT:-300}" # Max seconds for a run to appear (none if only CI-ignored files changed)
+CI_JOB_PREFIX="Build "                      # Build job name: "Build ${{ matrix.name }}"
+CI_PUSH_STEP="Push verified build output to Cachix" # Step name in the build job
+CI_DIR=""
+CI_SHA=""
+CI_RUN_ID=""
+CI_API=""
 INHIBIT_PID=""
 SUDO_KEEPALIVE_PID=""
 STTY_SAVE=""
@@ -80,6 +91,8 @@ show_help() {
   echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
   echo "- loc[al]:    Evaluate local public repo via --override-input without pushing."
   echo "- offl[ine]:  Full offline rebuild (--offline + --override-input + no fetch/push)."
+  echo "- ci:         Push the CI-built (public) repo first, then wait for its GitHub CI to push"
+  echo "              nixos-hosts (before s) and home-hosts (before r) to the binary cache."
   echo
   echo "- [--]h[elp]: Show this help message (and exit)."
   echo
@@ -259,7 +272,7 @@ subflake_needs_override() {
   [ "$has_subflake" = true ] || return 1
   if [ "$local_mode" = true ] || [ "$offline_mode" = true ] ||
     has_repo_changed "$SUBFLAKE_DIR" ||
-    [ -n "$(git -C "$SUBFLAKE_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+    has_unpushed "$SUBFLAKE_DIR"; then
     return 0
   fi
   if [ -f "$TOPLEVEL_DIR/flake.lock" ] && command -v jq >/dev/null 2>&1; then
@@ -341,6 +354,12 @@ has_repo_changed() {
   [ -n "$(git -C "$repo_path" status --porcelain -- "$@")" ]
 }
 
+# Return 0 if HEAD has commits on no remote branch (--not negates every revision after it, so HEAD comes first)
+# @param 1 directory containing Git repository to test
+has_unpushed() {
+  [ -n "$(git -C "$1" log -1 --format=%H HEAD --not --remotes 2>/dev/null || true)" ]
+}
+
 # @param 1 directory containing Git repository to commit
 # @param * remaining parameters passed to Git (--amend, --message <string>)
 commit_all_changes() {
@@ -403,7 +422,7 @@ protected_amend() {
     regular
     return 1
   fi
-  if [ -n "$(git -C "$repo" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+  if has_unpushed "$repo"; then
     emph
     printf '%s: Last commit is not pushed, amending\n' "$label"
     regular
@@ -542,6 +561,172 @@ gc_after_rebuild() {
   fi
 }
 
+# Print owner/repo of a Git repository’s GitHub origin (nothing if not on GitHub)
+# @param 1 directory containing Git repository
+github_repo_of() {
+  git -C "$1" remote get-url origin 2>/dev/null |
+    sed -n -E 's#^(git@github\.com:|ssh://git@github\.com/|https://([^@/]+@)?github\.com/)([^/]+/[^/]+)/?$#\3#p' |
+    sed 's#\.git$##; s#/$##'
+}
+
+# Return 0 if GitHub API requests are authenticated (gh logged in, or GITHUB_TOKEN/GH_TOKEN set)
+ci_api_authenticated() {
+  [ "$CI_API" = gh ] || [ -n "${GITHUB_TOKEN:-${GH_TOKEN:-}}" ]
+}
+
+# GET a GitHub REST API path, through gh when logged in, else curl (token from GITHUB_TOKEN/GH_TOKEN if set)
+# @param 1 API path (without leading slash)
+ci_api() {
+  if [ -z "$CI_API" ]; then
+    if command -v gh >/dev/null 2>&1 && gh auth token >/dev/null 2>&1; then
+      CI_API=gh
+    else
+      CI_API=curl
+    fi
+  fi
+  if [ "$CI_API" = gh ]; then
+    gh api "$1"
+  else
+    # Token header read from stdin (-H @-) so it never shows in the process list
+    printf '%s\n' "${GITHUB_TOKEN:-${GH_TOKEN:-}}" |
+      sed -n 's/^\(..*\)$/Authorization: Bearer \1/p' |
+      curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' -H @- \
+        "https://api.github.com/$1"
+  fi
+}
+
+# Push the repository built by CI (public in sibling/submodule layouts) and record the commit to wait for
+# Disables waiting (ci_wait=false) with a warning when CI cannot have built it
+ci_prepare() {
+  ci_wait=false
+  [ "$ci_mode" = true ] || return 0
+  if [ "$local_mode" = true ] || [ "$offline_mode" = true ]; then
+    printf 'ci: local/offline mode, not waiting for CI (it does not build local changes)\n' >&2
+    return 0
+  fi
+  if [ "$has_subflake" = true ]; then
+    CI_DIR="$SUBFLAKE_DIR"
+  else
+    CI_DIR="$TOPLEVEL_DIR"
+  fi
+  label=$(repo_label "$CI_DIR")
+  if [ -z "$CI_REPO" ]; then
+    CI_REPO=$(github_repo_of "$CI_DIR" || true)
+  fi
+  if [ -z "$CI_REPO" ]; then
+    printf 'ci: %s origin is not on GitHub (set CFG_CI_REPO=owner/repo), not waiting for CI\n' "$label" >&2
+    return 0
+  fi
+  ci_branch=$(git -C "$CI_DIR" symbolic-ref --short HEAD 2>/dev/null || true)
+  ci_default=$(git -C "$CI_DIR" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  ci_default=${ci_default#origin/}
+  if [ -z "$ci_branch" ]; then
+    printf 'ci: %s is in detached HEAD state, not waiting for CI\n' "$label" >&2
+    return 0
+  fi
+  if [ -n "$ci_default" ] && [ "$ci_branch" != "$ci_default" ]; then
+    printf 'ci: %s is on %s, CI only caches %s builds, not waiting for CI\n' \
+      "$label" "$ci_branch" "$ci_default" >&2
+    return 0
+  fi
+  if ! ci_api "repos/$CI_REPO/actions/workflows/$CI_WORKFLOW" >/dev/null 2>&1; then
+    printf 'ci: cannot read workflow %s of %s (missing, rate-limited, or private without gh auth login / GITHUB_TOKEN), not waiting for CI\n' \
+      "$CI_WORKFLOW" "$CI_REPO" >&2
+    return 0
+  fi
+  if has_repo_changed "$CI_DIR"; then
+    printf 'ci: WARN %s has uncommitted changes, which CI does not build\n' "$label" >&2
+  fi
+  if has_unpushed "$CI_DIR"; then
+    emph
+    printf '%s: Push so CI builds and caches it\n' "$label"
+    regular
+    git -C "$CI_DIR" push || return
+  fi
+  CI_SHA=$(git -C "$CI_DIR" rev-parse HEAD)
+  ci_wait=true
+}
+
+# Wait until the CI build job of CI_SHA has pushed its outputs to the binary cache
+# Returns 0 when cached or when no CI run exists for the commit, 1 if the job failed or timed out
+# @param 1 CI build matrix name (nixos-hosts, home-hosts)
+ci_wait_job() {
+  [ "$ci_wait" = true ] || return 0
+  ci_job="$CI_JOB_PREFIX$1"
+  ci_start=$(date +%s)
+  ci_last=""
+  # Unauthenticated GitHub API: 60 requests/hour
+  ci_interval=20
+  ci_api_authenticated || ci_interval=60
+  emph
+  printf 'ci: Wait for "%s" of %s@%.7s to reach the binary cache (Ctrl-C to abort)\n' "$ci_job" "$CI_REPO" "$CI_SHA"
+  regular
+  while :; do
+    ci_elapsed=$(($(date +%s) - ci_start))
+    ci_state=""
+    if [ -z "$CI_RUN_ID" ]; then
+      ci_runs=$(ci_api "repos/$CI_REPO/actions/workflows/$CI_WORKFLOW/runs?head_sha=$CI_SHA&event=push&per_page=1" 2>/dev/null || true)
+      CI_RUN_ID=$(printf '%s' "$ci_runs" | jq -r '.workflow_runs[0].id // empty' 2>/dev/null || true)
+      if [ -n "$CI_RUN_ID" ]; then
+        printf 'ci: Run %s\n' "$(printf '%s' "$ci_runs" | jq -r '.workflow_runs[0].html_url')"
+      elif [ "$ci_elapsed" -ge "$CI_START_TIMEOUT" ]; then
+        printf 'ci: No CI run for %.7s after %ss (only CI-ignored files changed?), rebuilding without waiting\n' \
+          "$CI_SHA" "$ci_elapsed" >&2
+        ci_wait=false # Nor for the next job
+        return 0
+      else
+        ci_state="waiting for the run to start"
+      fi
+    fi
+    if [ -n "$CI_RUN_ID" ]; then
+      ci_jobs=$(ci_api "repos/$CI_REPO/actions/runs/$CI_RUN_ID/jobs?per_page=100" 2>/dev/null || true)
+      # "<result>|<detail>": wait, done, nopush (job succeeded without pushing), fail
+      ci_info=$(printf '%s' "$ci_jobs" | jq -r --arg job "$ci_job" --arg push "$CI_PUSH_STEP" '
+        ([.jobs[] | select(.name == $job)][0]) as $j
+        | if $j == null then
+            ([.jobs[] | select(.conclusion != null and .conclusion != "success" and .conclusion != "skipped")][0]) as $f
+            | if $f == null then "wait|waiting for the job to start"
+              else "fail|did not run, \"\($f.name)\" concluded \($f.conclusion)" end
+          elif $j.status != "completed" then
+            ([$j.steps[]? | select(.status == "in_progress")][0].name) as $s
+            | "wait|\($j.status)" + (if $s then " (\($s))" else "" end)
+          elif $j.conclusion != "success" then "fail|concluded \($j.conclusion)"
+          else
+            ([$j.steps[]? | select(.name == $push)][0].conclusion) as $p
+            | if $p == "success" then "done|pushed to the binary cache"
+              else "nopush|succeeded, but its cache push step is \($p // "missing")" end
+          end' 2>/dev/null || true)
+      case "$ci_info" in
+      done\|*)
+        emph
+        printf 'ci: "%s" %s\n' "$ci_job" "${ci_info#*|}"
+        regular
+        return 0
+        ;;
+      nopush\|*)
+        printf 'ci: WARN "%s" %s, the rebuild may compile locally\n' "$ci_job" "${ci_info#*|}" >&2
+        return 0
+        ;;
+      fail\|*)
+        printf 'ci: "%s" %s, not rebuilding (rerun without ci to build locally)\n' "$ci_job" "${ci_info#*|}" >&2
+        return 1
+        ;;
+      wait\|*) ci_state="${ci_info#*|}" ;;
+      *) ci_state="GitHub API unreachable or rate-limited, retrying" ;;
+      esac
+    fi
+    if [ "$ci_elapsed" -ge "$CI_TIMEOUT" ]; then
+      printf 'ci: "%s" not cached after %ss, not rebuilding (CFG_CI_TIMEOUT)\n' "$ci_job" "$ci_elapsed" >&2
+      return 1
+    fi
+    if [ "$ci_state" != "$ci_last" ]; then
+      printf 'ci: "%s": %s (%sm elapsed)\n' "$ci_job" "$ci_state" "$((ci_elapsed / 60))"
+      ci_last="$ci_state"
+    fi
+    sleep "$ci_interval"
+  done
+}
+
 rebase_unpushed() {
   repo="$1"
   if ! git -C "$repo" rev-parse --verify '@{upstream}' >/dev/null 2>&1; then
@@ -560,14 +745,14 @@ rebase_all() {
     printf '%s: Rebase unpushed commits\n' "$SUBFLAKE_INPUT"
     regular
     rebase_unpushed "$SUBFLAKE_DIR" || return
-    msg=$(git -C "$SUBFLAKE_DIR" log --not --remotes -1 --pretty=format:%s HEAD 2>/dev/null || true)
+    msg=$(git -C "$SUBFLAKE_DIR" log -1 --pretty=format:%s HEAD --not --remotes 2>/dev/null || true)
     git -C "$SUBFLAKE_DIR" push || return
   fi
   emph
   printf 'top-level: Rebase unpushed commits\n'
   regular
   if [ "$is_submodule" = true ] && [ -n "$msg" ] &&
-    [ -n "$(git -C "$TOPLEVEL_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+    has_unpushed "$TOPLEVEL_DIR"; then
     git -C "$TOPLEVEL_DIR" add "$SUBFLAKE_DIR"
     # Mirror last submodule’s Git commit message on top-level’s last commit
     git -C "$TOPLEVEL_DIR" commit --amend --message "$msg"
@@ -588,6 +773,8 @@ rebuild_home=false      # Has the user explicitly asked to rebuild the home
 push_repositories=false # Whether to push the Git repositories after update
 local_mode=false        # Override local public repo without pushing
 offline_mode=false      # Full offline rebuild (--offline, auto-enabled when fetch fails)
+ci_mode=false           # Wait for CI to push builds to the binary cache before rebuilding
+ci_wait=false           # Whether CI is actually waited for (see ci_prepare)
 power_state=''          # Whether to suspend, turn off or reboot the computer
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -632,6 +819,9 @@ while [ "$#" -gt 0 ]; do
     local_mode=true
     offline_mode=true
     ;;
+  ci)
+    ci_mode=true
+    ;;
   sus | sleep | suspend)
     power_state="suspend"
     ;;
@@ -670,6 +860,7 @@ printf 'Commit message: "%s"\n' "$commit_msg"
 printf 'Commit type: "%s"\n' "$commit_type"
 printf 'Push Git repositories: %s\n' "$push_repositories"
 printf 'Local mode: %s (offline: %s)\n' "$local_mode" "$offline_mode"
+printf 'Wait for CI binary cache: %s\n' "$ci_mode"
 printf 'Power state change: "%s"\n' "$power_state"
 regular
 
@@ -700,10 +891,15 @@ if [ -n "$commit_msg" ]; then
 elif [ "$will_edit" = true ]; then
   amend_all
 fi
+if [ "$rebuild_system" = true ] || [ "$rebuild_home" = true ]; then
+  ci_prepare || exit
+fi
 if [ "$rebuild_system" = true ]; then
+  ci_wait_job nixos-hosts || exit
   rebuild_system_cmd || exit
 fi
 if [ "$rebuild_home" = true ]; then
+  ci_wait_job home-hosts || exit
   rebuild_home_cmd || exit
 fi
 if [ "$rebuild_system" = true ] || [ "$rebuild_home" = true ]; then
@@ -731,7 +927,7 @@ if [ "$push_repositories" = true ]; then
       if [ "$is_submodule" = true ]; then
         if has_repo_changed "$TOPLEVEL_DIR" "$SUBFLAKE_DIR" flake.lock; then
           git -C "$TOPLEVEL_DIR" add "$SUBFLAKE_DIR" flake.lock
-          if [ -n "$(git -C "$TOPLEVEL_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+          if has_unpushed "$TOPLEVEL_DIR"; then
             git -C "$TOPLEVEL_DIR" commit --amend --no-edit
           else
             git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update $SUBFLAKE_INPUT"
@@ -739,7 +935,7 @@ if [ "$push_repositories" = true ]; then
         fi
       elif has_repo_changed "$TOPLEVEL_DIR" flake.lock; then
         git -C "$TOPLEVEL_DIR" add flake.lock
-        if [ -n "$(git -C "$TOPLEVEL_DIR" log --not --remotes -1 HEAD 2>/dev/null || true)" ]; then
+        if has_unpushed "$TOPLEVEL_DIR"; then
           git -C "$TOPLEVEL_DIR" commit --amend --no-edit
         else
           git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update $SUBFLAKE_INPUT"

@@ -55,6 +55,8 @@ in
         name = "cfg";
         runtimeInputs = [
           coreutils
+          curl # GitHub API without gh (cfg ci)
+          gh # Authenticated GitHub API (cfg ci)
           git
           gitleaks
           gnused

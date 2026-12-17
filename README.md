@@ -300,6 +300,43 @@ unattended. They can be unlocked remotely through the initrd SSH server with
 `ssh -p 2222 root@HOST` then `systemd-tty-ask-password-agent`. After, rerun
 `tpm-reenroll`.
 
+## Rebuild from the CI Binary Cache
+
+[CI](./.github/workflows/ci.yml) builds every host system (`nixos-hosts` job)
+and home (`home-hosts` job) on each push to `main`, and pushes them to the
+`gfauredev` Cachix binary cache that hosts substitute from. `cfg ci s r` pushes
+the public repository (if it has unpushed commits), then waits for
+`Build nixos-hosts` to push the cache before rebuilding the system, and for
+`Build home-hosts` before rebuilding the home, so the rebuilds download instead
+of compiling. For example, `cfg u ci s r` updates inputs, lets CI build them,
+then rebuilds.
+
+`cfg` stops without rebuilding if the job fails or isn't cached after 3 hours
+(`CFG_CI_TIMEOUT`, in seconds). It rebuilds without waiting if no CI run
+appears within 5 minutes (`CFG_CI_START_TIMEOUT`), as happens when only files
+ignored by CI changed. It doesn't wait at all in `loc`/`offl` mode, off the
+default branch, or if the repository's `origin` isn't on GitHub (set
+`CFG_CI_REPO=owner/repo`). CI builds this public flake's configurations: what
+only the private flake adds still builds locally, but it shares most of the
+closure.
+
+GitHub configuration needed:
+
+- **Actions enabled** on the repository, with the `ci.yml` workflow (set
+  `CFG_CI_WORKFLOW` if renamed). `cfg` looks for the `Build <name>` jobs and
+  their `Push verified build output to Cachix` step, so keep those names.
+- **`CACHIX_AUTH_TOKEN` repository secret** (Settings → Secrets and variables →
+  Actions), a Cachix token with write access to the cache. Without it, the job
+  succeeds but skips the push, and `cfg` warns that the rebuild may compile.
+- **GitHub API access** for `cfg`: log in once with `gh auth login` (or export
+  `GITHUB_TOKEN`). It's optional for a public repository, but unauthenticated
+  requests are limited to 60 per hour, so `cfg` then polls only every minute.
+  It's required for a private repository.
+
+A fork pushing to its own cache must also change the cache name in `ci.yml`
+and the substituter and its public key in
+[`system/default.nix`](./system/default.nix).
+
 ## Other Configuration Repositories
 
 Some other Git repositories constituting configuration elements.
