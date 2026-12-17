@@ -3,11 +3,17 @@
   lib,
   options,
   pkgs,
+  pkgs-unstable,
   ...
 }: # Declarative web apps as both Firefox Taskbar Tabs (in Containers) and Chromium PWAs to compare
 let
   firefoxProfileDir = "${config.programs.firefox.configPath}/${config.user.name}";
   containers = config.programs.firefox.profiles.${config.user.name}.containers;
+
+  # Icon sources: the icon theme (Adwaita) has no brand icons, nor most generic ones
+  papirus = name: "${pkgs.papirus-icon-theme}/share/icons/Papirus/64x64/apps/${name}.svg";
+  # Same package as the local server (system/module/finance.nix), so usually already in the store
+  actualIcon = "${pkgs-unstable.actual-server}/lib/actual/packages/desktop-client/build/apple-touch-icon.png";
 
   # Web apps without a native (non-Electron) desktop app
   webapps = {
@@ -18,7 +24,7 @@ let
       url = "https://mail.proton.me";
       container = "perso";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000001";
-      icon = "mail-unread";
+      icon = papirus "proton-mail";
       categories = [
         "Network"
         "Email"
@@ -37,7 +43,7 @@ let
       url = "https://framagenda.org";
       container = "perso";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000002";
-      icon = "office-calendar";
+      icon = papirus "office-calendar";
       categories = [
         "Office"
         "Calendar"
@@ -56,7 +62,7 @@ let
       url = "https://discord.com";
       container = "discord";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000003";
-      icon = "internet-chat";
+      icon = papirus "discord";
       categories = [
         "Network"
         "Chat"
@@ -76,7 +82,7 @@ let
       url = "https://fluxer.com";
       container = "fluxer";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000004";
-      icon = "internet-chat";
+      icon = papirus "internet-chat";
       categories = [
         "Network"
         "Chat"
@@ -95,7 +101,7 @@ let
       url = "https://web.whatsapp.com";
       container = "whatsapp";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000005";
-      icon = "internet-chat";
+      icon = papirus "whatsapp";
       categories = [
         "Network"
         "Chat"
@@ -114,7 +120,7 @@ let
       url = "https://teams.cloud.microsoft";
       container = "teams";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000006";
-      icon = "internet-chat";
+      icon = papirus "teams";
       categories = [
         "Network"
         "Chat"
@@ -134,7 +140,7 @@ let
       url = "https://actual.localhost";
       container = "bank";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000007";
-      icon = "accessories-calculator";
+      icon = actualIcon;
       categories = [
         "Office"
         "Finance"
@@ -153,7 +159,7 @@ let
       url = "https://demo.actualbudget.org";
       container = "bank";
       uuid = "11b5f0a1-7e3c-4a12-9b10-000000000008";
-      icon = "accessories-calculator";
+      icon = actualIcon;
       categories = [
         "Office"
         "Finance"
@@ -205,6 +211,20 @@ let
     )
   );
 
+  # Copies of the icons only, so the icon sources aren't kept in the closure
+  webappIcons = pkgs.runCommand "webapp-icons" { } (
+    ''
+      mkdir $out
+    ''
+    + lib.concatStrings (
+      lib.mapAttrsToList (id: app: ''
+        cp -L ${app.icon} $out/${id}${iconExtension app}
+      '') webapps
+    )
+  );
+  iconExtension = app: if lib.hasSuffix ".png" app.icon then ".png" else ".svg";
+  iconFor = id: app: "${webappIcons}/${id}${iconExtension app}";
+
   ffExec =
     app:
     let
@@ -218,7 +238,8 @@ let
     id: app:
     lib.nameValuePair "webapp-ff-${id}" {
       name = "${app.name} (Firefox)";
-      inherit (app) genericName icon categories;
+      inherit (app) genericName categories;
+      icon = iconFor id app;
       comment = "${app.comment} [Firefox Taskbar Tab: ${app.container}]";
       exec = ffExec app;
       terminal = false;
@@ -244,7 +265,8 @@ let
     id: app:
     lib.nameValuePair "webapp-cr-${id}" {
       name = "${app.name} (Chromium)";
-      inherit (app) genericName icon categories;
+      inherit (app) genericName categories;
+      icon = iconFor id app;
       comment = "${app.comment} [Chromium PWA: ${app.container}]";
       exec = crExec app;
       terminal = false;
