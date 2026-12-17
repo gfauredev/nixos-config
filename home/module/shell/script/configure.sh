@@ -16,12 +16,12 @@ SUBFLAKE_DIR=""
 SUBFLAKE_OVERRIDE=""
 EDIT_DIR=""
 # GitHub Actions CI building & pushing to the binary cache (.github/workflows/ci.yml), waited for by `ci`
-CI_REPO="${CFG_CI_REPO:-}"                  # owner/repo, defaults to the built repository’s GitHub origin
-CI_WORKFLOW="${CFG_CI_WORKFLOW:-ci.yml}"    # Workflow file name
-CI_TIMEOUT="${CFG_CI_TIMEOUT:-2700}"        # Max seconds to wait for a CI job (successful runs average 14 min)
-CI_MIN_DURATION="${CFG_CI_MIN_DURATION:-420}" # Successful runs never take less, so no polling before then
-CI_START_TIMEOUT="${CFG_CI_START_TIMEOUT:-300}" # Max seconds for a run to appear (none if only CI-ignored files changed)
-CI_JOB_PREFIX="Build "                      # Build job name: "Build ${{ matrix.name }}"
+CI_REPO="${CFG_CI_REPO:-}"                          # owner/repo, defaults to the built repository’s GitHub origin
+CI_WORKFLOW="${CFG_CI_WORKFLOW:-ci.yml}"            # Workflow file name
+CI_TIMEOUT="${CFG_CI_TIMEOUT:-2700}"                # Max seconds to wait for a CI job (successful runs average 14 min)
+CI_MIN_DURATION="${CFG_CI_MIN_DURATION:-420}"       # Successful runs never take less, so no polling before then
+CI_START_TIMEOUT="${CFG_CI_START_TIMEOUT:-300}"     # Max seconds for a run to appear (none if only CI-ignored files changed)
+CI_JOB_PREFIX="Build "                              # Build job name: "Build ${{ matrix.name }}"
 CI_PUSH_STEP="Push verified build output to Cachix" # Step name in the build job
 CI_DIR=""
 CI_SHA=""
@@ -825,7 +825,7 @@ while [ "$#" -gt 0 ]; do
   s | sy | sys | system | os)
     rebuild_system=true
     ;;
-  r | re | rebuild)
+  r | re | rebuild | home)
     rebuild_home=true
     ;;
   p | pu | push)
