@@ -308,7 +308,7 @@
                             id = "eduroam";
                             type = "wifi";
                           };
-                          wifi.ssid = "eduroam";
+                          wifi.ssid = "edunet";
                           "802-1x" = {
                             eap = "ttls";
                             identity = "user@example.edu";
