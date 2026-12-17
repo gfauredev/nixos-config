@@ -191,25 +191,70 @@ public_logs_status() {
   fi
 }
 
-# Fetch a Git repository’s origin with a bounded timeout (works behind ICMP-blocking firewalls)
+# Run git with a bounded timeout, never prompting (works behind ICMP-blocking firewalls)
+git_timeout() {
+  seconds="$1"
+  shift
+  timeout "$seconds" env GIT_SSH_COMMAND="ssh -o ConnectTimeout=5 -o BatchMode=yes" GIT_TERMINAL_PROMPT=0 \
+    git "$@"
+}
+
+# Fetch a Git repository’s remotes with a bounded timeout, without its submodules
+# Return 1 with the reason when it times out or fails
 fetch_one_repo() {
   repo="$1"
   label=$(repo_label "$repo")
   emph
-  printf '%s: Fetch latest changes (timeout 10s, recurses into submodules)\n' "$label"
+  printf '%s: Fetch latest changes (timeout 10s)\n' "$label"
   regular
-  timeout 10 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=5 -o BatchMode=yes" \
-    git -C "$repo" fetch --all --recurse-submodules=yes
+  if git_timeout 10 -C "$repo" fetch --all --recurse-submodules=no; then
+    return 0
+  else
+    status=$?
+  fi
+  if [ "$status" -eq 124 ]; then
+    printf '%s: Fetch timed out after 10s\n' "$label" >&2
+  else
+    printf '%s: Fetch failed (exit %s)\n' "$label" "$status" >&2
+  fi
+  return 1
+}
+
+# Fetch the submodules missing the commit that the repository’s upstream branch records for them
+# Their remotes don’t matter to the build, so a failure only warns (never enables offline mode)
+fetch_needed_submodules() {
+  repo="$1"
+  label=$(repo_label "$repo")
+  [ -f "$repo/.gitmodules" ] || return 0
+  upstream=$(git -C "$repo" rev-parse --verify --quiet '@{upstream}' 2>/dev/null || true)
+  [ -n "$upstream" ] || return 0
+  entries=$(git -C "$repo" ls-tree -r --format='%(objecttype) %(objectname) %(path)' "$upstream" 2>/dev/null) ||
+    return 0
+  printf '%s\n' "$entries" |
+    while read -r type sha path; do
+      [ "$type" = commit ] || continue
+      # Uninitialized submodules aren’t checked out, so they have nothing to fetch into
+      [ -e "$repo/$path/.git" ] || continue
+      git -C "$repo/$path" cat-file -e "$sha^{commit}" 2>/dev/null && continue
+      printf '%s: Fetch submodule %s for %.7s (timeout 10s)\n' "$label" "$path" "$sha"
+      if ! git_timeout 10 -C "$repo/$path" fetch --all --quiet; then
+        printf '%s: WARN could not fetch submodule %s, it lacks %.7s\n' "$label" "$path" "$sha" >&2
+      fi
+    done
 }
 
 # Fetch top-level and (in sibling mode) public repository; auto-enable offline mode if unreachable
 fetch_repos() {
   fetch_failed=false
-  if ! fetch_one_repo "$TOPLEVEL_DIR"; then
+  if fetch_one_repo "$TOPLEVEL_DIR"; then
+    fetch_needed_submodules "$TOPLEVEL_DIR"
+  else
     fetch_failed=true
   fi
   if [ "$has_subflake" = true ] && [ "$is_submodule" = false ]; then
-    if ! fetch_one_repo "$SUBFLAKE_DIR"; then
+    if fetch_one_repo "$SUBFLAKE_DIR"; then
+      fetch_needed_submodules "$SUBFLAKE_DIR"
+    else
       fetch_failed=true
     fi
   fi
