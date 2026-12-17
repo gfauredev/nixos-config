@@ -207,7 +207,6 @@ in
           }
           {
             name = "typst";
-            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l`
             language-servers = [
               "tinymist"
               "harper"
@@ -218,7 +217,6 @@ in
           }
           {
             name = "markdown";
-            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l`
             language-servers = [
               "marksman"
               # "markdown-oxide"
@@ -426,7 +424,6 @@ in
             "-Wpedantic"
           ];
         };
-        # dprint = { command = "dprint"; args = [ "lsp" ]; };
         harper = {
           command = "harper-ls";
           args = [ "--stdio" ];
@@ -434,50 +431,18 @@ in
         ltex = {
           # Disable for the rest of the document with a comment like below
           # LTeX: enabled=false
-          # Resolved via $PATH (installed only on desktops via home/desktop.nix to keep JVM off headless servers)
-          # Runs as a `java` process: find it with `pgrep -af ltex`, not by process name
-          # Never auto-started: requires gitignored `.ltex.ignore` marker (toggle with `# l`, stop with `# L`)
           command = "ltex-ls-plus";
+          # Requires `.ltex.ignore` marker (togglable with `# l`) to start
           required-root-patterns = [ ".ltex.ignore" ];
-          config.ltex =
-            # let ltexConfig = "${config.home.sessionVariables.XDG_CONFIG_HOME}/ltex"; in
-            {
-              # Uses ltex-ls-plus embedded LanguageTool on demand (system languagetool service is on-demand via `lt`)
-              # Change language for the rest of the document with a comment like
-              # LTeX: language=en-GB
-              language = "auto";
-              # completionEnable = true;
-              # additionalRules = {
-              #   enablePickyRules = true;
-              #   motherTongue = "fr";
-              # };
-              # configurationTarget = {
-              #   dictionary = "userExternalFile";
-              #   disabledRules = "userExternalFile";
-              #   hiddenFalsePositives = "userExternalFile";
-              # };
-              # dictionary = {
-              #   fr = [ ":${ltexConfig}/fr.dict" ];
-              #   es = [ ":${ltexConfig}/es.dict" ];
-              #   en-GB = [ ":${ltexConfig}/en-GB.dict" ];
-              #   en-US = [ ":${ltexConfig}/en-US.dict" ];
-              # };
-              # disabledRules = {
-              #   fr = [ ":${ltexConfig}/fr.disabled" ];
-              #   en-GB = [ ":${ltexConfig}/en.disabled" ];
-              #   en-US = [ ":${ltexConfig}/en.disabled" ];
-              # };
-              # enabledRules = {
-              #   fr = [ ":${ltexConfig}/fr.enabled" ];
-              #   en-GB = [ ":${ltexConfig}/en.enabled" ];
-              #   en-US = [ ":${ltexConfig}/en.enabled" ];
-              # };
-              # hiddenFalsePositives = {
-              #   fr = [ ":${ltexConfig}/fr.false" ];
-              #   en-GB = [ ":${ltexConfig}/en.false" ];
-              #   en-US = [ ":${ltexConfig}/en.false" ];
-              # };
+          config.ltex = {
+            # Change language for the rest of the document with a comment like
+            # LTeX: language=en-GB
+            language = "fr-FR";
+            additionalRules = {
+              enablePickyRules = true;
+              motherTongue = "fr-FR";
             };
+          };
         };
         rumdl = {
           command = "rumdl";
@@ -499,10 +464,6 @@ in
               "--invert-colors=never" # Real colors
             ];
           };
-          # preview.browsing.args = [
-          #   "--open" # Auto open in browser
-          #   "--invert-colors=never" # Real colors
-          # ];
         };
         ty = {
           command = "ty";
@@ -510,11 +471,9 @@ in
         };
       };
     };
-    themes = {
-      catppuccin-trans = {
-        inherits = "catppuccin_mocha";
-        "ui.background" = "transparent";
-      };
+    themes.catppuccin-trans = {
+      inherits = "catppuccin_mocha";
+      "ui.background" = "transparent";
     };
   };
 }
