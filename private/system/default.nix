@@ -19,28 +19,14 @@ _: {
   #   interfaces = [ "wg0" ];
   # };
 
-  # Wi-Fi with an encrypted PSK: add `wifi.home: <psk>` with `sops secret/secret.yaml`. sops-nix renders it into a
-  # root-only env file on /run (tmpfs), NetworkManager-ensure-profiles substitutes it into the profile it writes to
-  # /run/NetworkManager/system-connections (tmpfs, 0600). The PSK is system-owned (psk-flags 0), so NetworkManager
-  # never asks a secret agent for it: an agent-owned PSK (psk-flags 1 + ensureProfiles.secrets / nm-file-secret-agent)
-  # is requested on every activation and the session's own agent (nmcli --ask, Vicinae, applets…) is asked first,
-  # so it prompts for the password at every connection. mkIf: the live ISO sets no secrets.sopsFile
-  # (needs `{ config, lib, ... }:` above instead of `_:`)
-  # sops = lib.mkIf (config.secrets.sopsFile != null) {
-  #   secrets."wifi/home" = { };
-  #   templates."nm-wifi.env" = {
-  #     # Single quotes keep the PSK verbatim in the systemd EnvironmentFile (unless it contains a single quote)
-  #     content = "HOME_WIFI_PSK='${config.sops.placeholder."wifi/home"}'";
-  #     restartUnits = [ "NetworkManager-ensure-profiles.service" ];
-  #   };
-  # };
-  # networking.networkmanager.ensureProfiles = lib.mkIf (config.secrets.sopsFile != null) {
-  #   environmentFiles = [ config.sops.templates."nm-wifi.env".path ];
-  #   profiles.home-wifi = {
-  #     connection = { id = "home-wifi"; type = "wifi"; };
-  #     wifi.ssid = "Home Wi-Fi";
-  #     wifi-security = { key-mgmt = "wpa-psk"; psk = "$HOME_WIFI_PSK"; }; # envsubst at service start
-  #   };
+  # Wi-Fi with an encrypted PSK: add `wifi."Home Wi-Fi": <psk>` with `sops secret/secret.yaml` and declare the secret
+  # as `wifi/<connection.id>`: system/module/sops.nix (public) then sets that profile's system-owned psk (and
+  # key-mgmt wpa-psk unless set) from it, through a root-only env file. Never set psk or environmentFiles here.
+  # mkIf: the live ISO sets no secrets.sopsFile (needs `{ config, lib, ... }:` above instead of `_:`)
+  # sops.secrets."wifi/Home Wi-Fi" = lib.mkIf (config.secrets.sopsFile != null) { };
+  # networking.networkmanager.ensureProfiles.profiles.home-wifi = {
+  #   connection = { id = "Home Wi-Fi"; type = "wifi"; }; # id must match the secret's name after "wifi/"
+  #   wifi.ssid = "Home Wi-Fi";
   # };
 
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved

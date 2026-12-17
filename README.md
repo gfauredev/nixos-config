@@ -321,7 +321,9 @@ User passwords are stored encrypted with
 The public [`system/module/sops.nix`](./system/module/sops.nix) wires it once
 the private flake sets `secrets.sopsFile` for its hosts (as in
 [`private/flake.nix`](./private/flake.nix)), so private modules only declare
-their extra `sops.secrets` (Wi-Fi PSKs…, see
+their extra `sops.secrets`. A secret named `wifi/<connection.id>` automatically
+becomes the system-owned PSK of the NetworkManager `ensureProfiles` profile with
+that `connection.id` (see
 [`private/system/default.nix`](./private/system/default.nix)).
 
 ```sh
