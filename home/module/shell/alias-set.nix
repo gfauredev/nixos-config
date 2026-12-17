@@ -56,7 +56,7 @@ let
     ginit = "git init";
     clone = "git clone --verbose";
     fetch = "git fetch --verbose";
-    pull = "git pull --recurse-submodules --jobs=8";
+    pull = "git pull --verbose"; # --multiple --jobs=8 --recurse-submodules";
     status = "git status --short --branch";
     logg = "git log --oneline";
     showg = "git show";
