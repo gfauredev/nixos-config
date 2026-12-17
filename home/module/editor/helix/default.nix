@@ -62,6 +62,7 @@ let
       case "$action" in
       on | start | enable)
         : > "$marker"
+        # TODO Kill harper
         printf 'LTeX+ enabled (%s)\n' "$marker"
         ;;
       off | stop | disable)
@@ -74,6 +75,7 @@ let
           printf 'LTeX+ disabled (%s)\n' "$marker"
         else
           : > "$marker"
+          # TODO Kill harper
           printf 'LTeX+ enabled (%s)\n' "$marker"
         fi
         ;;
