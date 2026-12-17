@@ -48,7 +48,9 @@ let
   '';
 
   # Shared GUI base module (Wayland, GPU, fonts, locale, timezone, portals, isolated /tmp)
-  # Audio sockets default to false (opt-in per app); network is overridable via mkDefault
+  # Audio sockets default to false (opt-in per app): `pulse` (pipewire-pulse) carries the sound of apps using the
+  # PulseAudio API (browsers, Electron, Wine), `pipewire` only native PipeWire clients & camera/screen capture;
+  # network is overridable via mkDefault
   guiBase =
     { config, sloth, ... }: # NixPak module config (not Home Manager's)
     {

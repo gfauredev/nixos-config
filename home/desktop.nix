@@ -48,6 +48,7 @@ let
       bubblewrap = {
         sockets = {
           x11 = true; # Wine uses XWayland
+          pulse = true; # Wine's audio driver talks to the PulseAudio API (pipewire-pulse)
           pipewire = true;
         };
         env = {
@@ -70,7 +71,10 @@ let
       app.package = wrapFlags pkgs.signal-desktop [ "--password-store=basic" ];
       flatpak.appId = "org.signal.Signal";
       bubblewrap = {
-        sockets.pipewire = true;
+        sockets = {
+          pulse = true; # Electron plays sound & records calls through the PulseAudio API (pipewire-pulse)
+          pipewire = true;
+        };
         bind.dev = [
           "/dev/video0"
           "/dev/video1"

@@ -39,7 +39,10 @@ let
         "org.mozilla.firefox.*" = "own";
       };
       bubblewrap = {
-        sockets.pipewire = true; # Audio & PipeWire Camera Portal (no raw /dev/video*)
+        sockets = {
+          pulse = true; # Audio output & mic: Firefox plays sound through the PulseAudio API (pipewire-pulse)
+          pipewire = true; # PipeWire Camera Portal (no raw /dev/video*)
+        };
         bind.ro = vicinaeLink sloth;
         bind.rw = [
           (sloth.mkdir (sloth.concat' sloth.xdgConfigHome "/mozilla"))
@@ -109,7 +112,10 @@ let
         "org.mpris.MediaPlayer2.chromium.*" = "own";
       };
       bubblewrap = {
-        sockets.pipewire = true; # Audio & PipeWire screen/camera capture (no raw /dev/video*)
+        sockets = {
+          pulse = true; # Audio output & mic: Chromium plays sound through the PulseAudio API (pipewire-pulse)
+          pipewire = true; # PipeWire screen/camera capture (no raw /dev/video*)
+        };
         bind.ro = [
           [
             "${chromiumPolicies}"
