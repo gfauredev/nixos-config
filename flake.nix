@@ -267,7 +267,7 @@
               )
             ) systemNixosConfigs;
 
-            # Synthetic evaluations exercising opt-in private branches (trusted-networks, impermanence + SOPS + Wi-Fi PSK, SMB3, torrent.interface, server OpenSSH)
+            # Synthetic evaluations exercising opt-in private branches (trusted-networks, impermanence + SOPS + network secrets, SMB3, torrent.interface, server OpenSSH)
             # mkOverride 900: beats module mkDefaults, yields to the private configurations mkChecks also extends
             syntheticNixosConfigs =
               lib.optionalAttrs (systemNixosConfigs ? griffin) {
@@ -292,14 +292,29 @@
                     {
                       filesystem.impermanence.enable = lib.mkForce true;
                       secrets.sopsFile = lib.mkOverride 900 ./private/secret/secret.yaml; # Example SOPS file
-                      # Automatic Wi-Fi PSK from `wifi/<connection.id>` (system/module/sops.nix)
+                      # Automatic NetworkManager secrets from `<kind>/<connection.id>` (system/module/sops.nix)
                       sops.secrets."wifi/Home Wi-Fi" = { };
-                      networking.networkmanager.ensureProfiles.profiles.home-wifi = {
-                        connection = {
-                          id = "Home Wi-Fi";
-                          type = "wifi";
+                      sops.secrets."802-1x/eduroam" = { };
+                      networking.networkmanager.ensureProfiles.profiles = {
+                        home-wifi = {
+                          connection = {
+                            id = "Home Wi-Fi";
+                            type = "wifi";
+                          };
+                          wifi.ssid = "Home Wi-Fi";
                         };
-                        wifi.ssid = "Home Wi-Fi";
+                        eduroam = {
+                          connection = {
+                            id = "eduroam";
+                            type = "wifi";
+                          };
+                          wifi.ssid = "eduroam";
+                          "802-1x" = {
+                            eap = "ttls";
+                            identity = "user@example.edu";
+                            phase2-auth = "pap";
+                          };
+                        };
                       };
                     }
                   ];

@@ -2,7 +2,7 @@
   config,
   lib,
   ...
-}: # Encrypted secrets provisioning via sops-nix (user passwords, Wi-Fi PSKs…), active when secrets.sopsFile is set
+}: # Encrypted secrets provisioning via sops-nix (user passwords, network secrets…), active when secrets.sopsFile is set
 let
   imp = config.filesystem.impermanence;
   sopsEnabled = config.secrets.sopsFile != null;
@@ -11,22 +11,44 @@ let
   ageKeyPath = "${lib.optionalString imp.enable imp.persistPath}/var/lib/sops-nix/key.txt";
   userNames = builtins.attrNames config.user-def.users;
 
-  # Wi-Fi PSKs: a `sops.secrets."wifi/<connection.id>"` declared by a private module becomes the system-owned PSK
-  # of the ensureProfiles profile with that connection.id. sops-nix renders every PSK into one root-only env file
-  # (tmpfs) and NetworkManager-ensure-profiles substitutes them into the profiles it writes to
-  # /run/NetworkManager/system-connections (tmpfs, 0600). System-owned, so no secret agent is ever asked
-  wifiIds = lib.optionals sopsEnabled (
-    map (lib.removePrefix "wifi/") (
-      lib.filter (lib.hasPrefix "wifi/") (lib.attrNames config.sops.secrets)
-    )
-  );
-  # Env var per connection.id (hashed: any id is a valid, collision-free name)
-  pskVar = id: "WIFI_PSK_${builtins.substring 0 16 (builtins.hashString "sha256" id)}";
+  # NetworkManager secrets: a `sops.secrets."<prefix>/<connection.id>"` declared by a private module becomes a
+  # system-owned secret of the ensureProfiles profile with that connection.id, so no secret agent is ever asked.
+  # NetworkManager-ensure-profiles reads it from its sops-nix file (tmpfs) and substitutes it into the profile it
+  # writes to /run/NetworkManager/system-connections (tmpfs, 0600). The prefix names the setting, as a profile
+  # can't tell its own settings apart from the ones defined here without infinite recursion
+  nmSecretKinds = {
+    wifi = {
+      section = "wifi-security";
+      key = "psk"; # WPA/WPA2/WPA3-Personal
+      key-mgmt = "wpa-psk";
+    };
+    "802-1x" = {
+      section = "802-1x";
+      key = "password"; # WPA-Enterprise (eduroam…) & wired 802.1X, with the profile's own eap & identity
+      key-mgmt = "wpa-eap";
+    };
+  };
   profileIds = lib.mapAttrsToList (
     _: profile: profile.connection.id
   ) config.networking.networkmanager.ensureProfiles.profiles;
-  pskIds = lib.filter (id: lib.elem id profileIds) wifiIds;
-  pskEnv = "nm-wifi-psk.env";
+  # { kind, id, name, var } for each NetworkManager secret declared (whether a profile matches it or not)
+  nmSecrets = lib.optionals sopsEnabled (
+    lib.concatMap (
+      name:
+      let
+        parts = lib.splitString "/" name;
+        kind = lib.head parts;
+        id = lib.concatStringsSep "/" (lib.tail parts);
+      in
+      lib.optional (nmSecretKinds ? ${kind} && lib.length parts > 1) {
+        inherit kind id name;
+        # Hashed: any connection.id gives a valid, collision-free variable name
+        var = "NM_${lib.toUpper (builtins.substring 0 16 (builtins.hashString "sha256" name))}";
+      }
+    ) (lib.attrNames config.sops.secrets)
+  );
+  nmSecretFor = kind: id: lib.findFirst (s: s.kind == kind && s.id == id) null nmSecrets;
+  usedNmSecrets = lib.filter (s: lib.elem s.id profileIds) nmSecrets;
 in
 {
   # Extends nixpkgs' ensureProfiles profile submodule (type only, so both declarations merge): a profile reads
@@ -36,15 +58,43 @@ in
       lib.types.submodule (
         { config, ... }:
         let
-          hasPsk = lib.elem config.connection.id wifiIds;
+          inherit (config.connection) id;
+          psk = nmSecretFor "wifi" id;
+          eap = nmSecretFor "802-1x" id;
+          isWifi = lib.elem config.connection.type [
+            "wifi"
+            "802-11-wireless"
+          ];
+          keyMgmt =
+            if psk != null then
+              nmSecretKinds.wifi.key-mgmt
+            else
+              lib.optionalString (eap != null && isWifi) nmSecretKinds."802-1x".key-mgmt;
         in
         {
-          # mkIf on each key, not on the section: the section's name must be known without reading connection.id
+          # mkIf on each key, not on sections: section names must be known without reading connection.id
           # (freeform settings and declared options form one attrset). Sections left empty are dropped by nixpkgs
-          config.wifi-security = {
-            key-mgmt = lib.mkIf hasPsk (lib.mkDefault "wpa-psk"); # Set "sae" for WPA3-only networks
-            psk = lib.mkIf hasPsk ("$" + pskVar config.connection.id); # envsubst at ensure-profiles start
+          config = {
+            wifi-security = {
+              key-mgmt = lib.mkIf (keyMgmt != "") (lib.mkDefault keyMgmt); # E.g. set "sae" for WPA3-only
+              psk = lib.mkIf (psk != null) ("$" + psk.var); # envsubst at ensure-profiles start
+            };
+            "802-1x".password = lib.mkIf (eap != null) ("$" + eap.var);
           };
+        }
+      )
+    );
+  };
+
+  # Restart NetworkManager-ensure-profiles (rewriting the profiles) when one of their secrets changes
+  options.sops.secrets = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule (
+        { name, ... }:
+        {
+          config.restartUnits = lib.mkIf (lib.any (s: s.name == name) usedNmSecrets) [
+            "NetworkManager-ensure-profiles.service"
+          ];
         }
       )
     );
@@ -66,25 +116,35 @@ in
           };
         }) userNames
       );
-      templates = lib.mkIf (pskIds != [ ]) {
-        ${pskEnv} = {
-          # Single quotes keep each PSK verbatim in the systemd EnvironmentFile (a PSK can't contain one)
-          content = lib.concatMapStrings (
-            id: "${pskVar id}='${config.sops.placeholder."wifi/${id}"}'\n"
-          ) pskIds;
-          restartUnits = [ "NetworkManager-ensure-profiles.service" ];
-        };
-      };
     };
 
-    networking.networkmanager.ensureProfiles.environmentFiles = lib.mkIf (pskIds != [ ]) [
-      config.sops.templates.${pskEnv}.path
-    ];
+    # Each secret is read verbatim from its file (any character, no env file quoting) and escaped for the
+    # keyfile format, which unescapes \\ \s \t \n \r and drops a value's leading whitespace
+    systemd.services.NetworkManager-ensure-profiles.script = lib.mkIf (usedNmSecrets != [ ]) (
+      lib.mkBefore (
+        ''
+          nm_keyfile_value() {
+            local v
+            v=$(<"$1")
+            v=''${v//\\/\\\\}
+            case $v in
+              " "*) v="\\s''${v:1}" ;;
+              $'\t'*) v="\\t''${v:1}" ;;
+            esac
+            printf '%s' "$v"
+          }
+        ''
+        + lib.concatMapStrings (
+          s:
+          "export ${s.var}=\"$(nm_keyfile_value ${lib.escapeShellArg config.sops.secrets.${s.name}.path})\"\n"
+        ) usedNmSecrets
+      )
+    );
 
     warnings = map (
-      id:
-      "sops.secrets.\"wifi/${id}\" matches no networking.networkmanager.ensureProfiles.profiles.<name>.connection.id"
-    ) (lib.subtractLists profileIds wifiIds);
+      s:
+      "sops.secrets.\"${s.name}\" matches no networking.networkmanager.ensureProfiles.profiles.<name>.connection.id"
+    ) (lib.filter (s: !lib.elem s.id profileIds) nmSecrets);
 
     users.users = lib.genAttrs userNames (u: {
       hashedPasswordFile = config.sops.secrets."user-password/${u}".path;

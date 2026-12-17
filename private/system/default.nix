@@ -19,14 +19,34 @@ _: {
   #   interfaces = [ "wg0" ];
   # };
 
-  # Wi-Fi with an encrypted PSK: add `wifi."Home Wi-Fi": <psk>` with `sops secret/secret.yaml` and declare the secret
-  # as `wifi/<connection.id>`: system/module/sops.nix (public) then sets that profile's system-owned psk (and
-  # key-mgmt wpa-psk unless set) from it, through a root-only env file. Never set psk or environmentFiles here.
+  # Network secrets: add them with `sops secret/secret.yaml` and declare each as `<kind>/<connection.id>`, where the
+  # id is exactly the profile's connection.id. system/module/sops.nix (public) then sets it as the profile's
+  # system-owned secret, so NetworkManager never prompts for it. Never set psk, password or environmentFiles here:
+  # - `wifi/<id>` (YAML `wifi: { "Home Wi-Fi": <psk> }`): wifi-security.psk, key-mgmt defaults to wpa-psk
+  # - `802-1x/<id>` (YAML `802-1x: { eduroam: <password> }`): 802-1x.password (WPA-Enterprise or wired 802.1X),
+  #   Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth, ca-cert… stay in the profile
   # mkIf: the live ISO sets no secrets.sopsFile (needs `{ config, lib, ... }:` above instead of `_:`)
-  # sops.secrets."wifi/Home Wi-Fi" = lib.mkIf (config.secrets.sopsFile != null) { };
-  # networking.networkmanager.ensureProfiles.profiles.home-wifi = {
-  #   connection = { id = "Home Wi-Fi"; type = "wifi"; }; # id must match the secret's name after "wifi/"
-  #   wifi.ssid = "Home Wi-Fi";
+  # sops.secrets = lib.mkIf (config.secrets.sopsFile != null) {
+  #   "wifi/Home Wi-Fi" = { };
+  #   "802-1x/eduroam" = { };
+  # };
+  # networking.networkmanager.ensureProfiles.profiles = {
+  #   home-wifi = {
+  #     connection = { id = "Home Wi-Fi"; type = "wifi"; };
+  #     wifi.ssid = "Home Wi-Fi";
+  #   };
+  #   eduroam = {
+  #     connection = { id = "eduroam"; type = "wifi"; };
+  #     wifi.ssid = "eduroam";
+  #     "802-1x" = {
+  #       eap = "ttls";
+  #       identity = "user@example.edu";
+  #       anonymous-identity = "anonymous@example.edu";
+  #       phase2-auth = "pap";
+  #       ca-cert = "${./eduroam-ca.pem}";
+  #       domain-suffix-match = "example.edu";
+  #     };
+  #   };
   # };
 
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved
