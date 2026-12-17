@@ -105,14 +105,15 @@ in
           # "#" sub mode (shell or files related commands)
           # Open most recently edited PDF file
           p = ":run-shell-command hx-open-latest-pdf";
-          # Start / stop LTeX+ LSP manually on demand (uses gitignored .ltex.ignore marker)
+          # Toggle / stop the LTeX+ LSP on demand (gitignored .ltex.ignore marker gates it)
+          # %sh{} runs before the next command; :sh is asynchronous and would race :lsp-restart
           l = [
-            ":sh hx-ltex on"
-            ":lsp-restart"
+            ":echo %sh{hx-ltex toggle}"
+            ":lsp-restart ltex"
           ];
           L = [
-            ":sh hx-ltex off"
-            ":lsp-restart"
+            ":echo %sh{hx-ltex off}"
+            ":lsp-restart ltex"
           ];
         };
       };
@@ -206,7 +207,7 @@ in
           }
           {
             name = "typst";
-            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l` / `hx-ltex on`
+            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l`
             language-servers = [
               "tinymist"
               "harper"
@@ -217,7 +218,7 @@ in
           }
           {
             name = "markdown";
-            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l` / `hx-ltex on`
+            # ltex is gated by required-root-patterns = [".ltex.ignore"]: starts only when toggled via `# l`
             language-servers = [
               "marksman"
               # "markdown-oxide"
@@ -434,7 +435,8 @@ in
           # Disable for the rest of the document with a comment like below
           # LTeX: enabled=false
           # Resolved via $PATH (installed only on desktops via home/desktop.nix to keep JVM off headless servers)
-          # Never auto-started: requires gitignored `.ltex.ignore` marker (toggle manually with `# l` / `# L` or `hx-ltex`)
+          # Runs as a `java` process: find it with `pgrep -af ltex`, not by process name
+          # Never auto-started: requires gitignored `.ltex.ignore` marker (toggle with `# l`, stop with `# L`)
           command = "ltex-ls-plus";
           required-root-patterns = [ ".ltex.ignore" ];
           config.ltex =
