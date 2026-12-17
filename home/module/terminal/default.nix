@@ -7,6 +7,7 @@
   imports = [
     ./ghostty
     ./foot
+    ./warp
   ];
   options.term =
     with lib;
