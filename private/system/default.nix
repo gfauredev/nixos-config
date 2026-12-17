@@ -19,21 +19,27 @@ _: {
   #   interfaces = [ "wg0" ];
   # };
 
-  # Wi-Fi with an encrypted PSK: add `wifi.home: <psk>` with `sops secret/secret.yaml`, never written to a profile
-  # file (nm-file-secret-agent hands it to NetworkManager on demand). mkIf: the live ISO sets no secrets.sopsFile
+  # Wi-Fi with an encrypted PSK: add `wifi.home: <psk>` with `sops secret/secret.yaml`. sops-nix renders it into a
+  # root-only env file on /run (tmpfs), NetworkManager-ensure-profiles substitutes it into the profile it writes to
+  # /run/NetworkManager/system-connections (tmpfs, 0600). The PSK is system-owned (psk-flags 0), so NetworkManager
+  # never asks a secret agent for it: an agent-owned PSK (psk-flags 1 + ensureProfiles.secrets / nm-file-secret-agent)
+  # is requested on every activation and the session's own agent (nmcli --ask, Vicinae, applets…) is asked first,
+  # so it prompts for the password at every connection. mkIf: the live ISO sets no secrets.sopsFile
   # (needs `{ config, lib, ... }:` above instead of `_:`)
-  # sops.secrets."wifi/home" = lib.mkIf (config.secrets.sopsFile != null) { };
-  # networking.networkmanager.ensureProfiles = {
+  # sops = lib.mkIf (config.secrets.sopsFile != null) {
+  #   secrets."wifi/home" = { };
+  #   templates."nm-wifi.env" = {
+  #     # Single quotes keep the PSK verbatim in the systemd EnvironmentFile (unless it contains a single quote)
+  #     content = "HOME_WIFI_PSK='${config.sops.placeholder."wifi/home"}'";
+  #     restartUnits = [ "NetworkManager-ensure-profiles.service" ];
+  #   };
+  # };
+  # networking.networkmanager.ensureProfiles = lib.mkIf (config.secrets.sopsFile != null) {
+  #   environmentFiles = [ config.sops.templates."nm-wifi.env".path ];
   #   profiles.home-wifi = {
   #     connection = { id = "home-wifi"; type = "wifi"; };
   #     wifi.ssid = "Home Wi-Fi";
-  #     wifi-security = { key-mgmt = "wpa-psk"; psk-flags = 1; }; # 1: agent-owned, provided by the secret agent
-  #   };
-  #   secrets.entries = lib.optional (config.secrets.sopsFile != null) {
-  #     matchId = "home-wifi";
-  #     matchSetting = "wifi-security";
-  #     key = "psk";
-  #     file = config.sops.secrets."wifi/home".path;
+  #     wifi-security = { key-mgmt = "wpa-psk"; psk = "$HOME_WIFI_PSK"; }; # envsubst at service start
   #   };
   # };
 
