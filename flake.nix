@@ -77,23 +77,7 @@
                 f="$out/share/nushell/vendor/autoload/nh.nu"
                 if [ -e "$f" ] && grep -q '{|spans|' "$f"; then
                   rm "$f"
-                  cat > "$f" <<'EOF'
-                $env.config.completions.external = (
-                  $env.config.completions.external?
-                  | default { enable: true }
-                  | upsert completer {
-                    let previous = $env.config.completions.external.completer?
-                    {|place|
-                      let spans = $place.command
-                      if ($spans | is-not-empty) and ($spans | first) == "nh" {
-                        COMPLETE=nu ^nh -- ...($spans | skip 1) | from json
-                      } else if $previous != null {
-                        do $previous $place
-                      }
-                    }
-                  }
-                )
-                EOF
+                  cp ${./package/nh-completer.nu} "$f"
                 fi
               '';
             };
@@ -243,7 +227,7 @@
           };
           shSrc = fs.toSource {
             inherit root;
-            fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "sh") root);
+            fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "sh" || f.hasExt "bash") root);
           };
           allSrc = fs.toSource {
             inherit root;
@@ -375,6 +359,7 @@
             '';
             shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
               find ${shSrc} -name '*.sh' -print0 | xargs -0 -r shellcheck -s sh
+              find ${shSrc} -name '*.bash' -print0 | xargs -0 -r shellcheck -s bash
               touch $out
             '';
             statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''

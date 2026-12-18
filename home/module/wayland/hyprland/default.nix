@@ -5,6 +5,7 @@
   ...
 }:
 let
+  inherit (import ../../../../lib { inherit lib; }) readScript;
   hlLib = import ./lib.nix { inherit lib config; };
   inherit (hlLib)
     mkBind
@@ -78,39 +79,12 @@ let
       pkgs.procps
       pkgs.systemd
     ];
-    text = ''
-      drm_dir="''${DRM_CLASS_DIR:-/sys/class/drm}"
-      saw_drm=0
-      for status_file in "$drm_dir"/card*-*/status; do
-        [ -r "$status_file" ] || continue
-        saw_drm=1
-        conn=$(basename "$(dirname "$status_file")")
-        conn="''${conn#card*-}"
-        case "$conn" in
-        eDP-* | LVDS-* | DSI-* | Writeback-* | Virtual-*) continue ;;
-        esac
-        if [ "$(cat "$status_file" 2>/dev/null || true)" = "connected" ]; then
-          exit 0
-        fi
-      done
-      if [ "$saw_drm" -eq 0 ] && command -v hyprctl >/dev/null 2>&1; then
-        ext_count=$(hyprctl monitors -j 2>/dev/null | jq '[.[] | select((.disabled // false | not) and (.name | test("^(eDP|LVDS|DSI|FALLBACK|HEADLESS|NOOP)") | not))] | length' 2>/dev/null || printf '0')
-        if [ "''${ext_count:-0}" -gt 0 ]; then
-          exit 0
-        fi
-      fi
-      # Lock immediately (bypasses idle/sleep/lid inhibitors); fall back to direct hyprlock if hypridle is inactive
-      ${config.wayland.lock-session} || true
-      (timeout 2 ${audio.play.pause} >/dev/null 2>&1 &)
-      if ! pidof hyprlock >/dev/null 2>&1; then
-        (
-          sleep 0.25
-          if ! pidof hyprlock >/dev/null 2>&1; then
-            exec ${config.wayland.lock}
-          fi
-        ) >/dev/null 2>&1 </dev/null &
-      fi
-    '';
+    runtimeEnv = {
+      LOCK_CMD = config.wayland.lock;
+      LOCK_SESSION_CMD = config.wayland.lock-session;
+      PAUSE_MEDIA_CMD = audio.play.pause;
+    };
+    text = readScript ./script/lid-close-lock.sh;
   };
 in
 {

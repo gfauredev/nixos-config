@@ -6,6 +6,7 @@
   ...
 }: # Declarative Bubblewrap sandboxing helpers via NixPak & bwrap
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
   mkNixPak = nixpak.lib.nixpak {
     inherit lib pkgs;
   };
@@ -280,84 +281,40 @@ let
     };
   };
 
+  # Run a program inside a pasta user+netns with LAN/loopback egress blocked: isolated-net-run PROGRAM [ARGS…]
+  isolatedNetRun = pkgs.writeScript "isolated-net-run" ''
+    #!${pkgs.dash}/bin/dash
+    DASH=${pkgs.dash}/bin/dash
+    ID=${pkgs.coreutils}/bin/id
+    NFT=${pkgs.nftables}/bin/nft
+    NFT_RULES=${isolatedNetNftFile}
+    PASTA=${pkgs.passt}/bin/pasta
+    UNSHARE=${pkgs.util-linux}/bin/unshare
+    ${readScript ./script/isolated-net-run.sh}
+  '';
+
   # Wrap every entrypoint of a NixPak package inside a pasta user+netns with LAN/loopback egress blocked
   wrapIsolatedNet =
     pkgOrPak:
     let
       pkg = if pkgOrPak ? config && pkgOrPak.config ? env then pkgOrPak.config.env else pkgOrPak;
-      # NixPak rewrites absolute Exec= paths in .desktop files to config.script (not config.env)
-      scriptOut = lib.attrByPath [ "config" "script" ] null pkgOrPak;
     in
     pkgs.symlinkJoin {
       name = "${pkg.pname or pkg.name}-net-isolated";
       paths = [ pkg ];
-      postBuild = ''
-        # lndir keeps symlinked top-level dirs (e.g. NixPak linking share/ straight to the app) as links into
-        # the read-only store: turn them into real symlink trees so .desktop files and bin/ can be rewritten
-        for dir in "$out/share" "$out/bin"; do
-          if [ -L "$dir" ]; then
-            target=$(readlink -f "$dir")
-            rm "$dir"
-            cp -rs --no-preserve=mode "$target/." "$dir"
-          fi
-        done
-        if [ -d "$out/share/applications" ]; then
-          cp -rL --no-preserve=mode "$out/share/applications" "$out/share/applications.tmp"
-          rm -rf "$out/share/applications"
-          mv "$out/share/applications.tmp" "$out/share/applications"
-          for f in "$out/share/applications"/*.desktop; do
-            [ -f "$f" ] || continue
-            substituteInPlace "$f" --replace-quiet "${pkg}" "$out"
-            ${lib.optionalString (scriptOut != null) ''
-              substituteInPlace "$f" --replace-quiet "${scriptOut}" "$out"
-            ''}
-            if grep -E '^[[:space:]]*Exec=' "$f" | grep -F '/nix/store/' | grep -Fvq "$out/bin/"; then
-              echo "wrapIsolatedNet: unrewritten /nix/store Exec= path in $f" >&2
-              exit 1
-            fi
-          done
-        fi
-        if [ -d "$out/bin" ]; then
-          for bin in "$out/bin"/*; do
-            [ -e "$bin" ] || continue
-            name=$(basename -- "$bin")
-            target="${pkg}/bin/$name"
-            rm -f "$bin"
-            cat > "$bin" <<EOF
-        #!${pkgs.dash}/bin/dash
-        # pasta maps the caller to uid 0 (with full caps) in its userns: after loading nft rules,
-        # map back to the real uid/gid so the app never runs as namespace root (Chromium/Electron refuse it)
-        outer_uid=\$(${pkgs.coreutils}/bin/id -u)
-        outer_gid=\$(${pkgs.coreutils}/bin/id -g)
-        exec ${pkgs.passt}/bin/pasta \
-          --quiet \
-          --config-net \
-          --map-host-loopback none \
-          --map-guest-addr none \
-          --dns-forward 169.254.1.1 \
-          -t none \
-          -u none \
-          -T none \
-          -U none -- \
-          ${pkgs.dash}/bin/dash -eu -c '
-            "\$1" -f "\$2"
-            uid="\$3"
-            gid="\$4"
-            shift 4
-            exec ${pkgs.util-linux}/bin/unshare --user --map-user="\$uid" --map-group="\$gid" -- "\$@"
-          ' _ ${pkgs.nftables}/bin/nft ${isolatedNetNftFile} "\$outer_uid" "\$outer_gid" "$target" "\$@"
-        EOF
-            chmod 0755 "$bin"
-          done
-        fi
-      '';
+      # Read by the build script below
+      WRAPPED_PKG = pkg;
+      # NixPak rewrites absolute Exec= paths in .desktop files to config.script (not config.env)
+      NIXPAK_SCRIPT = lib.attrByPath [ "config" "script" ] "" pkgOrPak;
+      ISOLATED_NET_RUN = isolatedNetRun;
+      DASH = "${pkgs.dash}/bin/dash";
+      postBuild = ". ${./script/wrap-isolated-net.sh}";
       meta = pkg.meta or { };
     };
 
   # Network-isolate a NixPak app: pasta netns when it has network, bwrap's own empty netns otherwise
   isolateNet = pak: if pak.config.bubblewrap.network then wrapIsolatedNet pak else pak.config.env;
 
-  # Host-local services sandboxes must never reach (only mkBrowser apps share host loopback)
   syncthingGuiPort =
     let
       addr = config.services.syncthing.guiAddress or "";
@@ -365,22 +322,67 @@ let
     lib.optional (addr != "" && !lib.hasPrefix "/" addr) (
       lib.toInt (lib.last (lib.splitString ":" addr))
     );
+  # Host-local services sandboxes must never reach (only mkBrowser apps share host loopback):
+  # Syncthing GUI/REST, ActivityWatch, and the system-wide LanguageTool server (NixOS default port)
   browserOnlyPorts =
     lib.optionals (config.services.syncthing.enable or false) syncthingGuiPort
     ++ lib.optional (config.services.activitywatch.enable or false) (
       config.services.activitywatch.settings.port or 5600
-    );
+    )
+    ++ [ 8081 ];
 
-  stateBaseVar = {
-    home = "$home_real";
-    xdgConfig = "$XDG_CONFIG_HOME";
-    xdgData = "$XDG_DATA_HOME";
-    xdgState = "$XDG_STATE_HOME";
-    xdgCache = "$XDG_CACHE_HOME";
-  };
+  # Agents' default development port range, forwarded both ways only while a server listens on it
+  defaultAgentDevPorts = "8000-8999";
+
+  stateBases = [
+    "home"
+    "xdgConfig"
+    "xdgData"
+    "xdgState"
+    "xdgCache"
+  ];
 in
 {
-  lib.sandbox = {
+  options.sandbox.agentProjects = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          allow = lib.mkOption {
+            type = lib.types.listOf (lib.types.strMatching "[^[:space:],]+");
+            default = [ ];
+            example = [
+              "5432"
+              "192.168.1.20:8443"
+              "10.0.0.0/24:5000-5010"
+              "[fd00::5]:22"
+            ];
+            description = ''
+              Destinations agents started in this project (or below) may reach: host loopback ports (`PORT`,
+              `localhost:PORT`), LAN addresses or CIDRs, every port or limited to `:PORT[-PORT]` (TCP & UDP),
+              IPv6 ones bracketed when limited (`[fd00::5]:22`)
+            '';
+          };
+          devPorts = lib.mkOption {
+            type = lib.types.nullOr (lib.types.strMatching "[0-9]+-[0-9]+|none");
+            default = null;
+            example = "3000-3999";
+            description = "Development port range forwarded both ways while bound (null: the agent's default)";
+          };
+        };
+      }
+    );
+    default = { };
+    example = {
+      "author/shop".allow = [ "localhost:5432" ];
+      "author/home-automation" = {
+        allow = [ "192.168.1.50:1883" ];
+        devPorts = "3000-3999";
+      };
+    };
+    description = "Per-project network allowances of mkAgent sandboxes, keyed by project directory relative to $HOME";
+  };
+
+  config.lib.sandbox = {
     inherit wrapFlags wrapIsolatedNet;
 
     # Network policy: every builder except mkBrowser runs the app in a pasta user+netns with host
@@ -433,7 +435,11 @@ in
     # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
     # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
     # - Blocks host localhost AND all LAN/RFC1918/link-local/ULA destinations by default via pasta + in-netns nftables
-    #   (opt-in host ports via allowLocalPorts / AGENT_ALLOW_PORTS; opt-in LAN CIDRs via allowLanCidrs / AGENT_ALLOW_LAN)
+    #   (opt-in host ports & LAN destinations, optionally port-limited, via allowLocalPorts / allowLanCidrs,
+    #   per project via sandbox.agentProjects, or per launch via AGENT_ALLOW)
+    # - Forwards the devPorts range (default 8000-8999, AGENT_DEV_PORTS overrides, "none" disables) both ways,
+    #   each port only while bound: host dev servers reachable from the sandbox, the agent's on the host loopback
+    #   (browser-only host services excluded)
     # - Exposes read-only /run/current-system/sw/bin & ~/.nix-profile/bin so standard CLI tooling works outside direnv
     # - Isolates $HOME to only the agent's own explicit structured stateDirs
     mkAgent =
@@ -443,6 +449,7 @@ in
         stateFiles ? [ ],
         workDirs ? [ ],
         allowLocalPorts ? [ ],
+        devPorts ? defaultAgentDevPorts,
         allowLanCidrs ? [ ],
         allowedEnvVars ? [ ],
         extraEnv ? { },
@@ -450,45 +457,7 @@ in
       let
         exe = lib.getExe package;
         prog = baseNameOf exe;
-        renderStateDir =
-          entry:
-          let
-            baseVar =
-              stateBaseVar.${entry.base}
-                or (throw "mkAgent: invalid stateDirs base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
-            relPath = lib.removePrefix "/" entry.path;
-          in
-          assert lib.assertMsg (
-            !(lib.hasInfix ".." relPath) && relPath != ""
-          ) "mkAgent: stateDirs path must be a non-empty relative path without '..': ${entry.path}";
-          ''
-            state_dir="${baseVar}/"${lib.escapeShellArg relPath}
-            mkdir -p "$state_dir"
-            bwrap_args+=(--bind "$state_dir" "$state_dir")
-          '';
-        renderStateFile =
-          entry:
-          let
-            baseVar =
-              stateBaseVar.${entry.base}
-                or (throw "mkAgent: invalid stateFiles base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
-            relPath = lib.removePrefix "/" entry.path;
-            defaultContent = entry.defaultContent or "";
-          in
-          assert lib.assertMsg (
-            !(lib.hasInfix ".." relPath) && relPath != ""
-          ) "mkAgent: stateFiles path must be a non-empty relative path without '..': ${entry.path}";
-          ''
-            state_file="${baseVar}/"${lib.escapeShellArg relPath}
-            mkdir -p "$(dirname -- "$state_file")"
-            if [ ! -e "$state_file" ]; then
-              printf '%s' ${lib.escapeShellArg defaultContent} > "$state_file"
-              chmod 0600 "$state_file"
-            fi
-            bwrap_args+=(--bind "$state_file" "$state_file")
-          '';
-        # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir),
-        # with $XDG_RUNTIME_DIR sockets bound only for agents started there ({ source; target; } relative paths)
+        # Validated relative path below a base directory (structured { base; path; } entries)
         safeRelPath =
           what: path:
           let
@@ -498,46 +467,43 @@ in
             !(lib.hasInfix ".." relPath) && relPath != ""
           ) "mkAgent: ${what} must be a non-empty relative path without '..': ${path}";
           relPath;
-        renderWorkDir =
+        checkBase =
+          what: base:
+          assert lib.assertMsg (builtins.elem base stateBases)
+            "mkAgent: invalid ${what} base '${base}' (expected one of ${lib.concatStringsSep ", " stateBases})";
+          base;
+        basePath = what: entry: [
+          (checkBase what entry.base)
+          (safeRelPath "${what} path" entry.path)
+        ];
+        # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir),
+        # with $XDG_RUNTIME_DIR sockets bound only for agents started there ({ source; target; } relative paths)
+        workDirEntries = lib.concatMap (
           entry:
           let
-            baseVar =
-              stateBaseVar.${entry.base}
-                or (throw "mkAgent: invalid workDirs base '${entry.base}' (expected one of home, xdgConfig, xdgData, xdgState, xdgCache)");
-            runtimePath = what: path: ''"$XDG_RUNTIME_DIR/"${lib.escapeShellArg (safeRelPath what path)}'';
-            socketBinds = lib.concatMapStrings (
-              sock:
-              "\n  work_dir_binds+=(--ro-bind-try ${runtimePath "workDirs socket source" sock.source} ${runtimePath "workDirs socket target" sock.target})"
-            ) (entry.sockets or [ ]);
+            sockets = entry.sockets or [ ];
           in
-          ''
-            work_dir="${baseVar}/"${lib.escapeShellArg (safeRelPath "workDirs path" entry.path)}
-            if [ "$pwd_real" = "$(realpath -m -- "$work_dir")" ]; then
-              exempt_pwd=1${socketBinds}
-            fi
-          '';
-        workDirList = lib.concatMapStringsSep "\n" renderWorkDir workDirs;
-        stateDirMounts = lib.concatMapStringsSep "\n" renderStateDir stateDirs;
-        stateFileMounts = lib.concatMapStringsSep "\n" renderStateFile stateFiles;
-        extraEnvFlags = lib.concatStringsSep "\n" (
-          lib.mapAttrsToList (
-            k: v: "bwrap_args+=(--setenv ${lib.escapeShellArg k} ${lib.escapeShellArg v})"
-          ) extraEnv
-        );
-        defaultPortsStr =
-          let
-            denied = lib.intersectLists allowLocalPorts browserOnlyPorts;
-          in
-          if denied == [ ] then
-            lib.concatMapStringsSep " " toString allowLocalPorts
-          else
-            throw "mkAgent: allowLocalPorts must not expose browser-only host services (ports ${
-              lib.concatMapStringsSep ", " toString denied
-            })";
-        deniedPortsStr = lib.concatMapStringsSep " " toString browserOnlyPorts;
-        defaultLanCidrsStr = lib.concatStringsSep " " allowLanCidrs;
-        defaultEnvVarsStr = lib.concatStringsSep " " allowedEnvVars;
+          basePath "workDirs" entry
+          ++ [ (toString (builtins.length sockets)) ]
+          ++ lib.concatMap (sock: [
+            (safeRelPath "workDirs socket source" sock.source)
+            (safeRelPath "workDirs socket target" sock.target)
+          ]) sockets
+        ) workDirs;
+        stateFileEntries = lib.concatMap (
+          entry: basePath "stateFiles" entry ++ [ (entry.defaultContent or "") ]
+        ) stateFiles;
+        deniedLocalPorts = lib.intersectLists allowLocalPorts browserOnlyPorts;
+        shellArray = name: values: "${name}=(${lib.escapeShellArgs values})";
+        shellVar = name: value: "${name}=${lib.escapeShellArg value}";
       in
+      assert lib.assertMsg (deniedLocalPorts == [ ])
+        "mkAgent: allowLocalPorts must not expose browser-only host services (ports ${
+          lib.concatMapStringsSep ", " toString deniedLocalPorts
+        })";
+      assert lib.assertMsg (
+        builtins.match "[0-9]+-[0-9]+|none|" devPorts != null
+      ) "mkAgent: devPorts must be a \"FIRST-LAST\" port range or \"none\" (got '${devPorts}')";
       pkgs.writeShellApplication {
         name = prog;
         runtimeInputs = [
@@ -548,306 +514,45 @@ in
           pkgs.nftables
           pkgs.passt
         ];
-        text = ''
-          pwd_real=$(realpath -e "$PWD")
-          home_real=$(realpath -e "$HOME")
-          outer_uid=$(id -u)
-          outer_gid=$(id -g)
-
-          XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-$home_real/.config}"
-          XDG_DATA_HOME="''${XDG_DATA_HOME:-$home_real/.local/share}"
-          XDG_STATE_HOME="''${XDG_STATE_HOME:-$home_real/.local/state}"
-          XDG_CACHE_HOME="''${XDG_CACHE_HOME:-$home_real/.cache}"
-
-          # Only the exact directories listed in workDirs skip the location checks, never their subdirectories
-          XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$outer_uid}"
-          exempt_pwd=0
-          work_dir_binds=()
-          ${workDirList}
-
-          if [ "$exempt_pwd" -eq 0 ]; then
-            case "$pwd_real" in
-            "$home_real"/*/*) ;;
-            *)
-              printf '%s: refusing to run in %s (must be at least two levels below %s, e.g. ~/author/project)\n' \
-                "${prog}" "$pwd_real" "$home_real" >&2
-              exit 1
-              ;;
-            esac
-
-            rel_pwd="''${pwd_real#"$home_real"/}"
-            case "$rel_pwd" in
-            .* | */.*)
-              printf '%s: refusing to run inside a hidden directory (%s)\n' "${prog}" "$pwd_real" >&2
-              exit 1
-              ;;
-            esac
-          fi
-
-          # Isolate network via pasta: host localhost is blocked by default; opt-in ports via AGENT_ALLOW_PORTS="8080,3000"
-          pasta_args=(
-            --quiet
-            --config-net
-            --map-host-loopback none
-            --map-guest-addr none
-            --dns-forward 169.254.1.1
-            -t none
-            -u none
-            -U none
-          )
-          denied_ports=(${deniedPortsStr})
-          raw_ports="${defaultPortsStr} ''${AGENT_ALLOW_PORTS:-}"
-          raw_ports="''${raw_ports//,/ }"
-          read -r -a port_list <<< "$raw_ports"
-          has_ports=0
-          for port in "''${port_list[@]}"; do
-            case "$port" in
-            *[!0-9]* | "")
-              printf '%s: invalid AGENT_ALLOW_PORTS entry: %s\n' "${prog}" "$port" >&2
-              exit 2
-              ;;
-            esac
-            if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
-              printf '%s: port out of range (1-65535): %s\n' "${prog}" "$port" >&2
-              exit 2
-            fi
-            for denied in "''${denied_ports[@]}"; do
-              if [ "$port" -eq "$denied" ]; then
-                printf '%s: port %s is a browser-only host service (Syncthing/ActivityWatch), refusing\n' "${prog}" "$port" >&2
-                exit 2
-              fi
-            done
-            pasta_args+=(-T "$port")
-            has_ports=1
-          done
-          if [ "$has_ports" -eq 0 ]; then
-            pasta_args+=(-T none)
-          fi
-
-          # Block all LAN/RFC1918/CGNAT/link-local/ULA egress inside pasta netns by default; opt-in CIDRs via AGENT_ALLOW_LAN
-          raw_lan="${defaultLanCidrsStr} ''${AGENT_ALLOW_LAN:-}"
-          raw_lan="''${raw_lan//,/ }"
-          read -r -a lan_list <<< "$raw_lan"
-          allow_v4=()
-          allow_v6=()
-          for cidr in "''${lan_list[@]}"; do
-            if [[ "$cidr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?$ ]]; then
-              allow_v4+=("$cidr")
-            elif [[ "$cidr" =~ ^[0-9a-fA-F:]+(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?$ ]] && [[ "$cidr" == *:* ]]; then
-              allow_v6+=("$cidr")
-            else
-              printf '%s: invalid AGENT_ALLOW_LAN IP/CIDR entry: %s\n' "${prog}" "$cidr" >&2
-              exit 2
-            fi
-          done
-
-          lan_allow_rules=""
-          if [ "''${#allow_v4[@]}" -gt 0 ]; then
-            joined_v4=$(IFS=, ; printf '%s' "''${allow_v4[*]}")
-            lan_allow_rules+="    ip daddr { ''${joined_v4} } accept"$'\n'
-          fi
-          if [ "''${#allow_v6[@]}" -gt 0 ]; then
-            joined_v6=$(IFS=, ; printf '%s' "''${allow_v6[*]}")
-            lan_allow_rules+="    ip6 daddr { ''${joined_v6} } accept"$'\n'
-          fi
-
-          nft_rules=$(cat <<EOF
-          table inet agent-egress {
-            chain output {
-              type filter hook output priority filter; policy accept;
-              oifname "lo" accept
-              ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
-              meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
-          ''${lan_allow_rules}    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
-              ip6 daddr { ::/128, 100::/64, 64:ff9b::0.0.0.0/104, 64:ff9b::10.0.0.0/104, 64:ff9b::100.64.0.0/106, 64:ff9b::127.0.0.0/104, 64:ff9b::169.254.0.0/112, 64:ff9b::172.16.0.0/108, 64:ff9b::192.0.0.0/120, 64:ff9b::192.168.0.0/112, 64:ff9b::198.18.0.0/111, 64:ff9b::224.0.0.0/100, 64:ff9b::240.0.0.0/100, 64:ff9b:1::/48, fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
-            }
-          }
-          EOF
-          )
-
-          bwrap_args=(
-            --unshare-user
-            --uid "$outer_uid"
-            --gid "$outer_gid"
-            --cap-drop ALL
-            --unshare-ipc
-            --unshare-pid
-            --unshare-uts
-            --unshare-cgroup-try
-            --die-with-parent
-            --new-session
-            --clearenv
-            --proc /proc
-            --dev /dev
-            --tmpfs /tmp
-            --ro-bind /nix/store /nix/store
-            --ro-bind "${pkgs.dash}/bin/dash" /bin/sh
-            --ro-bind "${pkgs.coreutils}/bin/env" /usr/bin/env
-            --ro-bind-try /run/current-system/sw/bin /run/current-system/sw/bin
-            --ro-bind-try "$home_real/.nix-profile/bin" "$home_real/.nix-profile/bin"
-            --ro-bind-try "/etc/profiles/per-user/''${USER:-$(id -un)}/bin" "/etc/profiles/per-user/''${USER:-$(id -un)}/bin"
-            --ro-bind-try /etc/static/ssl /etc/static/ssl
-            --ro-bind-try /etc/static/localtime /etc/static/localtime
-            --ro-bind-try /etc/static/zoneinfo /etc/static/zoneinfo
-            --ro-bind-try /etc/static/nsswitch.conf /etc/static/nsswitch.conf
-            --ro-bind-try /etc/ssl/certs /etc/ssl/certs
-            --ro-bind "${agentResolvConf}" /etc/resolv.conf
-            --ro-bind-try /etc/hosts /etc/hosts
-            --ro-bind-try /etc/passwd /etc/passwd
-            --ro-bind-try /etc/group /etc/group
-            --ro-bind-try /etc/nsswitch.conf /etc/nsswitch.conf
-            --ro-bind-try /etc/localtime /etc/localtime
-            --ro-bind-try /etc/zoneinfo /etc/zoneinfo
-            --ro-bind-try /run/current-system/sw/lib/locale /run/current-system/sw/lib/locale
-            --ro-bind-try "$XDG_CONFIG_HOME/git/config" "$XDG_CONFIG_HOME/git/config"
-            --ro-bind-try "$XDG_CONFIG_HOME/git/ignore" "$XDG_CONFIG_HOME/git/ignore"
-            --setenv HOME "$home_real"
-            --setenv XDG_CONFIG_HOME "$XDG_CONFIG_HOME"
-            --setenv XDG_DATA_HOME "$XDG_DATA_HOME"
-            --setenv XDG_STATE_HOME "$XDG_STATE_HOME"
-            --setenv XDG_CACHE_HOME "$XDG_CACHE_HOME"
-            --setenv SSL_CERT_FILE /etc/ssl/certs/ca-bundle.crt
-            --setenv NIX_SSL_CERT_FILE /etc/ssl/certs/ca-bundle.crt
-            --setenv GIT_OPTIONAL_LOCKS 0
-            --bind "$pwd_real" "$pwd_real"
-            --chdir "$pwd_real"
-          )
-          if [ "''${#work_dir_binds[@]}" -gt 0 ]; then
-            bwrap_args+=(--setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" "''${work_dir_binds[@]}")
-          fi
-
-          # Explicit environment allowlist (prevents leaking direnv / .env / shell secrets)
-          allowed_vars=(
-            PATH USER LOGNAME TERM COLORTERM LANG
-            LC_ALL LC_CTYPE LC_MESSAGES LC_TIME LC_NUMERIC LC_COLLATE
-            EDITOR VISUAL NO_COLOR FORCE_COLOR
-          )
-          extra_env="${defaultEnvVarsStr} ''${AGENT_ALLOW_ENV:-}"
-          extra_env="''${extra_env//,/ }"
-          read -r -a extra_env_list <<< "$extra_env"
-          for var in "''${extra_env_list[@]}"; do
-            case "$var" in
-            [A-Za-z_][A-Za-z0-9_]*) allowed_vars+=("$var") ;;
-            *)
-              printf '%s: invalid AGENT_ALLOW_ENV name: %s\n' "${prog}" "$var" >&2
-              exit 2
-              ;;
-            esac
-          done
-          for var in "''${allowed_vars[@]}"; do
-            if [ -n "''${!var+x}" ]; then
-              bwrap_args+=(--setenv "$var" "''${!var}")
-            fi
-          done
-          ${extraEnvFlags}
-
-          # Mount only the agent's own state directories & files
-          ${stateDirMounts}
-          ${stateFileMounts}
-
-          # Handle hidden entries under $PWD:
-          # - .git directories are mounted read-only with hooks & config/config.worktree shadowed
-          # - All other hidden files, directories, sockets, FIFOs, and in-tree symlink targets are shadowed
-          dotfiles_before=$(mktemp)
-          dotfiles_after=$(mktemp)
-          session_stamp=""
-          session_started=0
-          # shellcheck disable=SC2329
-          cleanup() {
-            if [ "$session_started" -eq 1 ]; then
-              # Warn if the agent created new hidden entries (e.g. .helix/languages.toml, .envrc, .pre-commit-config.yaml)
-              find "$pwd_real" -mindepth 1 \
-                \( -type d \( -name node_modules -o -name target -o -name __pycache__ \) -prune \) -o \
-                \( -name '.*' -prune -print \) | LC_ALL=C sort > "$dotfiles_after" || true
-              new_dotfiles=$(LC_ALL=C comm -13 "$dotfiles_before" "$dotfiles_after" || true)
-              if [ -n "$new_dotfiles" ]; then
-                printf '\nWARN (%s): new hidden path(s) created in workspace (inspect before opening in hx/direnv/git):\n%s\n' \
-                  "${prog}" "$new_dotfiles" >&2
-              fi
-
-              # direnv trusts only the .envrc content, but `use flake` evaluates flake.nix/devShell shellHook
-              # unsandboxed on the next `cd`: revoke every ancestor allow when the agent touched Nix env files
-              changed_env=$(find "$pwd_real" -mindepth 1 \
-                \( -type d \( -name node_modules -o -name target -o -name __pycache__ -o -name '.*' \) -prune \) -o \
-                \( \( -type f -o -type l \) \( -name '*.nix' -o -name flake.lock -o -name 'devenv.*' -o -name devshell.toml \) \
-                -cnewer "$session_stamp" -print \) 2>/dev/null || true)
-              if [ -n "$changed_env" ]; then
-                rc_dir="$pwd_real"
-                while [ "$rc_dir" != "$home_real" ] && [ "$rc_dir" != / ]; do
-                  if [ -f "$rc_dir/.envrc" ]; then
-                    direnv deny "$rc_dir/.envrc" 2>/dev/null || true
-                    printf '\nWARN (%s): Nix environment file(s) changed, direnv allow revoked for %s (review, then run "direnv allow"):\n%s\n' \
-                      "${prog}" "$rc_dir/.envrc" "$changed_env" >&2
-                  fi
-                  rc_dir=$(dirname -- "$rc_dir")
-                done
-              fi
-            fi
-            rm -f "$dotfiles_before" "$dotfiles_after" "$session_stamp"
-          }
-          trap cleanup EXIT
-          # Do not trap INT: Bash's WCE runs EXIT cleanup if the agent dies on SIGINT, while preserving exit 0
-          # when an interactive agent catches Ctrl-C (e.g. cancelling a prompt) and exits normally later
-          trap 'exit 129' HUP
-          trap 'exit 143' TERM
-
-          while IFS= read -r -d "" entry; do
-            printf '%s\n' "$entry" >> "$dotfiles_before"
-            base=$(basename -- "$entry")
-            if [ ! -L "$entry" ] && [ -d "$entry" ] && [ "$base" = ".git" ]; then
-              bwrap_args+=(--ro-bind "$entry" "$entry")
-              [ ! -L "$entry/hooks" ] && [ -d "$entry/hooks" ] && bwrap_args+=(--ro-bind "${emptyDir}" "$entry/hooks")
-              [ ! -L "$entry/config" ] && [ -f "$entry/config" ] && bwrap_args+=(--ro-bind /dev/null "$entry/config")
-              [ ! -L "$entry/config.worktree" ] && [ -f "$entry/config.worktree" ] && bwrap_args+=(--ro-bind /dev/null "$entry/config.worktree")
-              for subdir in "$entry/modules" "$entry/worktrees"; do
-                if [ ! -L "$subdir" ] && [ -d "$subdir" ]; then
-                  while IFS= read -r -d "" sub; do
-                    [ ! -L "$sub" ] || continue
-                    sub_base=$(basename -- "$sub")
-                    if [ "$sub_base" = "hooks" ] && [ -d "$sub" ]; then
-                      bwrap_args+=(--ro-bind "${emptyDir}" "$sub")
-                    elif { [ "$sub_base" = "config" ] || [ "$sub_base" = "config.worktree" ]; } && [ -f "$sub" ]; then
-                      bwrap_args+=(--ro-bind /dev/null "$sub")
-                    fi
-                  done < <(find "$subdir" \( -name hooks -o -name config -o -name config.worktree \) -print0)
-                fi
-              done
-            elif [ -L "$entry" ]; then
-              target_real=$(realpath -e "$entry" 2>/dev/null || true)
-              case "$target_real" in
-              "$pwd_real"/*)
-                if [ -d "$target_real" ]; then
-                  bwrap_args+=(--ro-bind "${emptyDir}" "$target_real")
-                elif [ -f "$target_real" ] || [ -S "$target_real" ] || [ -p "$target_real" ]; then
-                  bwrap_args+=(--ro-bind /dev/null "$target_real")
-                fi
-                ;;
-              esac
-            elif [ -d "$entry" ]; then
-              bwrap_args+=(--ro-bind "${emptyDir}" "$entry")
-            elif [ -f "$entry" ] || [ -S "$entry" ] || [ -p "$entry" ]; then
-              bwrap_args+=(--ro-bind /dev/null "$entry")
-            fi
-          done < <(
-            find "$pwd_real" -mindepth 1 \
-              \( -type d \( -name node_modules -o -name target -o -name __pycache__ \) -prune \) -o \
-              \( -name '.*' -prune -print0 \)
-          )
-          LC_ALL=C sort -o "$dotfiles_before" "$dotfiles_before"
-          # Reference time for the direnv check in cleanup() (compared to ctime, which the agent cannot backdate)
-          session_stamp=$(mktemp)
-
-          # Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
-          session_started=1
-          rc=0
-          # shellcheck disable=SC2016
-          pasta "''${pasta_args[@]}" -- sh -eu -c '
-            printf "%s\n" "$1" | nft -f -
-            shift
-            exec bwrap "$@"
-          ' _ "$nft_rules" "''${bwrap_args[@]}" -- "${exe}" "$@" || rc=$?
-          exit "$rc"
-        '';
+        text = lib.concatLines [
+          (shellVar "PROG" prog)
+          (shellVar "EXE" exe)
+          (shellVar "EMPTY_DIR" "${emptyDir}")
+          (shellVar "DASH_BIN" "${pkgs.dash}/bin/dash")
+          (shellVar "ENV_BIN" "${pkgs.coreutils}/bin/env")
+          (shellVar "RESOLV_CONF" "${agentResolvConf}")
+          (shellArray "DENIED_PORTS" (map toString browserOnlyPorts))
+          (shellVar "DEFAULT_PORTS" (lib.concatMapStringsSep " " toString allowLocalPorts))
+          (shellVar "DEFAULT_DEV_PORTS" devPorts)
+          (shellVar "DEFAULT_LAN" (lib.concatStringsSep " " allowLanCidrs))
+          (shellVar "DEFAULT_ENV" (lib.concatStringsSep " " allowedEnvVars))
+          (shellArray "STATE_DIRS" (lib.concatMap (basePath "stateDirs") stateDirs))
+          (shellArray "STATE_FILES" stateFileEntries)
+          (shellArray "WORK_DIRS" workDirEntries)
+          (shellArray "EXTRA_ENV" (
+            lib.concatLists (
+              lib.mapAttrsToList (k: v: [
+                k
+                v
+              ]) extraEnv
+            )
+          ))
+          (shellArray "PROJECT_RULES" (
+            lib.concatLists (
+              lib.mapAttrsToList (path: project: [
+                (
+                  assert lib.assertMsg (
+                    !(lib.hasPrefix "/" path || lib.hasPrefix "~" path)
+                  ) "sandbox.agentProjects keys are relative to $HOME, without a leading / or ~: ${path}";
+                  safeRelPath "sandbox.agentProjects key" path
+                )
+                (lib.concatStringsSep " " project.allow)
+                (if project.devPorts == null then "-" else project.devPorts)
+              ]) config.sandbox.agentProjects
+            )
+          ))
+          (readScript ./script/agent-sandbox.bash)
+        ];
       };
   };
 }

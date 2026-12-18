@@ -5,6 +5,7 @@
   ...
 }: # Torrent stack (on-demand via `torrent` on desktops; regular loopback+VPN-locked service on servers)
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
   mkOnDemandService = import ../lib/on-demand.nix { inherit lib pkgs; };
   qbtUser = config.services.qbittorrent.user;
   autobrrUser = "autobrr";
@@ -32,28 +33,8 @@ let
   migrateAutobrrState = pkgs.writeShellApplication {
     name = "autobrr-migrate-state";
     runtimeInputs = [ pkgs.coreutils ];
-    text = ''
-      # Seamlessly migrate legacy DynamicUser state symlink to static autobrr user
-      if [ -L /var/lib/autobrr ] && [ -d /var/lib/private/autobrr ]; then
-        rm -f /var/lib/autobrr
-        mv /var/lib/private/autobrr /var/lib/autobrr
-        chown -R ${autobrrUser}:${autobrrUser} /var/lib/autobrr
-      fi
-      # Upstream autobrr module writes config.toml under /var/lib/private/autobrr/config.toml via tmpfiles
-      if [ -e /var/lib/private/autobrr/config.toml ]; then
-        install -d -m 0700 -o ${autobrrUser} -g ${autobrrUser} /var/lib/autobrr
-        target=$(readlink -f /var/lib/private/autobrr/config.toml)
-        case "$target" in
-        /nix/store/*)
-          ln -sfn "$target" /var/lib/autobrr/config.toml
-          ;;
-        *)
-          # /var/lib/private is 0700 root:root; copy regular files so user autobrr can read them
-          install -m 0600 -o ${autobrrUser} -g ${autobrrUser} "$target" /var/lib/autobrr/config.toml
-          ;;
-        esac
-      fi
-    '';
+    runtimeEnv.AUTOBRR_USER = autobrrUser;
+    text = readScript ./script/autobrr-migrate-state.sh;
   };
 in
 lib.mkMerge [

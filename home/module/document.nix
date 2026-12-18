@@ -38,22 +38,8 @@ let
         launcher # First: its bin/${app} wins
         pak
       ];
-      postBuild = ''
-        # NixPak may link share/ straight into the store: turn it into a writable symlink tree
-        for dir in "$out/share" "$out/share/applications"; do
-          if [ -L "$dir" ]; then
-            target=$(readlink -f "$dir")
-            rm "$dir"
-            cp -rs --no-preserve=mode "$target/." "$dir"
-          fi
-        done
-        for desktop in "$out"/share/applications/*.desktop; do
-          [ -f "$(readlink -f "$desktop")" ] || continue # Not an entry (NixPak's /dev/null for a renamed one)
-          cp --remove-destination "$(readlink -f "$desktop")" "$desktop"
-          chmod u+w "$desktop"
-          sed -i -e 's|^Exec=[^ ]*|Exec=${lib.getExe launcher}|' -e 's|^TryExec=.*|TryExec=${lib.getExe launcher}|' "$desktop"
-        done
-      '';
+      LAUNCHER = lib.getExe launcher; # Read by the build script
+      postBuild = ". ${./script/sandbox-open-desktop.sh}";
       meta.mainProgram = app;
     };
 

@@ -6,31 +6,14 @@
   ...
 }:
 let
+  inherit (import ../../../../lib { inherit lib; }) readScript;
   hx-blame = pkgs.writeShellApplication {
     name = "hx-blame";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.git
     ];
-    text = ''
-      line="''${1:-}"
-      if [ "''${2:-}" = "-" ]; then
-        IFS= read -r file || file=""
-      else
-        file="''${2:-}"
-      fi
-      case "$line" in
-      "" | *[!0-9]*)
-        printf 'Invalid line number\n' >&2
-        exit 2
-        ;;
-      esac
-      hash=$(git blame -p -L"$line",+1 -- "$file" 2>/dev/null | head -n1 | cut -d' ' -f1 || true)
-      case "$hash" in
-      "" | 00000000*) printf 'Not committed yet\n' ;;
-      *) git show --no-patch --format='%h (%an: %ar): %s' "$hash" ;;
-      esac
-    '';
+    text = readScript ./script/hx-blame.sh;
   };
   hx-open-latest-pdf = pkgs.writeShellApplication {
     name = "hx-open-latest-pdf";
@@ -55,36 +38,7 @@ let
       pkgs.coreutils
       pkgs.git
     ];
-    text = ''
-      action="''${1:-toggle}"
-      root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-      marker="$root/.ltex.ignore"
-      case "$action" in
-      on | start | enable)
-        : > "$marker"
-        # TODO Kill harper
-        printf 'LTeX+ enabled (%s)\n' "$marker"
-        ;;
-      off | stop | disable)
-        rm -f "$marker" .ltex.ignore
-        printf 'LTeX+ disabled (%s)\n' "$marker"
-        ;;
-      toggle)
-        if [ -e "$marker" ] || [ -e .ltex.ignore ]; then
-          rm -f "$marker" .ltex.ignore
-          printf 'LTeX+ disabled (%s)\n' "$marker"
-        else
-          : > "$marker"
-          # TODO Kill harper
-          printf 'LTeX+ enabled (%s)\n' "$marker"
-        fi
-        ;;
-      *)
-        printf 'Usage: hx-ltex [on|off|toggle]\n' >&2
-        exit 2
-        ;;
-      esac
-    '';
+    text = readScript ./script/hx-ltex.sh;
   };
 in
 {

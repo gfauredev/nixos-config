@@ -1,5 +1,6 @@
-{ pkgs, ... }: # Activate the Home Manager homes the live ISO installer (cfg) pre-installed, at the first boot
+{ lib, pkgs, ... }: # Activate the Home Manager homes the live ISO installer (cfg) pre-installed, at the first boot
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
   # cfg copies each USER@HOST activation package into the target store, protected by this garbage collector root
   gcroots = "/nix/var/nix/gcroots";
   prefix = "${gcroots}/home-manager-";
@@ -20,25 +21,7 @@ in
       Type = "oneshot";
       TimeoutStartSec = "15min";
     };
-    script = ''
-      failed=0
-      for root in ${prefix}*; do
-        [ -e "$root/activate" ] || continue
-        user=''${root#${prefix}}
-        if ! id "$user" >/dev/null 2>&1; then
-          echo "No user $user, skipping $root"
-          continue
-        fi
-        echo "Activating the Home Manager home of $user ($(readlink "$root"))"
-        # Login environment of the user, files in the way are kept with a suffix instead of failing
-        if runuser -l "$user" -c "HOME_MANAGER_BACKUP_EXT=before-home-manager $root/activate"; then
-          rm "$root" # Home Manager’s own profile now keeps it from garbage collection
-        else
-          echo "Activation of $user's home failed, retried at next boot, or run as $user: $(readlink "$root")/activate"
-          failed=1
-        fi
-      done
-      exit "$failed"
-    '';
+    environment.PREFIX = prefix;
+    script = readScript ./script/home-manager-first-activation.sh;
   };
 }

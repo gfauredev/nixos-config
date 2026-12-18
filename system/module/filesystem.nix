@@ -36,65 +36,13 @@ let
       pkgs.coreutils
       pkgs.util-linux
     ];
-    text = ''
-      ensure_safe_dir() {
-        user="$1"
-        home_real="$2"
-        target="$3"
-
-        if [ -L "$target" ]; then
-          printf 'create-exec-home-dirs: refusing symlinked execHomeDir component: %s\n' "$target" >&2
-          exit 1
-        fi
-        if [ ! -e "$target" ]; then
-          runuser -u "$user" -- mkdir -m 0700 "$target"
-        fi
-        if [ -L "$target" ] || [ ! -d "$target" ]; then
-          printf 'create-exec-home-dirs: expected real directory at %s\n' "$target" >&2
-          exit 1
-        fi
-        target_real=$(realpath -e "$target")
-        case "$target_real" in
-        "$home_real"/*) ;;
-        *)
-          printf 'create-exec-home-dirs: %s resolves outside %s (%s)\n' "$target" "$home_real" "$target_real" >&2
-          exit 1
-          ;;
-        esac
-      }
-
-      ${lib.concatStringsSep "\n" (
-        builtins.concatMap (
-          u:
-          let
-            group = u.group or "users";
-            prefixes = lib.unique (builtins.concatMap pathPrefixes execHomeDirs);
-            homeArg = lib.escapeShellArg u.home;
-            userArg = lib.escapeShellArg u.name;
-            groupArg = lib.escapeShellArg group;
-          in
-          [
-            ''
-              if [ -L ${homeArg} ]; then
-                printf 'create-exec-home-dirs: refusing symlinked home directory: %s\n' ${homeArg} >&2
-                exit 1
-              fi
-              if [ ! -d ${homeArg} ]; then
-                install -d -m 0700 -o ${userArg} -g ${groupArg} ${homeArg}
-              fi
-              home_real=$(realpath -e ${homeArg})
-            ''
-          ]
-          ++ map (
-            rel:
-            let
-              full = "${u.home}/${rel}";
-            in
-            ''ensure_safe_dir ${userArg} "$home_real" ${lib.escapeShellArg full}''
-          ) prefixes
-        ) execUsers
-      )}
-    '';
+    runtimeEnv = {
+      EXEC_HOME_USERS = lib.concatMapStrings (
+        u: "${u.name}\t${u.group or "users"}\t${u.home}\n"
+      ) execUsers;
+      EXEC_HOME_DIRS = lib.concatLines (lib.unique (builtins.concatMap pathPrefixes execHomeDirs));
+    };
+    text = commonLib.readScript ./script/create-exec-home-dirs.sh;
   };
   swapfileIndent = lib.concatMapStringsSep "\n" (line: "  ${line}") (
     lib.splitString "\n" commonLib.swapfileInstructions

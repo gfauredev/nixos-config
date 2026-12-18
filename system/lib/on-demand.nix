@@ -7,29 +7,18 @@
   onDemand ? true,
 }:
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
   unitList = lib.concatStringsSep " " units;
   polkitCond = lib.concatMapStringsSep " || " (u: ''action.lookup("unit") == "${u}"'') units;
   cliCmd = pkgs.writeShellApplication {
     name = cmdName;
     runtimeInputs = [ pkgs.systemd ];
-    text = ''
-      case "''${1:-on}" in
-      on | start)
-        exec systemctl --user start ${name}-session.service
-        ;;
-      off | stop)
-        exec systemctl --user stop ${name}-session.service
-        ;;
-      status)
-        systemctl --user is-active ${name}-session.service || true
-        systemctl is-active ${unitList} || true
-        ;;
-      *)
-        printf 'Usage: %s [on|off|status]\n' "${cmdName}" >&2
-        exit 2
-        ;;
-      esac
-    '';
+    runtimeEnv = {
+      CMD_NAME = cmdName;
+      SESSION_UNIT = "${name}-session.service";
+      SYSTEM_UNITS = unitList;
+    };
+    text = readScript ./script/on-demand.sh;
   };
 in
 lib.mkIf onDemand {

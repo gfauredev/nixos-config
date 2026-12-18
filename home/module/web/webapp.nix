@@ -7,6 +7,7 @@
   ...
 }: # Declarative web apps as both Firefox Taskbar Tabs (in Containers) and Chromium PWAs to compare
 let
+  inherit (import ../../../lib { inherit lib; }) readScript;
   firefoxProfileDir = "${config.programs.firefox.configPath}/${config.user.name}";
   containers = config.programs.firefox.profiles.${config.user.name}.containers;
 
@@ -293,24 +294,11 @@ in
     xdg.desktopEntries = firefoxEntries // chromiumEntries;
     # Firefox rewrites this file from memory: restart it after a change to the web apps
     home.activation.firefoxTaskbarTabs = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      registry=${lib.escapeShellArg "${firefoxProfileDir}/taskbartabs/taskbartabs.json"}
-      jq=${lib.getExe pkgs.jq}
-      current='{"version":1,"taskbarTabs":[]}'
-      if [ -s "$registry" ]; then current=$(cat "$registry"); fi
-      if updated=$(printf '%s' "$current" | $jq -c --slurpfile ours ${ffRegistry} '
-        $ours[0] as $o
-        | .taskbarTabs = [
-            (.taskbarTabs // [])[]
-            | select(. as $t | $o | all(.id != $t.id and (.startUrl != $t.startUrl or .userContextId != $t.userContextId)))
-          ] + $o
-      '); then
-        if [ "$updated" != "$(printf '%s' "$current" | $jq -c .)" ]; then
-          run mkdir -p "$(dirname "$registry")"
-          run --quiet ${pkgs.coreutils}/bin/install -m 600 /dev/stdin "$registry" <<<"$updated"
-        fi
-      else
-        warnEcho "Unreadable $registry: web app windows keep Firefox's random IDs"
-      fi
+      TASKBAR_REGISTRY=${lib.escapeShellArg "${firefoxProfileDir}/taskbartabs/taskbartabs.json"}
+      TASKBAR_JQ=${lib.getExe pkgs.jq}
+      TASKBAR_INSTALL=${pkgs.coreutils}/bin/install
+      TASKBAR_WEBAPPS=${ffRegistry}
+      ${readScript ./script/firefox-taskbar-tabs.sh}
     '';
   }
   // lib.optionalAttrs (options ? organization) {

@@ -6,6 +6,7 @@
   ...
 }: # On-demand local Actual Budget + Caddy HTTPS proxy (start with `finance`, auto-stops on logout)
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
   mkOnDemandService = import ../lib/on-demand.nix { inherit lib pkgs; };
   caDir = "/var/lib/caddy/local-ca";
   caCert = "${caDir}/root.crt";
@@ -67,26 +68,12 @@ lib.mkMerge [
                 pkgs.coreutils
                 pkgs.openssl
               ];
-              text = ''
-                mkdir -p "${caDir}"
-                chmod 0700 "${caDir}"
-                tmp_key=$(mktemp "${caDir}/root.key.XXXXXX")
-                tmp_crt=$(mktemp "${caDir}/root.crt.XXXXXX")
-                trap 'rm -f "$tmp_key" "$tmp_crt"' EXIT
-                openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-                  -keyout "$tmp_key" -out "$tmp_crt" -days 3650 \
-                  -subj "/CN=Caddy Localhost Root CA" \
-                  -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
-                  -addext "keyUsage=critical,keyCertSign,cRLSign" \
-                  -addext "nameConstraints=critical,permitted;DNS:localhost,permitted;DNS:.localhost"
-                chmod 0600 "$tmp_key"
-                chmod 0644 "$tmp_crt"
-                mv -f "$tmp_key" "${caKey}"
-                mv -f "$tmp_crt" "${caCert}"
-                # Clear any legacy Caddy-generated intermediate certs so Caddy re-issues under the new root CA
-                rm -rf /var/lib/caddy/.local/share/caddy/pki/authorities/local
-                trap - EXIT
-              '';
+              runtimeEnv = {
+                CA_DIR = caDir;
+                CA_CERT = caCert;
+                CA_KEY = caKey;
+              };
+              text = readScript ./script/caddy-init-local-ca.sh;
             }
           );
         };

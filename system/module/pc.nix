@@ -5,6 +5,7 @@
   ...
 }: # Personal Computer
 let
+  inherit (import ../../lib { inherit lib; }) readScript;
   trusted = config.trusted-networks;
   ipv4Subnets = builtins.filter (s: !(lib.hasInfix ":" s)) trusted.subnets;
   ipv6Subnets = builtins.filter (lib.hasInfix ":") trusted.subnets;
@@ -30,105 +31,12 @@ let
       pkgs.nftables
       pkgs.systemd
     ];
-    text = ''
-      trusted_uuid_ifaces() {
-        ${
-          if trusted.uuids != [ ] then
-            ''
-              (nmcli -t -f UUID,DEVICE con show --active 2>/dev/null || true) | while IFS=: read -r uuid dev; do
-                if [ -n "$dev" ] && printf '%s\n' "$uuid" | grep -Fixq -f "${trustedUuidsFile}"; then
-                  printf '%s\n' "$dev"
-                fi
-              done
-            ''
-          else
-            ":"
-        }
-      }
-
-      sync_nft_trusted_ifaces() {
-        ${
-          if trusted.uuids != [ ] then
-            ''
-              if ! nft list set inet nixos-fw trusted-lan-ifaces >/dev/null 2>&1; then
-                return 0
-              fi
-              if ! {
-                printf 'flush set inet nixos-fw trusted-lan-ifaces\n'
-                trusted_uuid_ifaces | sort -u | while IFS= read -r dev; do
-                  case "$dev" in
-                  "" | *[!a-zA-Z0-9._@-]*) continue ;;
-                  esac
-                  printf 'add element inet nixos-fw trusted-lan-ifaces { "%s" }\n' "$dev"
-                done
-              } | nft -f -; then
-                printf 'syncthing-gate: failed to reconcile inet nixos-fw trusted-lan-ifaces\n' >&2
-              fi
-            ''
-          else
-            ":"
-        }
-      }
-
-      is_trusted_network() {
-        ${lib.optionalString (trusted.uuids != [ ]) ''
-          if [ -n "$(trusted_uuid_ifaces)" ]; then
-            return 0
-          fi
-        ''}
-        ${lib.optionalString (trusted.interfaces != [ ]) ''
-          # Require LOWER_UP carrier so administratively-up unplugged NICs never match
-          active_devs=$(ip -o link show up 2>/dev/null | awk -F': ' '/LOWER_UP/ { print $2 }' | cut -d@ -f1 || true)
-          for dev in $active_devs; do
-            case "$dev" in
-              ${lib.concatStringsSep " | " trusted.interfaces}) return 0 ;;
-            esac
-          done
-        ''}
-        ${lib.optionalString (trusted.subnets != [ ]) ''
-          # Use iproute2 kernel CIDR prefix matching (`root <cidr>`) so supernets like fd00::/8 match active /64 routes
-          while IFS= read -r cidr; do
-            [ -n "$cidr" ] || continue
-            case "$cidr" in
-            *:*)
-              if [ -n "$(ip -6 -o route show root "$cidr" 2>/dev/null || true)" ]; then
-                return 0
-              fi
-              ;;
-            *)
-              if [ -n "$(ip -4 -o route show root "$cidr" 2>/dev/null || true)" ]; then
-                return 0
-              fi
-              ;;
-            esac
-          done < "${trustedSubnetsFile}"
-        ''}
-        return 1
-      }
-
-      if [ "''${1:-}" != "--current-user" ]; then
-        sync_nft_trusted_ifaces
-      fi
-
-      action="stop"
-      if is_trusted_network; then
-        action="start"
-      fi
-
-      if [ "''${1:-}" = "--current-user" ]; then
-        if systemctl --user cat syncthing.service >/dev/null 2>&1; then
-          systemctl --user --no-block "$action" syncthing.service || true
-        fi
-        exit 0
-      fi
-
-      users=$(loginctl list-users --no-legend 2>/dev/null | awk '{ print $2 }' || true)
-      for user in $users; do
-        if systemctl --machine="''${user}@.host" --user cat syncthing.service >/dev/null 2>&1; then
-          systemctl --machine="''${user}@.host" --user --no-block "$action" syncthing.service || true
-        fi
-      done
-    '';
+    runtimeEnv = {
+      TRUSTED_UUIDS_FILE = lib.optionalString (trusted.uuids != [ ]) "${trustedUuidsFile}";
+      TRUSTED_SUBNETS_FILE = lib.optionalString (trusted.subnets != [ ]) "${trustedSubnetsFile}";
+      TRUSTED_INTERFACES = lib.concatStringsSep " " trusted.interfaces;
+    };
+    text = readScript ./script/syncthing-gate.sh;
   };
 in
 {
@@ -382,29 +290,8 @@ in
           RemainAfterExit = true;
         };
         # Applies from the next activation of each profile (an already active lease is left untouched)
-        script = ''
-          nmcli -t -f UUID,TYPE connection show | while IFS=: read -r uuid type; do
-            case "$type" in
-            802-11-wireless | 802-3-ethernet) ;;
-            *) continue ;;
-            esac
-            want=default
-            if grep -Fixq -e "$uuid" ${trustedUuidsFile}; then
-              want=yes
-            fi
-            for prop in ipv4.dhcp-send-hostname ipv6.dhcp-send-hostname; do
-              case "$(nmcli -g "$prop" connection show uuid "$uuid" 2>/dev/null || true)" in
-              *default* | -1*) cur=default ;;
-              *yes* | *true* | 1*) cur=yes ;;
-              *) cur=no ;;
-              esac
-              if [ "$cur" != "$want" ]; then
-                nmcli connection modify uuid "$uuid" "$prop" "$want" ||
-                  printf 'nm-trusted-hostname: failed to set %s=%s on %s\n' "$prop" "$want" "$uuid" >&2
-              fi
-            done
-          done
-        '';
+        environment.TRUSTED_UUIDS_FILE = "${trustedUuidsFile}";
+        script = readScript ./script/nm-trusted-hostname.sh;
       };
       # Propagate cgroup v2 MemoryLow floor across the PID 1 -> user@.service boundary so session.slice is actually protected
       "user@".serviceConfig.MemoryLow = "512M";

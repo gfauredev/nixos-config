@@ -8,7 +8,9 @@ let
   # Sandboxed coding agents (via mkAgent):
   # - Refuse launch unless $PWD is >= 2 levels under $HOME with NO hidden path component
   # - Mount .git read-only with hooks & config shadowed; shadow all other hidden files/dirs/sockets
-  # - Block host localhost and all LAN/RFC1918/link-local egress by default (opt-in via AGENT_ALLOW_PORTS / AGENT_ALLOW_LAN)
+  # - Block host localhost and all LAN/RFC1918/link-local egress by default; opt-in host ports & LAN IP[:PORT]s per
+  #   project with sandbox.agentProjects."<dir relative to ~>".allow, or per launch with AGENT_ALLOW="5432,192.168.1.2:443"
+  # - Except development ports 8000-8999, forwarded both ways while a server listens there (AGENT_DEV_PORTS)
   # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
   # Vicinae runs ACP agents (and opens their sessions) in its empty scratch dir $XDG_CACHE_HOME/vicinae/ai-cli,
   # hidden so refused by default: allowed exactly for the agents it drives. Their vicinae-mcp tools reach Vicinae

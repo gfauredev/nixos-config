@@ -117,6 +117,9 @@ and [direnv](https://direnv.net) allows activating them effortlessly with my
 - `home` contains (Home-Manager) configurations related to users’ homes
   - Users usernames are their initials
   - The `module` subdirectory contains Nix modules
+- Scripts longer than about ten lines live in a `script` directory next to the Nix
+  file using them (embedded with `readScript`), not inline in Nix strings
+  - POSIX `.sh` by default, `.bash` only when Bash features are needed
 
 ## Set up Instructions
 
