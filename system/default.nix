@@ -41,23 +41,29 @@ let
   # fdn.dot.open = [ "ns0.fdn.fr" "ns1.fdn.fr" ];
   # Privacy oriented Sweden public DNS
   mullvad.ip.open = [
-    "2a07:e340::2" # dns.mullvad.net # IPv6
-    "194.242.2.2" # dns.mullvad.net # IPv4
+    "2a07:e340::2"
+    "194.242.2.2"
   ];
   mullvad.doh.open = "dns.mullvad.net/dns-query"; # Port 443
   mullvad.dot.open = "dns.mullvad.net"; # Port 853
-  mullvad.ip.hard = [
-    "2a07:e340::4" # base.dns.mullvad.net # IPv6
-    "194.242.2.4" # base.dns.mullvad.net # IPv4
+  mullvad.ip.block-add = [
+    "2a07:e340::3"
+    "194.242.2.3"
   ];
-  mullvad.doh.hard = "base.dns.mullvad.net/dns-query"; # Port 443
-  mullvad.dot.hard = "base.dns.mullvad.net"; # Port 853
+  mullvad.doh.block-add = "adblock.dns.mullvad.net/dns-query"; # Port 443
+  mullvad.dot.block-add = "adblock.dns.mullvad.net"; # Port 853
+  mullvad.ip.block-add-malware = [
+    "2a07:e340::4"
+    "194.242.2.4"
+  ];
+  mullvad.doh.block-add-malware = "base.dns.mullvad.net/dns-query"; # Port 443
+  mullvad.dot.block-add-malware = "base.dns.mullvad.net"; # Port 853
   # Independent DNS: shaft.ip.open = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Fast American public DNS
   # cloudflare.ip.open = [ "2606:4700:4700::1111" "1.1.1.1" "2606:4700:4700::1001" "1.0.0.1" ];
   # cloudflare.doh.open = [ "one.one.one.one/dns-query" "cloudflare-dns.com/dns-query" ];
   # cloudflare.dot.open = [ "one.one.one.one" "cloudflare-dns.com" ];
-  # Swiss nonprofit public DNS (blocks users from France)
+  # Swiss nonprofit public DNS (blocks users from France, kept for reference)
   # quad9.ip.open = ["2620:fe::10" "9.9.9.10" "2620:fe::fe:10" "149.112.112.10"];
   # quad9.doh.open = "dns10.quad9.net/dns-query";
   # quad9.dot.open = "dns10.quad9.net";
@@ -74,7 +80,7 @@ let
   # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking.
   # Note: strategy = "parallel_best" cannot be used with dns.provided in the same group because it
   # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks.
-  dns.encrypted = doh dns4eu.doh.hard ++ doh mullvad.doh.hard ++ dot mullvad.dot.hard;
+  dns.encrypted = doh dns4eu.doh.normal ++ doh mullvad.doh.block-add ++ dot dns4eu.dot.normal;
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
