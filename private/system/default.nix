@@ -52,6 +52,15 @@ _: {
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved
   # dns.privateDomains = [ "corp.example.com" ];
 
+  # Encrypted DNS tied to an account (NextDNS, Control D…), tried in order before the network's DNS; its profile ID
+  # stays out of the public repository (still readable by local users in the Nix store). `dns-unfiltered [MINUTES]`
+  # switches to dns.upstreams.unfiltered (public unfiltered resolvers by default) for a while
+  # dns.upstreams.filtered = [
+  #   "https://dns.nextdns.io/PROFILE/dns-query" # DoH (port 443)
+  #   "tcp-tls:PROFILE.dns.nextdns.io" # DoT (port 853), harder to block together with DoH
+  #   "https://protective.joindns4.eu/dns-query" # Another provider when NextDNS is down
+  # ];
+
   # Pin qBittorrent strictly to a single VPN interface of any provider (name from `ip link` while connected;
   # bound on every start, and the only interface the killswitch lets it use) and use that provider's DNS
   # to avoid multi-provider resolver fallback stalls. Autobrr keeps vpnInterfaces: set it to restrict it too

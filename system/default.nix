@@ -6,6 +6,7 @@
   ...
 }:
 let
+  inherit (import ../lib { inherit lib; }) readScript;
   local = [
     "127.0.0.1" # Local IPv4 (Blocky)
     "::1" # Local IPv6 (Blocky)
@@ -35,15 +36,7 @@ let
   ];
   dns4eu.doh.block-malware-add = "noads.joindns4.eu/dns-query";
   dns4eu.dot.block-malware-add = "noads.joindns4.eu";
-  # Modern Configurable DNS
-  nextdns.ip.block-malware-add = [
-    "2a07:a8c0::f3:cba6" # IPv6
-    "2a07:a8c1::f3:cba6" # IPv6
-    "45.90.28.220" # IPv4
-    "45.90.30.220" # IPv4
-  ];
-  nextdns.doh.block-malware-add = "dns.nextdns.io/f3cba6/dns-query";
-  nextdns.dot.block-malware-add = "f3cba6.dns.nextdns.io";
+  # Configurable DNS tied to an account (NextDNS, Control D…): profile set in the private flake (dns.upstreams)
   # French nonprofit public DNS (reference)
   # fdn.ip.unfiltered = [
   #   "2001:910:800::12"
@@ -100,10 +93,27 @@ let
   # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking.
   # Note: strategy = "parallel_best" cannot be used with dns.provided in the same group because it
   # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks.
-  dns.encrypted =
+  # Public defaults of dns.upstreams.{filtered,unfiltered} (system/options.nix), overridable by the private flake
+  dns.public.filtered =
     doh dns4eu.doh.block-malware-add
     ++ doh mullvad.doh.block-malware-add
-    ++ dot nextdns.doh.block-malware-add;
+    ++ dot dns4eu.dot.block-malware-add;
+  dns.public.unfiltered =
+    doh dns4eu.doh.unfiltered ++ doh mullvad.doh.unfiltered ++ dot dns4eu.dot.unfiltered;
+  # Same Blocky with only unfiltered upstreams, run by `dns-unfiltered` for a while (see systemd.services below)
+  blockyUnfilteredConfig = (pkgs.formats.yaml { }).generate "blocky-unfiltered.yaml" (
+    lib.recursiveUpdate config.services.blocky.settings {
+      upstreams.groups.default = config.dns.upstreams.unfiltered ++ dns.provided;
+    }
+  );
+  dnsUnfiltered = pkgs.writeShellApplication {
+    name = "dns-unfiltered";
+    runtimeInputs = [
+      pkgs.gawk
+      pkgs.systemd
+    ];
+    text = readScript ../script/dns-unfiltered.sh;
+  };
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
@@ -315,7 +325,7 @@ in
           strategy = "strict"; # In order: encrypted DoH/DoT first, AP/VPN DNS only when unreachable
           timeout = "1500ms"; # 3 × 1.5s = 4.5s to reach captive-portal fallback under resolv.conf timeout:6
           init.strategy = "fast"; # Don’t block or fail boot when offline
-          groups.default = dns.encrypted ++ dns.provided;
+          groups.default = config.dns.upstreams.filtered ++ dns.provided;
         };
         # Route LAN/private/VPN domains directly to per-link resolved (no public DNS leak or NXDOMAIN trap)
         conditional = {
@@ -385,6 +395,28 @@ in
     };
   };
 
+  dns.upstreams = {
+    filtered = lib.mkDefault dns.public.filtered;
+    unfiltered = lib.mkDefault dns.public.unfiltered;
+  };
+  # `dns-unfiltered [MINUTES]`: unfiltered encrypted upstreams for a while (15 min by default), e.g. for a site a
+  # filtering resolver wrongly blocks. Conflicts with blocky.service (starting either stops the other); filtering
+  # Blocky comes back when it ends, fails or is stopped, and on the next nixos-rebuild switch or boot
+  systemd.services."blocky-unfiltered@" = lib.mkIf config.services.blocky.enable {
+    description = "Blocky DNS proxy with unfiltered upstreams for %i minutes";
+    conflicts = [ "blocky.service" ];
+    after = [ "blocky.service" ]; # Starts once the conflicting filtered Blocky has stopped (ports 53 free)
+    serviceConfig = config.systemd.services.blocky.serviceConfig // {
+      ExecStart = "${pkgs.coreutils}/bin/timeout --preserve-status %im ${lib.getExe config.services.blocky.package} --config ${blockyUnfilteredConfig}";
+      ExecStopPost = "+${pkgs.systemd}/bin/systemctl --no-block start blocky.service";
+      SuccessExitStatus = [
+        "SIGTERM"
+        143 # Blocky stopped by timeout --preserve-status
+      ];
+      Restart = "no";
+    };
+  };
+
   # Remove systemd-resolved NSS module ("resolve"), which would bypass Blocky
   system.nssDatabases.hosts = lib.mkIf config.services.blocky.enable (
     lib.mkForce (
@@ -445,58 +477,60 @@ in
     shells = with pkgs; [ dash ]; # Only allowed login shell
     binsh = "${pkgs.dash}/bin/dash"; # Light POSIX shell
     defaultPackages = lib.mkForce [ ]; # Remove default packages
-    systemPackages = with pkgs; [
-      # Shell utilities
-      pkgs-unstable.helix # Post-modern modal text editor (matches home-manager to avoid duplicate build)
-      dash # Only login and script shell
-      ov # Modern pager
-      hexyl # hex viewer
-      sd # Intuitive find & replace
-      grex # Regex generator from test cases
-      moreutils # Additional Unix utilities
-      convmv # Converts filenames from one encoding to another
-      cpulimit # Limit CPU usage of a command
-      # Hardware & disks monitoring
-      lm_sensors # get temps
-      acpi # Information about hardware
-      sysstat # Monitoring CLI tools
-      nix-tree # Find Nix dependencies
-      dysk # Global disk usage
-      dust # Detailed disk usage of a directory
-      bottom # Dashboard with hardware usage, processes…
-      nix-du # Determine which gc-roots take space
-      lsof # List opened files (remember, everything’s a file here)
-      usbutils # lsusb command
-      pciutils # lspci command
-      # Remote control & lightweight CLI web browsing (rescue-friendly)
-      rsync # Copy through network & with superpowers
-      lynx # Lightweight CLI web browser (no heavy Firefox closure in live ISO)
-      sshfs # Mount ssh remote
-      wakelan # Send magic packet to wake WoL devices
-      # Network monitoring & Encryption
-      gping # Ping with a graph
-      tcpdump # Dump network packets
-      dhcpdump # DHCP debugging
-      inetutils # Things like FTP command
-      nmap # Scan ports
-      doggo # CLI DNS Client
-      age # Modern encryption
-      ssh-to-age # Converter between SSH keys and age
-      socat # Multipurpose relay (like netcat but better)
-      # FS
-      cifs-utils # mount.cifs / mount.smb3 / cifscreds / smbinfo
-      keyutils # Kernel keyring utilities for CIFS upcalls
-      exfat # USB sticks filesystem
-      ntfs3g # Window$s filesystem
-      squashfsTools
-      # (De)Compression
-      libarchive # Multiformat smart (de)compression utility
-      gzip
-      bzip2
-      xz
-      zstd
-      lz4
-      brotli
-    ];
+    systemPackages =
+      lib.optional config.services.blocky.enable dnsUnfiltered # Unfiltered DNS for a while
+      ++ (with pkgs; [
+        # Shell utilities
+        pkgs-unstable.helix # Post-modern modal text editor (matches home-manager to avoid duplicate build)
+        dash # Only login and script shell
+        ov # Modern pager
+        hexyl # hex viewer
+        sd # Intuitive find & replace
+        grex # Regex generator from test cases
+        moreutils # Additional Unix utilities
+        convmv # Converts filenames from one encoding to another
+        cpulimit # Limit CPU usage of a command
+        # Hardware & disks monitoring
+        lm_sensors # get temps
+        acpi # Information about hardware
+        sysstat # Monitoring CLI tools
+        nix-tree # Find Nix dependencies
+        dysk # Global disk usage
+        dust # Detailed disk usage of a directory
+        bottom # Dashboard with hardware usage, processes…
+        nix-du # Determine which gc-roots take space
+        lsof # List opened files (remember, everything’s a file here)
+        usbutils # lsusb command
+        pciutils # lspci command
+        # Remote control & lightweight CLI web browsing (rescue-friendly)
+        rsync # Copy through network & with superpowers
+        lynx # Lightweight CLI web browser (no heavy Firefox closure in live ISO)
+        sshfs # Mount ssh remote
+        wakelan # Send magic packet to wake WoL devices
+        # Network monitoring & Encryption
+        gping # Ping with a graph
+        tcpdump # Dump network packets
+        dhcpdump # DHCP debugging
+        inetutils # Things like FTP command
+        nmap # Scan ports
+        doggo # CLI DNS Client
+        age # Modern encryption
+        ssh-to-age # Converter between SSH keys and age
+        socat # Multipurpose relay (like netcat but better)
+        # FS
+        cifs-utils # mount.cifs / mount.smb3 / cifscreds / smbinfo
+        keyutils # Kernel keyring utilities for CIFS upcalls
+        exfat # USB sticks filesystem
+        ntfs3g # Window$s filesystem
+        squashfsTools
+        # (De)Compression
+        libarchive # Multiformat smart (de)compression utility
+        gzip
+        bzip2
+        xz
+        zstd
+        lz4
+        brotli
+      ]);
   };
 }

@@ -203,6 +203,28 @@ in
       ];
       description = "Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved instead of public DoH";
     };
+    dns.upstreams =
+      let
+        upstreams =
+          what:
+          mkOption {
+            type = types.listOf (types.strMatching "^(https://|tcp-tls:)[^[:space:]]+$"); # Encrypted only
+            example = [
+              "https://dns.nextdns.io/PROFILE/dns-query"
+              "tcp-tls:PROFILE.dns.nextdns.io"
+            ];
+            description = ''
+              Encrypted ${what} DNS upstreams Blocky tries in order before the network's own DNS (Blocky formats:
+              https://HOST/PATH for DoH, tcp-tls:HOST for DoT). Defaults to public resolvers (system/default.nix);
+              set it in the private flake for a resolver tied to an account (NextDNS, Control D… profile IDs stay out
+              of this public repository, though still readable by every local user in the Nix store)
+            '';
+          };
+      in
+      {
+        filtered = upstreams "filtering (malware, ads…)";
+        unfiltered = upstreams "unfiltered, used while `dns-unfiltered` runs,";
+      };
     trusted-networks = {
       uuids = mkOption {
         type = types.listOf (
