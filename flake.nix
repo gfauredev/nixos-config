@@ -47,7 +47,7 @@
     let
       inherit (nixpkgs) lib;
       systems = [ "x86_64-linux" ]; # 64-bit Intel/AMD Linux
-      unfreepkgs = [
+      unfreePkgs = [
         "antigravity-cli" # Coding agent CLI (home/module/ai.nix)
         "claude-code" # Coding agent CLI (home/module/ai.nix)
         "steam" # Gaming
@@ -57,13 +57,19 @@
         "7zz" # Unfree RAR module
         "uasm" # Unfree RAR module
       ];
+      insecurePkgs = [
+        "radicle-node-1.10.3" # I don’t use Radicle for private repos
+      ];
       perSystem = lib.genAttrs systems (
         system:
         let
-          unfreeConfig.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreepkgs;
+          pkgsConfig = {
+            allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreePkgs;
+            permittedInsecurePackages = insecurePkgs;
+          };
           nhOverlay = _: prev: {
-            # Workaround for NixOS/nixpkgs#598216: nh 4.5.2 ships a Nushell vendor autoload
-            # completer using the deprecated `{|spans| ...}` signature (Nushell >= 0.116).
+            # FIX NixOS/nixpkgs#598216: nh 4.5.2 ships a Nushell vendor autoload
+            # completer using the deprecated `{|spans| ...}` signature (Nushell >= 0.116)
             nh = prev.symlinkJoin {
               inherit (prev.nh) pname version meta;
               paths = [ prev.nh ];
@@ -98,11 +104,11 @@
           pkgs = import nixpkgs {
             inherit system;
             overlays = [ nhOverlay ];
-            config = unfreeConfig;
+            config = pkgsConfig;
           };
           pkgs-unstable = import unstablepkgs {
             inherit system;
-            config = unfreeConfig;
+            config = pkgsConfig;
           };
         }
       );

@@ -119,6 +119,7 @@ in
 
   programs = {
     git.enable = true; # MANDATORY
+    radicle.enable = true; # Decentralized forge on top of Git
     direnv.enable = true; # Auto load nix shell when cd
     gpg.enable = true; # Useful cryptography tool
     jujutsu.enable = true; # Git compatible simpler VCS
