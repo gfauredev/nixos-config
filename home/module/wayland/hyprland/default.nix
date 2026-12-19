@@ -311,7 +311,8 @@ in
           };
           animations.enabled = lib.mkDefault false; # Save power
           misc.background_color = lib.mkForce "0x000000"; # Stylix
-          # Ask before screencopy, cursor position & input capture by any client not allowed below (keyboards allowed)
+          # Ask before screencopy, cursor position & input capture by any client not allowed below (keyboards allowed,
+          # except Wayland virtual keyboards, denied below). Permission rules are only read when Hyprland starts
           ecosystem.enforce_permissions = true;
         };
         # Matched against the client's real executable (/proc/PID/exe): exact store paths, wrappers included
@@ -340,6 +341,14 @@ in
             (allow "screencopy" portal "libexec/xdg-desktop-portal-hyprland")
             (allow "cursorpos" portal "libexec/xdg-desktop-portal-hyprland") # Shared screens show the cursor
             (allow "screencopy" portal "bin/hyprland-share-picker") # Previews of the screens to share
+            # Wayland virtual keyboards (zwp_virtual_keyboard_v1, named hl-virtual-keyboard[-<proc>]): any client with the
+            # Wayland socket (every GUI sandbox) could otherwise type into other windows & trigger keybinds. Matches device
+            # names only: real keyboards, kanata & Vicinae snippets (uinput devices) are unaffected
+            {
+              binary = "hl-virtual-keyboard(-.*)?";
+              type = "keyboard";
+              mode = "deny";
+            }
           ];
         window_rule = [
           {
