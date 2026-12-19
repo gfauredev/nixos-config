@@ -1,4 +1,4 @@
-{ config, lib, ... }:
+{ lib, ... }:
 let
   inherit (lib) mkOption types;
 in
@@ -84,10 +84,10 @@ in
           description = "Installation disk bus, prefix of its /dev/disk/by-id/BUS-MODEL_SERIAL name (SCSI/USB names differ: set device)";
         };
         device = mkOption {
-          type = types.nullOr types.str;
+          type = types.nullOr (types.strMatching "^/dev/disk/by-(id|path)/[^/]+$");
           default = null;
           example = "/dev/disk/by-id/nvme-WD_BLACK_SN850X_2000GB_23123A800123";
-          description = "Exact installation disk path, overrides bus/model/serial (never a /dev/sdX or /dev/nvmeXnY name: the disko script wipes it)";
+          description = "Exact installation disk path, overrides bus/model/serial (never a /dev/sdX or /dev/nvmeXnY name: the disko script wipes it, and partitions are its -partN links)";
         };
         espSize = mkOption {
           type = types.str;
@@ -98,18 +98,6 @@ in
           type = types.strMatching "^[0-9]+[KMGT]$";
           default = "16448M";
           description = "Btrfs swapfile size, at least the RAM size for hibernation";
-        };
-        partLabelPrefix = mkOption {
-          type = types.strMatching "^[A-Za-z0-9_.-]{1,31}$"; # GPT names hold 36 characters, minus "-luks"
-          default = config.networking.hostName;
-          defaultText = lib.literalExpression "config.networking.hostName";
-          example = "disk-main";
-          description = ''
-            Prefix of the GPT partition names ("<prefix>-esp", "<prefix>-luks") the system boots from (by-partlabel):
-            unique per host, so another disko-formatted disk attached (USB enclosure…) is never unlocked or mounted
-            instead. "disk-main" keeps the labels of hosts installed before it existed, else relabel them (a switch
-            is refused while the labels are missing, with the commands to run)
-          '';
         };
       };
       tpm2 = {

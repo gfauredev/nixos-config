@@ -99,9 +99,6 @@ let
     "umask=077" # Make root the only one able to read or write into it
   ];
   luksName = "cryptroot";
-  # GPT partition names, by-partlabel paths the system boots from (disko defaults to disk-main-* on every host)
-  espLabel = "${cfg.disk.partLabelPrefix}-esp";
-  luksLabel = "${cfg.disk.partLabelPrefix}-luks";
   luksInitKey = "/run/disko-luks-init.key"; # Throwaway key formatting LUKS (TPM2-only) or dummy "password" without TPM2
   hasTpm2Cmd =
     if cfg.tpm2.enable then
@@ -122,6 +119,10 @@ let
       }_${cfg.disk.serial}"
     else
       "/dev/disk/by-id/UNSET-set-filesystem.disk.model-and-serial"; # Nonexistent: the disko script fails safely
+  # Partitions are found by the disk's own ID & their number (udev's <by-id|by-path>-partN links), never by GPT
+  # name: disko's default by-partlabel/disk-main-* is the same on every host, so another disko-formatted disk
+  # attached could be unlocked or mounted instead, and names can change without the configuration knowing
+  partitionDevice = n: "${diskDevice}-part${toString n}";
 in
 {
   fileSystems = lib.mkMerge [
@@ -185,7 +186,7 @@ in
   # offset written at hibernation), whereas resume= without resume_offset= reads offset 0 and fails
 
   # Destructive installer layout (nix build .#nixosConfigurations.HOST.config.system.build.diskoScript, see README)
-  # GPT: ESP + LUKS2 (by-partlabel <partLabelPrefix>-esp / <partLabelPrefix>-luks) → Btrfs subvolumes above + swapfile
+  # GPT: ESP (DISK-part1) + LUKS2 (DISK-part2) → Btrfs subvolumes above + swapfile
   disko = {
     enableConfig = cfg.disko.enable; # Generate fileSystems, initrd LUKS & swapDevices only when enabled
     devices.disk.main = {
@@ -195,7 +196,7 @@ in
         type = "gpt";
         partitions = {
           ESP = {
-            label = espLabel;
+            device = partitionDevice 1; # disko numbers partitions by priority: ESP (1000) first
             size = cfg.disk.espSize;
             type = "EF00";
             content = {
@@ -212,7 +213,7 @@ in
             };
           };
           luks = {
-            label = luksLabel;
+            device = partitionDevice 2;
             size = "100%";
             content = {
               type = "luks";
@@ -275,6 +276,17 @@ in
       };
     };
   };
+  # partitionDevice numbers must stay those disko gives (by priority), e.g. if a partition is added
+  assertions = lib.optional cfg.disko.enable (
+    let
+      inherit (config.disko.devices.disk.main.content) partitions;
+    in
+    {
+      assertion = partitions.ESP._index == 1 && partitions.luks._index == 2;
+      message = "filesystem.nix: disko numbers ESP ${toString partitions.ESP._index} & luks ${toString partitions.luks._index}, but their devices are -part1 & -part2";
+    }
+  );
+
   # Re-enroll TPM2 after Secure Boot enrolment, firmware/dbx updates or to toggle the PIN (see README)
   environment.systemPackages = lib.mkIf cfg.tpm2.enable [
     (pkgs.writeShellApplication {
@@ -294,31 +306,6 @@ in
       + commonLib.readScript ../../script/tpm-reenroll.sh;
     })
   ];
-
-  # Never switch to (or make default) a generation that would wait forever for partitions missing from this disk
-  system.preSwitchChecks.partLabels = lib.mkIf cfg.disko.enable ''
-    if [ ! -e /dev/disk/by-partlabel/${espLabel} ] || [ ! -e /dev/disk/by-partlabel/${luksLabel} ]; then
-      esp=$(${pkgs.util-linux}/bin/findmnt -no SOURCE /boot 2>/dev/null || true)
-      luks=$(${pkgs.cryptsetup}/bin/cryptsetup status ${luksName} 2>/dev/null | ${pkgs.gawk}/bin/awk '$1 == "device:" { print $2 }' || true)
-      disk=$(${pkgs.util-linux}/bin/lsblk -npdo PKNAME "$luks" 2>/dev/null || true)
-      echo "Partitions ${espLabel} & ${luksLabel} (filesystem.disk.partLabelPrefix) are missing: this system would not boot" >&2
-      if [ -n "$esp" ] && [ -n "$luks" ] && [ -n "$disk" ]; then
-        # $1: the generation being switched to (its system profile is already set by nixos-rebuild / nh)
-        echo "Relabel online in this order (names only, data untouched; older generations expect the old names):" >&2
-        echo "  1. Make this generation the boot default while /boot is still mounted (systemd may unmount it" >&2
-        echo "     once udev drops its old by-partlabel name):" >&2
-        echo "     sudo env NIXOS_NO_CHECK=1 $1/bin/switch-to-configuration boot" >&2
-        echo "  2. Rename ESP $esp & LUKS $luks (\"kernel still uses the old partition table\" is expected):" >&2
-        echo "     sudo ${pkgs.gptfdisk}/bin/sgdisk -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$esp"):${espLabel} -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$luks"):${luksLabel} $disk" >&2
-        echo "  3. Reboot. No tpm-reenroll needed: the TPM enrollment is in the LUKS header & its PCRs are unchanged" >&2
-        echo "     (don't run it before rebooting: the installed tpm-reenroll still targets the old name)" >&2
-      fi
-      current=$(${pkgs.util-linux}/bin/lsblk -no PARTLABEL "$luks" 2>/dev/null || true)
-      current=''${current%-luks}
-      echo "Or keep the current labels: filesystem.disk.partLabelPrefix = \"''${current:-disk-main}\";" >&2
-      exit 1
-    fi
-  '';
 
   # Impermanence initrd unit mounts the Btrfs top level from the unlocked LUKS mapping
   filesystem.cryptrootDevice = lib.mkIf cfg.disko.enable (lib.mkForce "/dev/mapper/${luksName}");

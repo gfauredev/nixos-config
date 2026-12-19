@@ -200,7 +200,8 @@ By default disk configuration is declarative and performed automatically by
 with sub volumes `root`, `home`, `nix`, `log`, `swap` (with a swap file) and
 eventually `persist`.
 
-> Partitions are named `HOST-esp` and `HOST-luks`
+> Partitions are found by the disk’s ID and their number (`…-part1`,
+> `…-part2`), never by name
 
 Target disk is set in the private configuration with exact model name and serial
 number (got from `lsblk -do NAME,MODEL,SERIAL,TRAN` or `ls -l /dev/disk/by-id`).
