@@ -36,22 +36,10 @@ let
   ];
   dns4eu.doh.block-malware-add = "noads.joindns4.eu/dns-query";
   dns4eu.dot.block-malware-add = "noads.joindns4.eu";
-  # Configurable DNS tied to an account (NextDNS, Control D…): profile set in the private flake (dns.upstreams)
   # French nonprofit public DNS (reference)
-  # fdn.ip.unfiltered = [
-  #   "2001:910:800::12"
-  #   "80.67.169.12"
-  #   "2001:910:800::40"
-  #   "80.67.169.40"
-  # ];
-  # fdn.doh.unfiltered = [
-  #   "ns0.fdn.fr/dns-query"
-  #   "ns1.fdn.fr/dns-query"
-  # ];
-  # fdn.dot.unfiltered = [
-  #   "ns0.fdn.fr"
-  #   "ns1.fdn.fr"
-  # ];
+  # fdn.ip.unfiltered = ["2001:910:800::12" "80.67.169.12" "2001:910:800::40" "80.67.169.40"];
+  # fdn.doh.unfiltered = ["ns0.fdn.fr/dns-query" "ns1.fdn.fr/dns-query"];
+  # fdn.dot.unfiltered = ["ns0.fdn.fr" "ns1.fdn.fr"];
   # Privacy oriented Sweden public DNS
   mullvad.ip.unfiltered = [
     "2a07:e340::2"
@@ -71,35 +59,42 @@ let
   ];
   mullvad.doh.block-malware-add = "base.dns.mullvad.net/dns-query"; # Port 443
   mullvad.dot.block-malware-add = "base.dns.mullvad.net"; # Port 853
+  # Swiss nonprofit public DNS (may block users from France)
+  quad9.ip.unfiltered = [
+    "2620:fe::10"
+    "9.9.9.10"
+    "2620:fe::fe:10"
+    "149.112.112.10"
+  ];
+  quad9.doh.unfiltered = "dns10.quad9.net/dns-query";
+  quad9.dot.unfiltered = "dns10.quad9.net";
+  quad9.ip.block-malware = [
+    "2620:fe::fe"
+    "9.9.9.9"
+    "2620:fe::9"
+    "149.112.112.112"
+  ];
+  quad9.doh.block-malware = "dns.quad9.net/dns-query";
+  quad9.dot.block-malware = "dns.quad9.net";
   # Fast American public DNS
   # cloudflare.ip.unfiltered = [ "2606:4700:4700::1111" "1.1.1.1" "2606:4700:4700::1001" "1.0.0.1" ];
   # cloudflare.doh.unfiltered = [ "one.one.one.one/dns-query" "cloudflare-dns.com/dns-query" ];
   # cloudflare.dot.unfiltered = [ "one.one.one.one" "cloudflare-dns.com" ];
-  # Swiss nonprofit public DNS (blocks users from France, kept for reference)
-  # quad9.ip.unfiltered = ["2620:fe::10" "9.9.9.10" "2620:fe::fe:10" "149.112.112.10"];
-  # quad9.doh.unfiltered = "dns10.quad9.net/dns-query";
-  # quad9.dot.unfiltered = "dns10.quad9.net";
-  # quad9.ip.normal = ["2620:fe::fe" "9.9.9.9" "2620:fe::9" "149.112.112.112"];
-  # quad9.doh.normal = "dns.quad9.net/dns-query";
-  # quad9.dot.normal = "dns.quad9.net";
-  # quad9.ip.block-malware-add = ["2620:fe::11" "9.9.9.11" "2620:fe::fe:11" "149.112.112.11"];
-  # quad9.doh.block-malware-add = "dns11.quad9.net/dns-query";
-  # quad9.dot.block-malware-add = "dns11.quad9.net";
   # Independent DNS: shaft.ip.unfiltered = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Blocky upstream formats: [net:]host[:port][/path], accept a string or a list
   doh = hosts: map (host: "https://${host}") (lib.toList hosts); # Port 443
   dot = hosts: map (host: "tcp-tls:${host}") (lib.toList hosts); # Port 853
   # Encrypted ad-blocking DNS tiers tried in order before falling back to AP DNS
-  # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking.
-  # Note: strategy = "parallel_best" cannot be used with dns.provided in the same group because it
-  # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks.
+  # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking
+  # NOTE strategy = "parallel_best" cannot be used with dns.provided in the same group because it
+  # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks
   # Public defaults of dns.upstreams.{filtered,unfiltered} (system/options.nix), overridable by the private flake
   dns.public.filtered =
     doh dns4eu.doh.block-malware-add
     ++ doh mullvad.doh.block-malware-add
-    ++ dot dns4eu.dot.block-malware-add;
+    ++ dot quad9.dot.block-malware;
   dns.public.unfiltered =
-    doh dns4eu.doh.unfiltered ++ doh mullvad.doh.unfiltered ++ dot dns4eu.dot.unfiltered;
+    doh dns4eu.doh.unfiltered ++ doh mullvad.doh.unfiltered ++ dot quad9.dot.unfiltered;
   # Same Blocky with only unfiltered upstreams, run by `dns-unfiltered` for a while (see systemd.services below)
   blockyUnfilteredConfig = (pkgs.formats.yaml { }).generate "blocky-unfiltered.yaml" (
     lib.recursiveUpdate config.services.blocky.settings {
@@ -321,7 +316,7 @@ in
         ports.dns = map (ip: if lib.hasInfix ":" ip then "[${ip}]:53" else "${ip}:53") local;
         upstreams = {
           # NOTE: Keeping dns.provided in groups.default permits silent active downgrade to plaintext AP/DHCP DNS
-          # (including on servers) if an on-path attacker blocks/RSTs the encrypted upstreams (accepted captive-portal trade-off).
+          # (including on servers) if an on-path attacker blocks/RSTs the encrypted upstreams (accepted captive-portal trade-off)
           strategy = "strict"; # In order: encrypted DoH/DoT first, AP/VPN DNS only when unreachable
           timeout = "1500ms"; # 3 × 1.5s = 4.5s to reach captive-portal fallback under resolv.conf timeout:6
           init.strategy = "fast"; # Don’t block or fail boot when offline
@@ -400,8 +395,7 @@ in
     unfiltered = lib.mkDefault dns.public.unfiltered;
   };
   # `dns-unfiltered [MINUTES]`: unfiltered encrypted upstreams for a while (15 min by default), e.g. for a site a
-  # filtering resolver wrongly blocks. Conflicts with blocky.service (starting either stops the other); filtering
-  # Blocky comes back when it ends, fails or is stopped, and on the next nixos-rebuild switch or boot
+  # filtering resolver wrongly blocks, filtering Blocky comes back when it ends, fails or is stopped
   systemd.services."blocky-unfiltered@" = lib.mkIf config.services.blocky.enable {
     description = "Blocky DNS proxy with unfiltered upstreams for %i minutes";
     conflicts = [ "blocky.service" ];
