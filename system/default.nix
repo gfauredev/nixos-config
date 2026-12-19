@@ -161,6 +161,10 @@ in
     build-dir = "/nix/var/nix/builds"; # Keep Nix builds off noexec /tmp
     # netrc-file = "/etc/nix/netrc"; # Owned by root:root, mode 600
   };
+  # Public key of the offline binary cache signed by nix-cache-export, trusted by hosts & live ISO
+  offlineCache.publicKeys = lib.mkDefault [
+    "offline-cache-1:yA5zkGzKxPhOb+IcrzXAR4mK0NRBzwniDp+0jU3f8AI="
+  ];
   systemd = {
     tmpfiles.rules = [ "d /nix/var/nix/builds 0755 root root -" ];
     # Hard cap only: past MemoryMax the kernel OOM-kills the biggest build process inside this cgroup.

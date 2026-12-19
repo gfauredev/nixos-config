@@ -9,9 +9,6 @@ _: {
   #   }
   #   .${config.networking.hostName} or { };
 
-  # Public key of the offline binary cache signed by nix-cache-export (see README _0._), trusted by hosts & live ISO
-  # offlineCache.publicKeys = [ "offline-cache-1:…" ];
-
   # Networks trusted for LAN sharing (Syncthing & SMB3 firewall rules + Syncthing gating)
   # List NetworkManager connection UUIDs with: nmcli -f NAME,UUID,TYPE con show
   # trusted-networks = {
