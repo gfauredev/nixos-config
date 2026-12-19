@@ -26,12 +26,16 @@ lib.optionals (!isLive) (
     ) "qBittorrent must block AF_UNIX and /run/nscd so host resolvers cannot leak DNS outside the VPN"
     ++ check (
       let
-        savePath = c.services.qbittorrent.serverConfig.BitTorrent.Session.DefaultSavePath or null;
+        session = c.services.qbittorrent.serverConfig.BitTorrent.Session or { };
+        inProfile = path: lib.hasPrefix "${c.services.qbittorrent.profileDir}/" path;
       in
-      (qbtSvc.ProtectSystem or "") != "strict"
-      || savePath == null
-      || builtins.elem "-${savePath}" (qbtSvc.ReadWritePaths or [ ])
-    ) "qBittorrent DefaultSavePath must stay writable under ProtectSystem=strict (ReadWritePaths)"
+      lib.all (key: !(session ? ${key}) || inProfile session.${key}) [
+        "DefaultSavePath"
+        "TempPath"
+        "TorrentExportDirectory"
+        "FinishedTorrentExportDirectory"
+      ]
+    ) "qBittorrent save paths must stay under profileDir, its only writable path (ProtectSystem=strict)"
     ++ lib.optionals (c.torrent.interface != null) (
       check (
         (c.services.qbittorrent.serverConfig.BitTorrent.Session.Interface or "") == c.torrent.interface

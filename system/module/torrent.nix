@@ -9,15 +9,6 @@ let
   mkOnDemandService = import ../lib/on-demand.nix { inherit lib pkgs; };
   qbtUser = config.services.qbittorrent.user;
   autobrrUser = "autobrr";
-  qbtSession = config.services.qbittorrent.serverConfig.BitTorrent.Session or { };
-  qbtDataPaths = lib.unique (
-    lib.filter (path: builtins.isString path && lib.hasPrefix "/" path) [
-      (qbtSession.DefaultSavePath or null)
-      (qbtSession.TempPath or null)
-      (qbtSession.TorrentExportDirectory or null)
-      (qbtSession.FinishedTorrentExportDirectory or null)
-    ]
-  );
   # Force torrent-stack DNS directly over configured VPN tunnel DNS (bypassing local Blocky)
   # Short timeout/attempts avoids 10s stalls when falling through to the 2nd/3rd provider's DNS IP
   torrentResolvConf = pkgs.writeText "torrent-resolv.conf" (
@@ -123,12 +114,8 @@ lib.mkMerge [
         serviceConfig = {
           BindReadOnlyPaths = [ "${torrentResolvConf}:/etc/resolv.conf" ];
           InaccessiblePaths = [ "-/run/nscd" ]; # Defense in depth alongside upstream RestrictAddressFamilies (no AF_UNIX)
-          # ProtectSystem=strict makes everything else read-only: keep the configured save & temp paths writable
-          # ("-": ignored while missing, e.g. before an external disk is mounted)
-          ReadWritePaths = [
-            config.services.qbittorrent.profileDir
-          ]
-          ++ map (path: "-${path}") qbtDataPaths;
+          # Only writable path: downloads stay in the profile's default <profileDir>/qBittorrent/downloads
+          ReadWritePaths = [ config.services.qbittorrent.profileDir ];
           ProtectSystem = lib.mkForce "strict";
           PrivateTmp = lib.mkForce true;
         };

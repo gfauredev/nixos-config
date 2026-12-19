@@ -69,11 +69,6 @@ _: {
   #     # in the world-readable Nix store: use a strong, unique password)
   #     Password_PBKDF2 = "@ByteArray(...)";
   #   };
-  #   BitTorrent.Session = {
-  #     DefaultSavePath = "/srv/torrents/complete";
-  #     TempPathEnabled = true;
-  #     TempPath = "/srv/torrents/incomplete";
-  #   };
   # };
 
   # Hardened SMB3-only file sharing (TCP/445 opens automatically on trusted-networks on PCs and on LAN on servers;
