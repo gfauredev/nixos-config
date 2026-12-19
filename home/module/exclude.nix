@@ -10,8 +10,8 @@ _: # Single source of truth for backup excludes and Syncthing ignores (see sync.
 
     # Explicitly local or ignored content (never deleted by Syncthing, kept out of backups)
     "*.local".type = "any";
-    "*.ignore".type = "file";
-    "*.ignore.*".type = "file";
+    "*.ignore".type = "any";
+    "*.ignore.*".type = "any";
 
     # Version control: backups skip bare/working `*.git` names (rsync and restic also match `project.git`
     # directories), Syncthing still syncs `project.git` working trees; `.git` metadata is skipped by both
@@ -73,6 +73,11 @@ _: # Single source of truth for backup excludes and Syncthing ignores (see sync.
     "*.large" = {
       type = "any";
       large = true;
+    };
+    "*.iso" = {
+      type = "file";
+      large = true;
+      syncthing = false;
     };
   };
 }
