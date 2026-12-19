@@ -318,7 +318,6 @@
                       services = {
                         openssh.enable = lib.mkOverride 900 true;
                         samba.enable = lib.mkOverride 900 true;
-                        qbittorrent.serverConfig.BitTorrent.Session.DefaultSavePath = lib.mkOverride 900 "/srv/torrents";
                       };
                       torrent.interface = lib.mkOverride 900 "wg0-mullvad";
                     }
