@@ -303,9 +303,14 @@ in
       disk=$(${pkgs.util-linux}/bin/lsblk -npdo PKNAME "$luks" 2>/dev/null || true)
       echo "Partitions ${espLabel} & ${luksLabel} (filesystem.disk.partLabelPrefix) are missing: this system would not boot" >&2
       if [ -n "$esp" ] && [ -n "$luks" ] && [ -n "$disk" ]; then
-        echo "Relabel ESP $esp & LUKS $luks, then switch again (generations built before expect the old labels):" >&2
-        echo "  sudo ${pkgs.gptfdisk}/bin/sgdisk -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$esp"):${espLabel} -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$luks"):${luksLabel} $disk" >&2
-        echo "  sudo udevadm trigger --action=change --subsystem-match=block && sudo udevadm settle" >&2
+        # $1: the generation being switched to (its system profile is already set by nixos-rebuild / nh)
+        echo "Relabel online in this order (names only, data untouched; older generations expect the old names):" >&2
+        echo "  1. Make this generation the boot default while /boot is still mounted (systemd may unmount it" >&2
+        echo "     once udev drops its old by-partlabel name):" >&2
+        echo "     sudo env NIXOS_NO_CHECK=1 $1/bin/switch-to-configuration boot" >&2
+        echo "  2. Rename ESP $esp & LUKS $luks (\"kernel still uses the old partition table\" is expected):" >&2
+        echo "     sudo ${pkgs.gptfdisk}/bin/sgdisk -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$esp"):${espLabel} -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$luks"):${luksLabel} $disk" >&2
+        echo "  3. Reboot (before it, the running system's tpm-reenroll still targets the old name)" >&2
       fi
       current=$(${pkgs.util-linux}/bin/lsblk -no PARTLABEL "$luks" 2>/dev/null || true)
       current=''${current%-luks}
