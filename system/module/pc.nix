@@ -185,6 +185,11 @@ in
       alsa.support32Bit = true; # Support kernel audio
       # jack.enable = lib.mkForce true; # DEPRECATED Use the `pw-jack` wrapper instead
       pulse.enable = true; # Support previous audio system
+      # Sandboxed apps get pulse/native (home/module/sandbox.nix `sockets.pulse`): with module loading, any client
+      # could load module-ladspa-sink with an absolute plugin path (dlopen'ed unsandboxed in pipewire-pulse) or
+      # tunnel/RTP/TCP modules running in the host network namespace (pipewire-pulse checks no per-client permission)
+      extraConfig.pipewire-pulse."60-no-module-loading"."pulse.properties"."pulse.allow-module-loading" =
+        false;
     };
     geoclue2.enable = lib.mkDefault false; # Disabled to avoid periodic Wi-Fi BSSID uploads
     hardware.bolt.enable = lib.mkDefault false; # Thunderbolt devices manager
