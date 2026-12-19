@@ -99,7 +99,10 @@ let
 in
 {
   networking.hostName = "LiveNixOS";
-  imports = [ ./. ]; # Systems common defaults
+  imports = [
+    ./. # Systems common defaults
+    ./module/remap.nix # Same kanata remapping (Space Helix layer, Caps Lock Esc/Ctrl) as installed PCs
+  ];
   users.users = {
     root = {
       password = lib.mkOverride 50 "root"; # Local TTY rescue login; SSH password auth disabled below
