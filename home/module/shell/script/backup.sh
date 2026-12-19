@@ -61,8 +61,9 @@ _inhibit_start() {
   fi
 }
 
+# --partial-dir: an interrupted transfer must never replace the previous good copy with a truncated one
 _rsync() {
-  rsync --verbose --archive --human-readable --partial --progress \
+  rsync --verbose --archive --human-readable --partial-dir=.rsync-partial --progress \
     --exclude-from="$EXCLUDE_COMMON" --exclude-from="$EXCLUDE_LARGE" --exclude-from="$EXCLUDE_IMG" \
     "$@"
 }
@@ -229,7 +230,16 @@ _restic_make_room() {
     # Prune writes repacked data before deleting old packs: cap it to half the free space
     _restic_run --repo "$repo" forget --host "$HOST" --group-by '' --keep-last "$((count - 1))" \
       --prune --max-repack-size "$((avail / 2))K" || return 1
+    before=$avail
+    sync -f "$(_existing "$repo")" || true # Btrfs & co. report freed space only once committed
     avail=$(_avail_kib "$repo")
+    # Deduplicated snapshots share most data: when forgetting one frees next to nothing, forgetting the
+    # others won't either (the new data alone exceeds the free space), so stop instead of wiping history
+    if [ $((avail - before)) -lt $((RESTIC_MARGIN_KIB / 4)) ]; then
+      printf "Forgetting a snapshot freed only %s MiB, keeping the %s others of %s\n" \
+        "$(((avail - before) / 1024))" "$((count - 1))" "$HOST" >&2
+      return 1
+    fi
   done
 }
 
