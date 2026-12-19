@@ -9,7 +9,16 @@ let
   login = c.services.logind.settings.Login;
 in
 lib.optionals (!isLive) (
-  check (builtins.elem "/share/fish" (
+  lib.optionals (c.services.pipewire.enable && c.services.pipewire.pulse.enable) (
+    check
+      (
+        (c.services.pipewire.extraConfig.pipewire-pulse."60-no-module-loading"."pulse.properties"."pulse.allow-module-loading"
+          or true
+        ) == false
+      )
+      "pipewire-pulse must refuse module loading: sandboxed pulse clients could dlopen code or tunnel out of the sandbox"
+  )
+  ++ check (builtins.elem "/share/fish" (
     c.environment.pathsToLink or [ ]
   )) "environment.pathsToLink must include /share/fish for completion discovery"
   ++ lib.optionals ((login.HandlePowerKey or "") == "suspend") (
