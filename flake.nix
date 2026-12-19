@@ -196,6 +196,7 @@
             { user = lib.mkDefault u; }
             { home.stateVersion = host.stateVersion; }
             host.homeModule
+            sops-nix.homeManagerModules.sops # Inert until secrets.sopsFile is set (home/module/sops.nix)
           ]
           ++ lib.optional host.desktop stylix.homeModules.stylix; # Colors & Fonts on desktops
         };
@@ -334,6 +335,24 @@
               )
             ) syntheticNixosConfigs;
 
+            # Synthetic home evaluations exercising opt-in private branches (SOPS + Radicle identity)
+            syntheticHomeConfigs =
+              let
+                griffinHome = lib.findFirst (lib.hasSuffix "@griffin") null (lib.attrNames systemHomeConfigs);
+              in
+              lib.optionalAttrs (griffinHome != null) {
+                "${griffinHome}-sops-radicle" = systemHomeConfigs.${griffinHome}.extendModules {
+                  modules = [
+                    {
+                      secrets = {
+                        sopsFile = lib.mkOverride 900 ./private/secret/secret.yaml; # Example SOPS file
+                        radicle.enable = lib.mkOverride 900 true;
+                      };
+                    }
+                  ];
+                };
+              };
+
             homeEvals = lib.mapAttrs' (
               homeName: cfg:
               let
@@ -344,7 +363,7 @@
                   printf '%s\n' ${builtins.unsafeDiscardStringContext cfg.activationPackage.drvPath} > $out
                 ''
               )
-            ) systemHomeConfigs;
+            ) (systemHomeConfigs // syntheticHomeConfigs);
 
             # Declarative configuration audits, one flake check per semantic module (check/nixos, check/home)
             audits = import ./check { inherit lib pkgs; } {

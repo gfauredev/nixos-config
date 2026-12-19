@@ -35,6 +35,7 @@ in
     ./options.nix # Homes default options
     ./module/exclude.nix # Backup excludes and Syncthing ignores (single source of truth)
     ./module/sandbox.nix # NixPak bubblewrap sandboxing helpers
+    ./module/sops.nix # Encrypted user secrets (only active when secrets.sopsFile is set)
     ./module/shell # Interactive POSIX shell(s) (fish completion bridge also included on servers)
     ./module/editor # CLI and GUI text editors
   ];

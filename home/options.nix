@@ -56,6 +56,25 @@
           };
         };
       };
+      secrets = {
+        sopsFile = mkOption {
+          type = types.nullOr types.path;
+          default = null;
+          example = lib.literalExpression "./secret/secret.yaml";
+          description = ''
+            SOPS-encrypted secrets file (set by the private flake): enables sops-nix for this home, decrypting with
+            the user's age key ~/.config/sops/age/key.txt (a recipient of the file) into $XDG_RUNTIME_DIR (tmpfs)
+          '';
+        };
+        radicle.enable = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Provision the Radicle identity (~/.radicle/keys/radicle & radicle.pub) from the `radicle/key` (OpenSSH
+            private key) & `radicle/pub` keys of secrets.sopsFile
+          '';
+        };
+      };
       dev-templates = mkOption {
         type = types.str;
         default = "${config.location.public}/dev-templates";

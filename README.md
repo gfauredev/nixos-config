@@ -330,6 +330,13 @@ eduroam) automatically becomes a system-owned secret of the NetworkManager
 `ensureProfiles` profile with that `connection.id` (see
 [`private/system/default.nix`](./private/system/default.nix)).
 
+Homes get sops-nix too, from the same `secrets.sopsFile` set in the private
+flake's `homeConfigurations`, decrypted with the user's admin age key below by
+[`home/module/sops.nix`](./home/module/sops.nix). With
+`secrets.radicle.enable`, the `radicle/key` & `radicle/pub` secrets become the
+Radicle identity in `~/.radicle/keys` (see
+[`private/home/default.nix`](./private/home/default.nix)).
+
 ```sh
 # Generate a root-only host age key and print its public key
 KEYDIR=/var/lib/sops-nix # /persist/var/lib/sops-nix with root impermanence

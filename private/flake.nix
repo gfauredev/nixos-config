@@ -46,6 +46,7 @@
               modules = [
                 ./home
                 { user = u; }
+                { secrets.sopsFile = ./secret/secret.yaml; } # Encrypted user secrets (public home/module/sops.nix)
               ];
             };
           }) (builtins.attrValues user-def.users-extended)
