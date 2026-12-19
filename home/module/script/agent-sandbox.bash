@@ -403,6 +403,31 @@ for ((i = 0; i < ${#STATE_FILES[@]}; i += 3)); do
   bwrap_args+=(--bind "$state_file" "$state_file")
 done
 
+# Configuration that runs code or steers the agent (readOnlyPaths): read-only (a mount point can't be written,
+# renamed nor deleted), created first when missing so the agent can't create it either. Symlinks are refused:
+# the mount would land on their target, leaving the link itself replaceable
+if [ "${AGENT_WRITABLE_CONFIG:-}" = 1 ]; then
+  printf '%s: AGENT_WRITABLE_CONFIG=1, its configuration (hooks, plugins, MCP servers…) is writable this session\n' \
+    "$PROG" >&2
+else
+  for ((i = 0; i < ${#READONLY_PATHS[@]}; i += 4)); do
+    ro_path="$(base_dir "${READONLY_PATHS[i]}")/${READONLY_PATHS[i + 1]}"
+    if [ -L "$ro_path" ]; then
+      printf '%s: %s is a symlink, which the agent could replace: make it a regular file or directory\n' \
+        "$PROG" "$ro_path" >&2
+      exit 2
+    elif [ ! -e "$ro_path" ]; then
+      mkdir -p "$(dirname -- "$ro_path")"
+      if [ "${READONLY_PATHS[i + 2]}" = dir ]; then
+        mkdir "$ro_path"
+      else
+        printf '%s' "${READONLY_PATHS[i + 3]}" >"$ro_path"
+      fi
+    fi
+    bwrap_args+=(--ro-bind "$ro_path" "$ro_path")
+  done
+fi
+
 # Handle hidden entries under $PWD:
 # - .git directories are mounted read-only with hooks & config/config.worktree shadowed
 # - All other hidden files, directories, sockets, FIFOs, and in-tree symlink targets are shadowed

@@ -507,11 +507,17 @@ in
     # - Runs in a systemd user scope with resource limits (sandbox.agentLimits & limits)
     # - Exposes read-only /run/current-system/sw/bin & ~/.nix-profile/bin so standard CLI tooling works outside direnv
     # - Isolates $HOME to only the agent's own explicit structured stateDirs
+    # - readOnlyPaths: its configuration that runs code or steers it (hooks, MCP servers, plugins, extensions,
+    #   instructions) is read-only, created beforehand so the agent can't create it either: a prompt-injected
+    #   session can't plant code running unsandboxed-in-time in every later session of other projects.
+    #   AGENT_WRITABLE_CONFIG=1 lifts it for one launch (installing a plugin, saving a setting deliberately)
     mkAgent =
       {
         package,
         stateDirs ? [ ],
         stateFiles ? [ ],
+        # [{ base; path; dir ? false; defaultContent ? ""; }] inside the stateDirs, see above
+        readOnlyPaths ? [ ],
         workDirs ? [ ],
         allow ? [ ],
         exposePorts ? defaultAgentExposePorts,
@@ -560,6 +566,14 @@ in
         stateFileEntries = lib.concatMap (
           entry: basePath "stateFiles" entry ++ [ (entry.defaultContent or "") ]
         ) stateFiles;
+        readOnlyEntries = lib.concatMap (
+          entry:
+          basePath "readOnlyPaths" entry
+          ++ [
+            (if entry.dir or false then "dir" else "file")
+            (entry.defaultContent or "")
+          ]
+        ) readOnlyPaths;
         defaultAllow = config.sandbox.agentAllow ++ allow;
         deniedPorts = lib.intersectLists (map allowedHostPort (
           defaultAllow ++ lib.concatMap (p: p.allow) (lib.attrValues config.sandbox.agentProjects)
@@ -624,6 +638,7 @@ in
           (shellArray "LIMITS" limitEntries)
           (shellArray "STATE_DIRS" (lib.concatMap (basePath "stateDirs") stateDirs))
           (shellArray "STATE_FILES" stateFileEntries)
+          (shellArray "READONLY_PATHS" readOnlyEntries)
           (shellArray "WORK_DIRS" workDirEntries)
           (shellArray "EXTRA_ENV" (
             lib.concatLists (

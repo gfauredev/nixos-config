@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs-unstable, # AI evolves FAST
   ...
 }: # Local LLM inference, STT & Bubblewrap-sandboxed coding agents
@@ -28,6 +29,21 @@ let
       }
     ];
   };
+  # Read-only configuration (mkAgent readOnlyPaths): hooks, MCP servers, plugins, extensions & instructions an
+  # injected session could otherwise plant for every later one; edit them outside the sandbox, or launch once with
+  # AGENT_WRITABLE_CONFIG=1 to let the agent save them (plugin install, /model default…)
+  roFiles =
+    base: files:
+    map (path: {
+      inherit base path;
+      defaultContent = if lib.hasSuffix ".json" path || lib.hasSuffix ".jsonc" path then "{}\n" else "";
+    }) files;
+  roDirs =
+    base: dirs:
+    map (path: {
+      inherit base path;
+      dir = true;
+    }) dirs;
   # Model providers of multi-provider agents (trim to the ones used)
   providerHosts = [
     "*.anthropic.com"
@@ -49,6 +65,25 @@ let
       "*.opencode.ai"
       "models.dev" # Model catalogue
     ];
+    readOnlyPaths =
+      roFiles "xdgConfig" [
+        "opencode/opencode.json"
+        "opencode/opencode.jsonc"
+        "opencode/AGENTS.md"
+      ]
+      ++ roDirs "xdgConfig" (
+        lib.concatMap
+          (d: [
+            "opencode/${d}"
+            "opencode/${d}s"
+          ])
+          [
+            "agent"
+            "command"
+            "plugin"
+            "tool"
+          ]
+      );
     stateDirs = [
       {
         base = "xdgConfig";
@@ -71,6 +106,16 @@ let
   pi-sandboxed = mkAgent {
     package = pkgs-unstable.pi-coding-agent;
     allow = providerHosts;
+    readOnlyPaths =
+      roFiles "home" [
+        ".pi/agent/settings.json" # Also lists packages (extensions) to install
+        ".pi/agent/AGENTS.md"
+      ]
+      ++ roDirs "home" [
+        ".pi/agent/extensions"
+        ".pi/agent/skills"
+        ".pi/agent/prompts"
+      ];
     stateDirs = [
       {
         base = "home";
@@ -89,6 +134,15 @@ let
   antigravity-sandboxed = mkAgent {
     package = pkgs-unstable.antigravity-cli;
     workDirs = [ vicinaeAcpDir ]; # agy acp
+    readOnlyPaths =
+      roFiles "home" [
+        ".gemini/settings.json" # mcpServers, tool discovery commands…
+        ".gemini/GEMINI.md"
+      ]
+      ++ roDirs "home" [
+        ".gemini/commands"
+        ".gemini/extensions"
+      ];
     allow = [
       "*.googleapis.com"
       "accounts.google.com"
@@ -130,6 +184,20 @@ let
     ];
   };
   claudeState = {
+    # ~/.claude.json stays writable (Claude Code keeps its state there), its mcpServers included
+    readOnlyPaths =
+      roFiles "home" [
+        ".claude/settings.json" # hooks, statusLine & apiKeyHelper commands, permissions, env
+        ".claude/CLAUDE.md"
+      ]
+      ++ roDirs "home" [
+        ".claude/hooks"
+        ".claude/commands"
+        ".claude/agents"
+        ".claude/skills"
+        ".claude/plugins"
+        ".claude/output-styles"
+      ];
     allow = [
       "*.anthropic.com"
       "claude.ai"
@@ -193,6 +261,17 @@ let
   );
   codex-sandboxed = mkAgent {
     package = pkgs-unstable.codex;
+    # config.toml: MCP servers, notify command, sandbox & approval policies, trusted projects (trust them outside)
+    readOnlyPaths =
+      roFiles "home" [
+        ".codex/config.toml"
+        ".codex/AGENTS.md"
+      ]
+      ++ roDirs "home" [
+        ".codex/prompts"
+        ".codex/rules"
+        ".codex/skills"
+      ];
     allow = [
       "*.openai.com"
       "chatgpt.com"
