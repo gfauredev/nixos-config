@@ -310,7 +310,8 @@ in
         echo "     sudo env NIXOS_NO_CHECK=1 $1/bin/switch-to-configuration boot" >&2
         echo "  2. Rename ESP $esp & LUKS $luks (\"kernel still uses the old partition table\" is expected):" >&2
         echo "     sudo ${pkgs.gptfdisk}/bin/sgdisk -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$esp"):${espLabel} -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$luks"):${luksLabel} $disk" >&2
-        echo "  3. Reboot (before it, the running system's tpm-reenroll still targets the old name)" >&2
+        echo "  3. Reboot. No tpm-reenroll needed: the TPM enrollment is in the LUKS header & its PCRs are unchanged" >&2
+        echo "     (don't run it before rebooting: the installed tpm-reenroll still targets the old name)" >&2
       fi
       current=$(${pkgs.util-linux}/bin/lsblk -no PARTLABEL "$luks" 2>/dev/null || true)
       current=''${current%-luks}
