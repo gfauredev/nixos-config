@@ -8,9 +8,12 @@ let
   # Sandboxed coding agents (via mkAgent):
   # - Refuse launch unless $PWD is >= 2 levels under $HOME with NO hidden path component
   # - Mount .git read-only with hooks & config shadowed; shadow all other hidden files/dirs/sockets
-  # - Block host localhost and all LAN/RFC1918/link-local egress by default; opt-in host ports & LAN IP[:PORT]s per
-  #   project with sandbox.agentProjects."<dir relative to ~>".allow, or per launch with AGENT_ALLOW="5432,192.168.1.2:443"
-  # - Except development ports 8000-8999, forwarded both ways while a server listens there (AGENT_DEV_PORTS)
+  # - Reach only their API, code forges & package registries (sandbox.agentAllow), through an allowlisting HTTPS
+  #   egress proxy (no direct internet, LAN, host or DNS); more host names, host ports & IP[:PORT]s per project with
+  #   sandbox.agentProjects."<dir relative to ~>".allow, or per launch with AGENT_ALLOW="docs.rs,5432,192.168.1.2:443"
+  # - API keys set on the host (ANTHROPIC_API_KEY, OPENAI_API_KEY) are added by the proxy, never seen by the agent
+  # - Their servers on ports 8000-8999 are reachable on the host loopback while listening (AGENT_EXPOSE_PORTS)
+  # - Run in a systemd scope with memory, task & CPU limits (sandbox.agentLimits, AGENT_LIMITS)
   # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
   # Vicinae runs ACP agents (and opens their sessions) in its empty scratch dir $XDG_CACHE_HOME/vicinae/ai-cli,
   # hidden so refused by default: allowed exactly for the agents it drives. Their vicinae-mcp tools reach Vicinae
@@ -25,8 +28,27 @@ let
       }
     ];
   };
+  # Model providers of multi-provider agents (trim to the ones used)
+  providerHosts = [
+    "*.anthropic.com"
+    "claude.ai"
+    "api.openai.com"
+    "auth.openai.com"
+    "chatgpt.com"
+    "generativelanguage.googleapis.com"
+    "oauth2.googleapis.com"
+    "accounts.google.com"
+    "openrouter.ai"
+    "api.mistral.ai"
+    "api.githubcopilot.com"
+  ];
   opencode-sandboxed = mkAgent {
     package = pkgs-unstable.opencode;
+    allow = providerHosts ++ [
+      "opencode.ai"
+      "*.opencode.ai"
+      "models.dev" # Model catalogue
+    ];
     stateDirs = [
       {
         base = "xdgConfig";
@@ -48,6 +70,7 @@ let
   };
   pi-sandboxed = mkAgent {
     package = pkgs-unstable.pi-coding-agent;
+    allow = providerHosts;
     stateDirs = [
       {
         base = "home";
@@ -66,6 +89,12 @@ let
   antigravity-sandboxed = mkAgent {
     package = pkgs-unstable.antigravity-cli;
     workDirs = [ vicinaeAcpDir ]; # agy acp
+    allow = [
+      "*.googleapis.com"
+      "accounts.google.com"
+      "antigravity.google"
+      "*.antigravity.google"
+    ];
     stateDirs = [
       {
         base = "home";
@@ -101,6 +130,20 @@ let
     ];
   };
   claudeState = {
+    allow = [
+      "*.anthropic.com"
+      "claude.ai"
+      "*.claude.ai"
+      "*.claude.com"
+    ];
+    credentials = [
+      {
+        key = "ANTHROPIC_API_KEY";
+        baseUrl = "ANTHROPIC_BASE_URL";
+        upstream = "https://api.anthropic.com";
+        header = "x-api-key";
+      }
+    ];
     stateDirs = [
       {
         base = "home";
@@ -150,6 +193,20 @@ let
   );
   codex-sandboxed = mkAgent {
     package = pkgs-unstable.codex;
+    allow = [
+      "*.openai.com"
+      "chatgpt.com"
+      "*.chatgpt.com"
+    ];
+    credentials = [
+      {
+        key = "OPENAI_API_KEY";
+        baseUrl = "OPENAI_BASE_URL";
+        upstream = "https://api.openai.com/v1";
+        header = "Authorization";
+        prefix = "Bearer ";
+      }
+    ];
     stateDirs = [
       {
         base = "home";

@@ -3,17 +3,20 @@
 # Expects these variables, set by mkAgent before this script:
 #   PROG EXE                 Wrapper name & sandboxed executable
 #   EMPTY_DIR DASH_BIN ENV_BIN RESOLV_CONF   Store paths bound inside the sandbox
+#   PROXY_BIN SYSTEMD_RUN    Egress proxy (agent-egress-proxy.py) & systemd-run executables
 #   DENIED_PORTS             Array of host ports never forwarded (browser-only host services)
-#   DEFAULT_PORTS            Space-separated host ports always forwarded (allowLocalPorts)
-#   DEFAULT_DEV_PORTS        Development port range "FIRST-LAST" forwarded on demand both ways ("" for none)
-#   DEFAULT_LAN DEFAULT_ENV  Space-separated LAN destinations (allowLanCidrs) & env var names (allowedEnvVars)
-#   PROJECT_RULES            Array of RELPATH ALLOW DEV_PORTS triples (sandbox.agentProjects; "-" for default devPorts)
+#   DEFAULT_ALLOW            Space-separated network allowances (sandbox.agentAllow & mkAgent allow)
+#   DEFAULT_EXPOSE_PORTS     Port range "FIRST-LAST" exposed on the host loopback while bound ("none" for none)
+#   DEFAULT_ENV              Space-separated env var names passed through (allowedEnvVars)
+#   PROJECT_RULES            Array of RELPATH ALLOW EXPOSE_PORTS triples (sandbox.agentProjects; "-": default)
+#   CREDENTIALS              Array of KEY_VAR URL_VAR UPSTREAM HEADER PREFIX quintuples (credentials)
+#   LIMITS                   Array of systemd resource-control PROPERTY=VALUE (sandbox.agentLimits & mkAgent limits)
 #   STATE_DIRS               Array of BASE RELPATH pairs (stateDirs)
 #   STATE_FILES              Array of BASE RELPATH DEFAULT_CONTENT triples (stateFiles)
 #   WORK_DIRS                Array of BASE RELPATH SOCKET_COUNT followed by SOCKET_COUNT SOURCE TARGET pairs (workDirs)
 #   EXTRA_ENV                Array of NAME VALUE pairs (extraEnv)
-# Users may extend the defaults with AGENT_ALLOW (AGENT_ALLOW_PORTS & AGENT_ALLOW_LAN are aliases), AGENT_ALLOW_ENV,
-# and override development ports with AGENT_DEV_PORTS
+# Users may extend the defaults per launch with AGENT_ALLOW, AGENT_ALLOW_ENV & AGENT_LIMITS ("none" disables
+# limits), and override exposed ports with AGENT_EXPOSE_PORTS
 
 pwd_real=$(realpath -e "$PWD")
 home_real=$(realpath -e "$HOME")
@@ -94,15 +97,30 @@ check_port() {
     exit 2
   fi
 }
+# Validate a PORT[-PORT] range; $2 names the setting it comes from
+check_ports() {
+  local first="${1%-*}" last="${1#*-}"
+  check_port "$first" "$2"
+  check_port "$last" "$2"
+  if [ "$((10#$first))" -gt "$((10#$last))" ]; then
+    printf '%s: invalid port range in %s: %s\n' "$PROG" "$2" "$1" >&2
+    exit 2
+  fi
+}
 
-# Network allowances, from mkAgent defaults, the project (sandbox.agentProjects) & AGENT_ALLOW* variables:
+# Network allowances, from the defaults (sandbox.agentAllow & mkAgent allow), the projects containing $PWD
+# (sandbox.agentProjects) & AGENT_ALLOW; nothing else is reachable:
 # - PORT, localhost:PORT, 127.0.0.1:PORT or [::1]:PORT: host loopback port, forwarded into the sandbox's localhost
-# - IPv4[/PREFIX][:PORT[-PORT]] or [IPv6[/PREFIX]]:PORT[-PORT] (or a bare IPv6[/PREFIX]): LAN destination
-#   otherwise blocked, every port unless limited (TCP & UDP)
+# - IPv4[/PREFIX][:PORT[-PORT]] or [IPv6[/PREFIX]]:PORT[-PORT] (or a bare IPv6[/PREFIX]): direct connections, LAN
+#   or internet, every port unless limited (TCP & UDP)
+# - NAME, *.NAME (its subdomains) or * (any host), port 443 unless :PORT[-PORT] or :* given: HTTPS (CONNECT)
+#   through the egress proxy, to public addresses only
 host_ports=()
-lan_allow_rules=""
+direct_rules=""
+direct_hosts=""
+proxy_allow=""
 add_allow() {
-  local entry="$1" source="$2" family="" addr="" prefix="" ports="" first last rule
+  local entry="$1" source="$2" family="" addr="" prefix="" ports="" rule
   case "$entry" in
   "") return ;;
   *[!0-9]*) ;;
@@ -117,30 +135,33 @@ add_allow() {
   elif [[ "$entry" =~ ^(([0-9]{1,3}\.){3}[0-9]{1,3})(/([0-9]{1,2}))?(:([0-9]+(-[0-9]+)?))?$ ]]; then
     family=ip addr="${BASH_REMATCH[1]}" prefix="${BASH_REMATCH[4]}" ports="${BASH_REMATCH[6]}"
     if [ -n "$prefix" ] && [ "$prefix" -gt 32 ]; then family=""; fi
-  elif [[ "$entry" =~ ^\[([0-9a-fA-F:]*:[0-9a-fA-F:]*)(/([0-9]{1,3}))?\]:([0-9]+(-[0-9]+)?)$ ]]; then
+  elif [[ "$entry" =~ ^\[([0-9a-fA-F]*:[0-9a-fA-F]*:[0-9a-fA-F:]*)(/([0-9]{1,3}))?\]:([0-9]+(-[0-9]+)?)$ ]]; then
     family=ip6 addr="${BASH_REMATCH[1]}" prefix="${BASH_REMATCH[3]}" ports="${BASH_REMATCH[4]}"
-  elif [[ "$entry" =~ ^([0-9a-fA-F:]*:[0-9a-fA-F:]*)(/([0-9]{1,3}))?$ ]]; then
+  elif [[ "$entry" =~ ^([0-9a-fA-F]*:[0-9a-fA-F]*:[0-9a-fA-F:]*)(/([0-9]{1,3}))?$ ]]; then
     family=ip6 addr="${BASH_REMATCH[1]}" prefix="${BASH_REMATCH[3]}" ports=""
+  elif [[ "$entry" =~ ^(\*|(\*\.)?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:([0-9]+(-[0-9]+)?|\*))?$ ]]; then
+    if [ "${BASH_REMATCH[1],,}" = localhost ]; then
+      printf '%s: localhost needs a port in %s (e.g. localhost:5432): %s\n' "$PROG" "$source" "$entry" >&2
+      exit 2
+    fi
+    ports="${BASH_REMATCH[5]}"
+    if [ -n "$ports" ] && [ "$ports" != "*" ]; then check_ports "$ports" "$source"; fi
+    proxy_allow+="$entry"$'\n'
+    return
   fi
   if [ "$family" = ip6 ] && [ -n "$prefix" ] && [ "$prefix" -gt 128 ]; then family=""; fi
   if [ -z "$family" ]; then
-    printf '%s: invalid entry in %s (expected PORT, IP[/PREFIX][:PORT[-PORT]] or [IPv6[/PREFIX]]:PORT[-PORT]): %s\n' \
+    printf '%s: invalid entry in %s (expected PORT, IP[/PREFIX][:PORT[-PORT]], [IPv6[/PREFIX]]:PORT[-PORT] or [*.]NAME[:PORT[-PORT]]): %s\n' \
       "$PROG" "$source" "$entry" >&2
     exit 2
   fi
   rule="    $family daddr $addr${prefix:+/$prefix}"
   if [ -n "$ports" ]; then
-    first="${ports%-*}"
-    last="${ports#*-}"
-    check_port "$first" "$source"
-    check_port "$last" "$source"
-    if [ "$first" -gt "$last" ]; then
-      printf '%s: invalid port range in %s: %s\n' "$PROG" "$source" "$entry" >&2
-      exit 2
-    fi
+    check_ports "$ports" "$source"
     rule+=" meta l4proto { tcp, udp } th dport $ports"
   fi
-  lan_allow_rules+="$rule accept"$'\n'
+  direct_rules+="$rule accept"$'\n'
+  direct_hosts+=",$addr${prefix:+/$prefix}" # Never through the proxy (NO_PROXY)
 }
 # Add every space- or comma-separated entry of $1 (from $2)
 add_allows() {
@@ -151,26 +172,24 @@ add_allows() {
   done
 }
 
-add_allows "$DEFAULT_PORTS $DEFAULT_LAN" mkAgent
-dev_ports="$DEFAULT_DEV_PORTS"
-# Projects containing $PWD (sorted by path: the deepest one sets devPorts)
+add_allows "$DEFAULT_ALLOW" "sandbox.agentAllow or mkAgent allow"
+expose_ports="$DEFAULT_EXPOSE_PORTS"
+# Projects containing $PWD (sorted by path: the deepest one sets exposePorts)
 for ((i = 0; i < ${#PROJECT_RULES[@]}; i += 3)); do
   project=$(realpath -m -- "$home_real/${PROJECT_RULES[i]}")
   case "$pwd_real/" in
   "$project"/*)
     add_allows "${PROJECT_RULES[i + 1]}" "sandbox.agentProjects.\"${PROJECT_RULES[i]}\""
     if [ "${PROJECT_RULES[i + 2]}" != "-" ]; then
-      dev_ports="${PROJECT_RULES[i + 2]}"
+      expose_ports="${PROJECT_RULES[i + 2]}"
     fi
     ;;
   esac
 done
-add_allows "${AGENT_ALLOW_PORTS:-}" AGENT_ALLOW_PORTS
-add_allows "${AGENT_ALLOW_LAN:-}" AGENT_ALLOW_LAN
 add_allows "${AGENT_ALLOW:-}" AGENT_ALLOW
-dev_ports="${AGENT_DEV_PORTS-$dev_ports}"
+expose_ports="${AGENT_EXPOSE_PORTS-$expose_ports}"
 
-# Isolate network via pasta: host localhost is blocked by default, but for allowed host ports & the development range
+# Isolate network via pasta: nothing on the host is reachable but allowed host ports & the egress proxy
 pasta_args=(
   --quiet
   --config-net
@@ -181,43 +200,28 @@ pasta_args=(
   -U none
 )
 
-# Development port range ("FIRST-LAST", "none" disables), forwarded only while bound:
-# - sandbox -> host: host dev servers listening in the range are reachable from the sandbox's localhost
-# - host -> sandbox: dev servers the agent starts in the range are reachable on the host's loopback only
-# Browser-only host services are excluded both ways (never reachable, never squatted)
-dev_first=0
-dev_last=0
-case "$dev_ports" in
-"" | none) ;;
+# Exposed port range ("FIRST-LAST", "none" disables): servers the agent starts there are reachable on the host's
+# loopback only, each port only while bound (pasta scans every second). Inbound only: the agent reaches host ports
+# only when allowed. Browser-only host service ports are excluded (never squatted)
+case "$expose_ports" in
+"" | none) pasta_args+=(-t none) ;;
 *-*)
-  dev_first="${dev_ports%%-*}"
-  dev_last="${dev_ports#*-}"
-  check_port "$dev_first" "development ports"
-  check_port "$dev_last" "development ports"
-  if [ "$dev_first" -gt "$dev_last" ]; then
-    printf '%s: invalid development port range (first > last): %s\n' "$PROG" "$dev_ports" >&2
-    exit 2
-  fi
-  ;;
-*)
-  printf '%s: invalid development port range (expected FIRST-LAST or none): %s\n' "$PROG" "$dev_ports" >&2
-  exit 2
-  ;;
-esac
-if [ "$dev_first" -gt 0 ]; then
-  dev_spec="$dev_first-$dev_last"
+  check_ports "$expose_ports" "exposed ports"
+  expose_spec="$((10#${expose_ports%-*}))-$((10#${expose_ports#*-}))"
   for denied in "${DENIED_PORTS[@]}"; do
-    if [ "$denied" -ge "$dev_first" ] && [ "$denied" -le "$dev_last" ]; then
-      dev_spec+=",~$denied"
+    if [ "$denied" -ge "$((10#${expose_ports%-*}))" ] && [ "$denied" -le "$((10#${expose_ports#*-}))" ]; then
+      expose_spec+=",~$denied"
     fi
   done
   # --host-lo-to-ns-lo: host loopback connections reach the sandbox's loopback, where dev servers usually listen
-  pasta_args+=(--host-lo-to-ns-lo -t "%lo/$dev_spec,auto" -T "$dev_spec,auto")
-else
-  pasta_args+=(-t none)
-fi
+  pasta_args+=(--host-lo-to-ns-lo -t "%lo/$expose_spec,auto")
+  ;;
+*)
+  printf '%s: invalid exposed port range (expected FIRST-LAST or none): %s\n' "$PROG" "$expose_ports" >&2
+  exit 2
+  ;;
+esac
 
-has_ports=$((dev_first > 0))
 forwarded_ports=" "
 for port in "${host_ports[@]}"; do
   check_port "$port" "allowed host ports"
@@ -233,31 +237,69 @@ for port in "${host_ports[@]}"; do
       exit 2
     fi
   done
-  if [ "$port" -ge "$dev_first" ] && [ "$port" -le "$dev_last" ]; then
-    continue # Already forwarded by the development range (pasta refuses overlapping rules)
-  fi
   pasta_args+=(-T "$port")
-  has_ports=1
 done
-if [ "$has_ports" -eq 0 ]; then
-  pasta_args+=(-T none)
-fi
 
-# Block all LAN/RFC1918/CGNAT/link-local/ULA egress inside pasta netns but for the allowed destinations
+# Credential routes: when the host has KEY_VAR set, the agent gets a placeholder key & URL_VAR pointing to the
+# egress proxy, which adds the real key on its way to the upstream (the host's URL_VAR if set)
+key_placeholder=sandbox-egress-proxy-adds-the-real-key
+routes=""
+route_keys=()
+route_vars=()
+overridden_vars=" "
+for ((i = 0; i < ${#CREDENTIALS[@]}; i += 5)); do
+  key_var="${CREDENTIALS[i]}"
+  url_var="${CREDENTIALS[i + 1]}"
+  if [ -z "${!key_var:-}" ] || [ "${!key_var}" = "$key_placeholder" ]; then
+    continue
+  fi
+  routes+="${!url_var:-${CREDENTIALS[i + 2]}}"$'\t'"${CREDENTIALS[i + 3]}"$'\t'"${CREDENTIALS[i + 4]}"$'\n'
+  route_keys+=("EGRESS_KEY_${#route_vars[@]}=${!key_var}")
+  route_vars+=("$key_var $url_var")
+  overridden_vars+="$key_var $url_var "
+done
+
+# Reject everything leaving the sandbox (DNS included: the proxy resolves names) but loopback, where allowed host
+# ports & the proxy are forwarded, and the allowed direct destinations
 nft_rules=$(
   cat <<EOF
 table inet agent-egress {
   chain output {
     type filter hook output priority filter; policy accept;
     oifname "lo" accept
-    ip daddr 169.254.1.1 meta l4proto { tcp, udp } th dport 53 accept
+    ct state established,related accept
     meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
-${lan_allow_rules}    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } reject with icmp type admin-prohibited
-    ip6 daddr { ::/128, 100::/64, 64:ff9b::0.0.0.0/104, 64:ff9b::10.0.0.0/104, 64:ff9b::100.64.0.0/106, 64:ff9b::127.0.0.0/104, 64:ff9b::169.254.0.0/112, 64:ff9b::172.16.0.0/108, 64:ff9b::192.0.0.0/120, 64:ff9b::192.168.0.0/112, 64:ff9b::198.18.0.0/111, 64:ff9b::224.0.0.0/100, 64:ff9b::240.0.0.0/100, 64:ff9b:1::/48, fc00::/7, fe80::/10, ff00::/8, ::ffff:0.0.0.0/104, ::ffff:10.0.0.0/104, ::ffff:100.64.0.0/106, ::ffff:127.0.0.0/104, ::ffff:169.254.0.0/112, ::ffff:172.16.0.0/108, ::ffff:192.0.0.0/120, ::ffff:192.168.0.0/112, ::ffff:198.18.0.0/111, ::ffff:224.0.0.0/100, ::ffff:240.0.0.0/100 } reject with icmpv6 type admin-prohibited
+${direct_rules}    reject with icmpx type admin-prohibited
   }
 }
 EOF
 )
+
+# Resource limits: run the sandbox in a transient systemd user scope (memory, tasks, CPU share)
+scope_limits=("${LIMITS[@]}")
+if [ "${AGENT_LIMITS:-}" = none ]; then
+  scope_limits=()
+elif [ -n "${AGENT_LIMITS:-}" ]; then
+  read -r -a extra_limits <<<"${AGENT_LIMITS//,/ }"
+  scope_limits+=("${extra_limits[@]}")
+fi
+scope=()
+if [ "${#scope_limits[@]}" -gt 0 ]; then
+  if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+    scope=("$SYSTEMD_RUN" --user --scope --quiet --collect --unit "agent-$PROG-$$" --description "$PROG coding agent sandbox")
+    for limit in "${scope_limits[@]}"; do
+      if ! [[ "$limit" =~ ^[A-Za-z]+=[^[:space:]]+$ ]]; then
+        printf '%s: invalid resource limit (expected PROPERTY=VALUE): %s\n' "$PROG" "$limit" >&2
+        exit 2
+      fi
+      scope+=(--property "$limit")
+    done
+    scope+=(--)
+  else
+    printf '%s: no systemd user session bus, running without resource limits (AGENT_LIMITS=none hides this)\n' \
+      "$PROG" >&2
+  fi
+fi
 
 bwrap_args=(
   --unshare-user
@@ -329,6 +371,9 @@ for var in "${extra_env_list[@]}"; do
   esac
 done
 for var in "${allowed_vars[@]}"; do
+  case "$overridden_vars" in
+  *" $var "*) continue ;; # Credential routed through the egress proxy
+  esac
   if [ -n "${!var+x}" ]; then
     bwrap_args+=(--setenv "$var" "${!var}")
   fi
@@ -360,6 +405,8 @@ dotfiles_before=$(mktemp)
 dotfiles_after=$(mktemp)
 session_stamp=""
 session_started=0
+proxy_dir=""
+proxy_pid=""
 # shellcheck disable=SC2329
 cleanup() {
   if [ "$session_started" -eq 1 ]; then
@@ -391,6 +438,22 @@ cleanup() {
       done
     fi
   fi
+  if [ -n "$proxy_pid" ]; then
+    # Closing its stdin stops the egress proxy, which then lists the destinations it denied
+    exec {proxy_in}>&-
+    denials=""
+    while IFS=$'\t' read -r -t 5 -u "$proxy_out" target count reason; do
+      denials+=$(printf '\n  %s (%s, %s×)' "$target" "$reason" "$count")
+    done
+    if [ -n "$denials" ]; then
+      printf '\nNOTE (%s): egress denied this session (allow per launch with AGENT_ALLOW, per project with sandbox.agentProjects."<dir>".allow, log in %s):%s\n' \
+        "$PROG" "$XDG_STATE_HOME/agent-sandbox/egress.log" "$denials" >&2
+    fi
+    if [ -s "$proxy_dir/err" ]; then
+      printf '\nWARN (%s): egress proxy errors:\n%s\n' "$PROG" "$(cat "$proxy_dir/err")" >&2
+    fi
+  fi
+  if [ -n "$proxy_dir" ]; then rm -rf "$proxy_dir"; fi
   rm -f "$dotfiles_before" "$dotfiles_after" "$session_stamp"
 }
 trap cleanup EXIT
@@ -445,13 +508,54 @@ LC_ALL=C sort -o "$dotfiles_before" "$dotfiles_before"
 # Reference time for the direnv check in cleanup() (compared to ctime, which the agent cannot backdate)
 session_stamp=$(mktemp)
 
-# Apply nftables LAN egress block inside pasta's user+netns (fail-closed) before bwrap drops all capabilities
+# Start the egress proxy (outside the sandbox, as its only way out): it exits when the launcher does (stdin EOF)
+proxy_env=()
+if [ -n "$proxy_allow" ] || [ -n "$routes" ]; then
+  proxy_dir=$(mktemp -d)
+  mkfifo "$proxy_dir/out"
+  # Keys are exported inside the subshell only, never on a command line
+  exec {proxy_in}> >(
+    for assignment in "${route_keys[@]}"; do export "${assignment?}"; done
+    EGRESS_ALLOW="$proxy_allow" EGRESS_ROUTES="$routes" EGRESS_LOG="$XDG_STATE_HOME/agent-sandbox/egress.log" \
+      EGRESS_LABEL="$PROG:${pwd_real/#"$home_real"/\~}" exec "$PROXY_BIN" >"$proxy_dir/out" 2>"$proxy_dir/err"
+  )
+  started_pid=$!
+  exec {proxy_out}<"$proxy_dir/out"
+  if ! read -r -t 10 -u "$proxy_out" proxy_port proxy_token; then
+    printf '%s: egress proxy failed to start:\n%s\n' "$PROG" "$(cat "$proxy_dir/err")" >&2
+    exit 2
+  fi
+  proxy_pid=$started_pid
+  pasta_args+=(-T "$proxy_port")
+  proxy_url="http://127.0.0.1:$proxy_port"
+  no_proxy="localhost,127.0.0.1,::1$direct_hosts"
+  proxy_env=(
+    --setenv HTTPS_PROXY "$proxy_url" --setenv https_proxy "$proxy_url"
+    --setenv HTTP_PROXY "$proxy_url" --setenv http_proxy "$proxy_url"
+    --setenv NO_PROXY "$no_proxy" --setenv no_proxy "$no_proxy"
+    --setenv NODE_USE_ENV_PROXY 1 # Node.js >= 24 built-in fetch & http
+  )
+  for ((i = 0; i < ${#route_vars[@]}; i++)); do
+    read -r key_var url_var <<<"${route_vars[i]}"
+    proxy_env+=(--setenv "$key_var" "$key_placeholder" --setenv "$url_var" "$proxy_url/$proxy_token/$i")
+  done
+  bwrap_args+=("${proxy_env[@]}")
+else
+  exec {proxy_in}>/dev/null {proxy_out}</dev/null # Closed for pasta below either way
+fi
+if [ "$forwarded_ports" = " " ] && [ -z "$proxy_pid" ]; then
+  pasta_args+=(-T none)
+fi
+
+# Apply nftables egress rules inside pasta's user+netns (fail-closed) before bwrap drops all capabilities.
+# bwrap starts with an empty environment: it stays PID 1 in the sandbox, where the agent can read its original
+# environment in /proc/1/environ (--clearenv only clears the child's), so it must never hold the launcher's
 session_started=1
 rc=0
 # shellcheck disable=SC2016
-pasta "${pasta_args[@]}" -- sh -eu -c '
+"${scope[@]}" pasta "${pasta_args[@]}" -- sh -eu -c '
   printf "%s\n" "$1" | nft -f -
   shift
-  exec bwrap "$@"
-' _ "$nft_rules" "${bwrap_args[@]}" -- "$EXE" "$@" || rc=$?
+  exec env -i "$(command -v bwrap)" "$@"
+' _ "$nft_rules" "${bwrap_args[@]}" -- "$EXE" "$@" {proxy_in}>&- {proxy_out}<&- || rc=$?
 exit "$rc"

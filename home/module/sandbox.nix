@@ -331,8 +331,23 @@ let
     )
     ++ [ 8081 ];
 
-  # Agents' default development port range, forwarded both ways only while a server listens on it
-  defaultAgentDevPorts = "8000-8999";
+  # Servers agents start in this range are reachable on the host loopback (inbound only, each port while bound)
+  defaultAgentExposePorts = "8000-8999";
+
+  # Network allowance entry (syntax in sandbox.agentProjects.<name>.allow)
+  allowEntry = lib.types.strMatching "[^[:space:],]+";
+  # Host loopback port an allowance entry forwards (PORT or localhost:PORT), null otherwise
+  allowedHostPort =
+    entry:
+    let
+      m = builtins.match "(localhost:|127\\.[0-9]+\\.[0-9]+\\.[0-9]+:|\\[::1]:)?([0-9]+)" entry;
+    in
+    if m == null then null else lib.toInt (lib.last m);
+
+  # Egress proxy every agent session starts (outside its sandbox): allowlisted HTTPS & credential routes
+  agentEgressProxy = pkgs.writers.writePython3 "agent-egress-proxy" {
+    flakeIgnore = [ "E501" ]; # Long lines
+  } (builtins.readFile ./script/agent-egress-proxy.py);
 
   stateBases = [
     "home"
@@ -343,43 +358,92 @@ let
   ];
 in
 {
-  options.sandbox.agentProjects = lib.mkOption {
-    type = lib.types.attrsOf (
-      lib.types.submodule {
-        options = {
-          allow = lib.mkOption {
-            type = lib.types.listOf (lib.types.strMatching "[^[:space:],]+");
-            default = [ ];
-            example = [
-              "5432"
-              "192.168.1.20:8443"
-              "10.0.0.0/24:5000-5010"
-              "[fd00::5]:22"
-            ];
-            description = ''
-              Destinations agents started in this project (or below) may reach: host loopback ports (`PORT`,
-              `localhost:PORT`), LAN addresses or CIDRs, every port or limited to `:PORT[-PORT]` (TCP & UDP),
-              IPv6 ones bracketed when limited (`[fd00::5]:22`)
-            '';
-          };
-          devPorts = lib.mkOption {
-            type = lib.types.nullOr (lib.types.strMatching "[0-9]+-[0-9]+|none");
-            default = null;
-            example = "3000-3999";
-            description = "Development port range forwarded both ways while bound (null: the agent's default)";
-          };
-        };
-      }
-    );
-    default = { };
-    example = {
-      "author/shop".allow = [ "localhost:5432" ];
-      "author/home-automation" = {
-        allow = [ "192.168.1.50:1883" ];
-        devPorts = "3000-3999";
-      };
+  options.sandbox = {
+    agentAllow = lib.mkOption {
+      type = lib.types.listOf allowEntry;
+      default = [
+        # Code forges
+        "github.com"
+        "*.github.com" # api, codeload…
+        "*.githubusercontent.com" # Raw files, release assets
+        "gitlab.com"
+        "codeberg.org"
+        # Package registries
+        "registry.npmjs.org"
+        "registry.yarnpkg.com"
+        "jsr.io"
+        "pypi.org"
+        "files.pythonhosted.org"
+        "crates.io"
+        "*.crates.io" # index, static
+        "proxy.golang.org"
+        "sum.golang.org"
+      ];
+      description = ''
+        Destinations every mkAgent sandbox may reach, on top of the agent's own (its API) and its project's
+        (same syntax as `sandbox.agentProjects.<name>.allow`). Any writable service listed (a forge, a pastebin) can
+        still receive data an agent is tricked into sending, with an attacker's credentials
+      '';
     };
-    description = "Per-project network allowances of mkAgent sandboxes, keyed by project directory relative to $HOME";
+    agentLimits = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.either lib.types.str lib.types.int);
+      default = {
+        MemoryHigh = "60%"; # Reclaimed & throttled above (the agent slows down, not the desktop)
+        MemoryMax = "75%"; # Out-of-memory killed above
+        TasksMax = 4096; # Processes & threads (stops fork bombs)
+        CPUWeight = 50; # Half a normal app's CPU share under contention, everything when idle
+      };
+      description = ''
+        systemd resource-control properties of the transient user scope each mkAgent session runs in
+        (AGENT_LIMITS="PROPERTY=VALUE…" adds some per launch, AGENT_LIMITS=none removes them)
+      '';
+    };
+    agentProjects = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            allow = lib.mkOption {
+              type = lib.types.listOf allowEntry;
+              default = [ ];
+              example = [
+                "5432"
+                "docs.rs"
+                "*.example.com:8443"
+                "192.168.1.20:8443"
+                "10.0.0.0/24:5000-5010"
+                "[fd00::5]:22"
+              ];
+              description = ''
+                Destinations agents started in this project (or below) may reach, besides `sandbox.agentAllow`:
+                - host loopback ports: `PORT`, `localhost:PORT`
+                - host names, through the egress proxy (HTTPS, public addresses only): `NAME`, `*.NAME` (its
+                  subdomains) or `*` (any), port 443 unless `:PORT[-PORT]` or `:*`
+                - direct connections to IP addresses or CIDRs (LAN or internet), every port or limited to
+                  `:PORT[-PORT]` (TCP & UDP), IPv6 ones bracketed when limited (`[fd00::5]:22`)
+              '';
+            };
+            exposePorts = lib.mkOption {
+              type = lib.types.nullOr (lib.types.strMatching "[0-9]+-[0-9]+|none");
+              default = null;
+              example = "3000-3999";
+              description = "Port range where the agent's servers are reachable on the host loopback (null: the agent's default)";
+            };
+          };
+        }
+      );
+      default = { };
+      example = {
+        "author/shop".allow = [
+          "localhost:5432"
+          "docs.stripe.com"
+        ];
+        "author/home-automation" = {
+          allow = [ "192.168.1.50:1883" ];
+          exposePorts = "3000-3999";
+        };
+      };
+      description = "Per-project network allowances of mkAgent sandboxes, keyed by project directory relative to $HOME";
+    };
   };
 
   config.lib.sandbox = {
@@ -434,12 +498,13 @@ in
     #   $XDG_RUNTIME_DIR sockets (e.g. a filtering proxy) for agents started there only
     # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
     # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
-    # - Blocks host localhost AND all LAN/RFC1918/link-local/ULA destinations by default via pasta + in-netns nftables
-    #   (opt-in host ports & LAN destinations, optionally port-limited, via allowLocalPorts / allowLanCidrs,
-    #   per project via sandbox.agentProjects, or per launch via AGENT_ALLOW)
-    # - Forwards the devPorts range (default 8000-8999, AGENT_DEV_PORTS overrides, "none" disables) both ways,
-    #   each port only while bound: host dev servers reachable from the sandbox, the agent's on the host loopback
-    #   (browser-only host services excluded)
+    # - Reaches nothing but its allowances (pasta + in-netns nftables, DNS included): sandbox.agentAllow, the
+    #   agent's allow (its API), its project's (sandbox.agentProjects) & AGENT_ALLOW. Host names go through a
+    #   per-session egress proxy on the host (HTTPS to public addresses only, logged, denials listed on exit),
+    #   host loopback ports & IP destinations are forwarded or allowed directly
+    # - credentials: API keys set on the host are added by the egress proxy, the agent only gets a placeholder
+    # - Servers it starts in exposePorts (default 8000-8999) are reachable on the host loopback while bound
+    # - Runs in a systemd user scope with resource limits (sandbox.agentLimits & limits)
     # - Exposes read-only /run/current-system/sw/bin & ~/.nix-profile/bin so standard CLI tooling works outside direnv
     # - Isolates $HOME to only the agent's own explicit structured stateDirs
     mkAgent =
@@ -448,9 +513,11 @@ in
         stateDirs ? [ ],
         stateFiles ? [ ],
         workDirs ? [ ],
-        allowLocalPorts ? [ ],
-        devPorts ? defaultAgentDevPorts,
-        allowLanCidrs ? [ ],
+        allow ? [ ],
+        exposePorts ? defaultAgentExposePorts,
+        # [{ key = "API_KEY_VAR"; baseUrl = "BASE_URL_VAR"; upstream = "https://api…"; header = "x-api-key"; prefix ? ""; }]
+        credentials ? [ ],
+        limits ? { },
         allowedEnvVars ? [ ],
         extraEnv ? { },
       }:
@@ -493,17 +560,43 @@ in
         stateFileEntries = lib.concatMap (
           entry: basePath "stateFiles" entry ++ [ (entry.defaultContent or "") ]
         ) stateFiles;
-        deniedLocalPorts = lib.intersectLists allowLocalPorts browserOnlyPorts;
+        defaultAllow = config.sandbox.agentAllow ++ allow;
+        deniedPorts = lib.intersectLists (map allowedHostPort (
+          defaultAllow ++ lib.concatMap (p: p.allow) (lib.attrValues config.sandbox.agentProjects)
+        )) browserOnlyPorts;
+        envName = builtins.match "[A-Za-z_][A-Za-z0-9_]*";
+        credentialEntries = lib.concatMap (
+          c:
+          assert lib.assertMsg (
+            envName c.key != null && envName c.baseUrl != null
+          ) "mkAgent: credentials key & baseUrl must be environment variable names";
+          assert lib.assertMsg (
+            builtins.match "https?://[^[:space:]]+" c.upstream != null
+          ) "mkAgent: credentials upstream must be an http(s) URL: ${c.upstream}";
+          assert lib.assertMsg (
+            builtins.match "[A-Za-z0-9-]+" c.header != null
+          ) "mkAgent: invalid credentials header: ${c.header}";
+          [
+            c.key
+            c.baseUrl
+            c.upstream
+            c.header
+            (c.prefix or "")
+          ]
+        ) credentials;
+        limitEntries = lib.mapAttrsToList (k: v: "${k}=${toString v}") (
+          config.sandbox.agentLimits // limits
+        );
         shellArray = name: values: "${name}=(${lib.escapeShellArgs values})";
         shellVar = name: value: "${name}=${lib.escapeShellArg value}";
       in
-      assert lib.assertMsg (deniedLocalPorts == [ ])
-        "mkAgent: allowLocalPorts must not expose browser-only host services (ports ${
-          lib.concatMapStringsSep ", " toString deniedLocalPorts
+      assert lib.assertMsg (deniedPorts == [ ])
+        "mkAgent: allowances must not expose browser-only host services (ports ${
+          lib.concatMapStringsSep ", " toString deniedPorts
         })";
       assert lib.assertMsg (
-        builtins.match "[0-9]+-[0-9]+|none|" devPorts != null
-      ) "mkAgent: devPorts must be a \"FIRST-LAST\" port range or \"none\" (got '${devPorts}')";
+        builtins.match "[0-9]+-[0-9]+|none" exposePorts != null
+      ) "mkAgent: exposePorts must be a \"FIRST-LAST\" port range or \"none\" (got '${exposePorts}')";
       pkgs.writeShellApplication {
         name = prog;
         runtimeInputs = [
@@ -521,11 +614,14 @@ in
           (shellVar "DASH_BIN" "${pkgs.dash}/bin/dash")
           (shellVar "ENV_BIN" "${pkgs.coreutils}/bin/env")
           (shellVar "RESOLV_CONF" "${agentResolvConf}")
+          (shellVar "PROXY_BIN" "${agentEgressProxy}")
+          (shellVar "SYSTEMD_RUN" "${pkgs.systemd}/bin/systemd-run")
           (shellArray "DENIED_PORTS" (map toString browserOnlyPorts))
-          (shellVar "DEFAULT_PORTS" (lib.concatMapStringsSep " " toString allowLocalPorts))
-          (shellVar "DEFAULT_DEV_PORTS" devPorts)
-          (shellVar "DEFAULT_LAN" (lib.concatStringsSep " " allowLanCidrs))
+          (shellVar "DEFAULT_ALLOW" (lib.concatStringsSep " " defaultAllow))
+          (shellVar "DEFAULT_EXPOSE_PORTS" exposePorts)
           (shellVar "DEFAULT_ENV" (lib.concatStringsSep " " allowedEnvVars))
+          (shellArray "CREDENTIALS" credentialEntries)
+          (shellArray "LIMITS" limitEntries)
           (shellArray "STATE_DIRS" (lib.concatMap (basePath "stateDirs") stateDirs))
           (shellArray "STATE_FILES" stateFileEntries)
           (shellArray "WORK_DIRS" workDirEntries)
@@ -547,7 +643,7 @@ in
                   safeRelPath "sandbox.agentProjects key" path
                 )
                 (lib.concatStringsSep " " project.allow)
-                (if project.devPorts == null then "-" else project.devPorts)
+                (if project.exposePorts == null then "-" else project.exposePorts)
               ]) config.sandbox.agentProjects
             )
           ))
