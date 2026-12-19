@@ -5,9 +5,8 @@
 set -eu
 
 usage() {
-  printf 'Usage: nix-cache-export --key FILE|- [--prune] DIR [FLAKE]\n'
-  printf '  --key FILE  Nix secret signing key (from nix key generate-secret), - reads it from stdin\n'
-  printf '              e.g. pass show nix/offline-cache | nix-cache-export --key - /run/media/USER/DISK/nix-cache\n'
+  printf 'Usage: nix-cache-export [--key FILE] [--prune] DIR [FLAKE]\n'
+  printf '  --key FILE  Nix secret signing key (from nix key generate-secret) file (reads from stdin by default)\n'
   printf '  --prune     Delete cached paths no longer needed by the current systems, homes & flake inputs\n'
   printf '  FLAKE       Flake to export (default: .), its nixosConfigurations & homeConfigurations\n'
   printf 'Writes DIR/systems (NAME TOPLEVEL DISKO DEVICE PERSIST AGEKEY, - when none), DIR/facts/NAME.json\n'
@@ -15,7 +14,7 @@ usage() {
   printf 'guided installer (cfg) and the README offline steps.\n'
 }
 
-key=""
+key="-"
 prune=false
 while [ $# -gt 0 ]; do
   case "$1" in
