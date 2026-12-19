@@ -99,6 +99,9 @@ let
     "umask=077" # Make root the only one able to read or write into it
   ];
   luksName = "cryptroot";
+  # GPT partition names, by-partlabel paths the system boots from (disko defaults to disk-main-* on every host)
+  espLabel = "${cfg.disk.partLabelPrefix}-esp";
+  luksLabel = "${cfg.disk.partLabelPrefix}-luks";
   luksInitKey = "/run/disko-luks-init.key"; # Throwaway key formatting LUKS (TPM2-only) or dummy "password" without TPM2
   hasTpm2Cmd =
     if cfg.tpm2.enable then
@@ -182,7 +185,7 @@ in
   # offset written at hibernation), whereas resume= without resume_offset= reads offset 0 and fails
 
   # Destructive installer layout (nix build .#nixosConfigurations.HOST.config.system.build.diskoScript, see README)
-  # GPT: ESP + LUKS2 (by-partlabel disk-main-ESP / disk-main-luks) → Btrfs subvolumes above + swapfile
+  # GPT: ESP + LUKS2 (by-partlabel <partLabelPrefix>-esp / <partLabelPrefix>-luks) → Btrfs subvolumes above + swapfile
   disko = {
     enableConfig = cfg.disko.enable; # Generate fileSystems, initrd LUKS & swapDevices only when enabled
     devices.disk.main = {
@@ -192,6 +195,7 @@ in
         type = "gpt";
         partitions = {
           ESP = {
+            label = espLabel;
             size = cfg.disk.espSize;
             type = "EF00";
             content = {
@@ -208,6 +212,7 @@ in
             };
           };
           luks = {
+            label = luksLabel;
             size = "100%";
             content = {
               type = "luks";
@@ -289,6 +294,25 @@ in
       + commonLib.readScript ../../script/tpm-reenroll.sh;
     })
   ];
+
+  # Never switch to (or make default) a generation that would wait forever for partitions missing from this disk
+  system.preSwitchChecks.partLabels = lib.mkIf cfg.disko.enable ''
+    if [ ! -e /dev/disk/by-partlabel/${espLabel} ] || [ ! -e /dev/disk/by-partlabel/${luksLabel} ]; then
+      esp=$(${pkgs.util-linux}/bin/findmnt -no SOURCE /boot 2>/dev/null || true)
+      luks=$(${pkgs.cryptsetup}/bin/cryptsetup status ${luksName} 2>/dev/null | ${pkgs.gawk}/bin/awk '$1 == "device:" { print $2 }' || true)
+      disk=$(${pkgs.util-linux}/bin/lsblk -npdo PKNAME "$luks" 2>/dev/null || true)
+      echo "Partitions ${espLabel} & ${luksLabel} (filesystem.disk.partLabelPrefix) are missing: this system would not boot" >&2
+      if [ -n "$esp" ] && [ -n "$luks" ] && [ -n "$disk" ]; then
+        echo "Relabel ESP $esp & LUKS $luks, then switch again (generations built before expect the old labels):" >&2
+        echo "  sudo ${pkgs.gptfdisk}/bin/sgdisk -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$esp"):${espLabel} -c $(${pkgs.util-linux}/bin/lsblk -no PARTN "$luks"):${luksLabel} $disk" >&2
+        echo "  sudo udevadm trigger --action=change --subsystem-match=block && sudo udevadm settle" >&2
+      fi
+      current=$(${pkgs.util-linux}/bin/lsblk -no PARTLABEL "$luks" 2>/dev/null || true)
+      current=''${current%-luks}
+      echo "Or keep the current labels: filesystem.disk.partLabelPrefix = \"''${current:-disk-main}\";" >&2
+      exit 1
+    fi
+  '';
 
   # Impermanence initrd unit mounts the Btrfs top level from the unlocked LUKS mapping
   filesystem.cryptrootDevice = lib.mkIf cfg.disko.enable (lib.mkForce "/dev/mapper/${luksName}");

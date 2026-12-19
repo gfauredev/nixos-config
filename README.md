@@ -198,7 +198,11 @@ Then, boot the installer on the target system.
 By default disk configuration is declarative and performed automatically by
 `disko`. Usually a GPT with an `ESP` and a `LUKS2` partition containing a Btrfs,
 with sub volumes `root`, `home`, `nix`, `log`, `swap` (with a swap file) and
-eventually `persist`.
+eventually `persist`. Partitions are named `HOST-esp` and `HOST-luks`
+(`filesystem.disk.partLabelPrefix`), so another disko disk attached is never
+booted from; hosts installed with the former `disk-main-*` names refuse to
+switch until relabeled (the commands are printed) or given
+`filesystem.disk.partLabelPrefix = "disk-main"`.
 
 Target disk is set in the private configuration with exact model name and serial
 number (got from `lsblk -do NAME,MODEL,SERIAL,TRAN` or `ls -l /dev/disk/by-id`).

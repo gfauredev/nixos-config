@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 let
   inherit (lib) mkOption types;
 in
@@ -98,6 +98,18 @@ in
           type = types.strMatching "^[0-9]+[KMGT]$";
           default = "16448M";
           description = "Btrfs swapfile size, at least the RAM size for hibernation";
+        };
+        partLabelPrefix = mkOption {
+          type = types.strMatching "^[A-Za-z0-9_.-]{1,31}$"; # GPT names hold 36 characters, minus "-luks"
+          default = config.networking.hostName;
+          defaultText = lib.literalExpression "config.networking.hostName";
+          example = "disk-main";
+          description = ''
+            Prefix of the GPT partition names ("<prefix>-esp", "<prefix>-luks") the system boots from (by-partlabel):
+            unique per host, so another disko-formatted disk attached (USB enclosure…) is never unlocked or mounted
+            instead. "disk-main" keeps the labels of hosts installed before it existed, else relabel them (a switch
+            is refused while the labels are missing, with the commands to run)
+          '';
         };
       };
       tpm2 = {
