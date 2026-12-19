@@ -77,7 +77,6 @@ _: # Single source of truth for backup excludes and Syncthing ignores (see sync.
     "*.iso" = {
       type = "file";
       large = true;
-      syncthing = false;
     };
   };
 }
