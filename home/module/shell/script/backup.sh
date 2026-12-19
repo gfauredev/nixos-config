@@ -12,6 +12,7 @@ ARCHIVE_BACKED_UP="" # Only offer to clean ARCHIVE once it has been saved
 BG_PIDS=""           # Background jobs (cloud syncs) to wait for
 BG_LOGS=""           # Temp log files for background cloud syncs
 DU_EXCLUDE=""        # Temp du-compatible exclude file (GNU du lacks ** globs)
+BACKUP_STAMP=""      # Created as the snapshot starts: archive entries changed since are never trashed
 FAILED=0
 STTY_SAVE=""
 INHIBIT_PID=""
@@ -44,6 +45,7 @@ _cleanup() {
   done
   if [ -n "$INHIBIT_PID" ]; then kill "$INHIBIT_PID" 2>/dev/null || true; fi
   if [ -n "$DU_EXCLUDE" ]; then rm -f "$DU_EXCLUDE" 2>/dev/null || true; fi
+  if [ -n "$BACKUP_STAMP" ]; then rm -f "$BACKUP_STAMP" 2>/dev/null || true; fi
   for log in $BG_LOGS; do
     rm -f "$log" 2>/dev/null || true
   done
@@ -371,6 +373,7 @@ case "$1" in
     exit 1
   fi
   printf "Backing up incrementally to %s (restic)\n" "$local_repo"
+  BACKUP_STAMP=$(mktemp "${TMPDIR:-/tmp}/backup-stamp-XXXXXX")
   if [ -n "$low_space" ]; then
     # shellcheck disable=SC2086
     _restic "$local_repo" --exclude-file="$EXCLUDE_LARGE" $IMPORTANT $ARCHIVE
@@ -394,15 +397,19 @@ case "$1" in
   ;;
 esac
 
-# Check runs while cloud copies are still going (restic check is read-only)
-if [ -n "$LAST_RESTIC_REPO" ]; then
-  if _prompt "Run restic check to verify integrity?"; then
-    _restic_run --repo "$LAST_RESTIC_REPO" check --read-data-subset=2% ||
-      FAILED=$((FAILED + 1))
-  fi
+# Asked now, run once the cloud copies end: restic check locks the repository exclusively, which their
+# `copy --from-repo` read locks prevent until then (--retry-lock covers any other restic still finishing)
+run_check=""
+if [ -n "$LAST_RESTIC_REPO" ] && _prompt "Run restic check to verify integrity${BG_PIDS:+ (after the cloud copies)}?"; then
+  run_check=1
 fi
 
 _wait_bg
+
+if [ -n "$run_check" ]; then
+  _restic_run --repo "$LAST_RESTIC_REPO" check --retry-lock 10m --read-data-subset=2% ||
+    FAILED=$((FAILED + 1))
+fi
 
 if [ "$FAILED" -gt 0 ]; then
   printf "\n%s step(s) failed, archive cleanup disabled\n" "$FAILED" >&2
@@ -420,7 +427,19 @@ elif _prompt "Clean archive directories?"; then
       ! -name '.stglobalignore' ! -name '.stglobalignore-small' \
       ! -name 'stignore' ! -name 'stignore.light' \
       ! -name '.ventoyignore' ! -name '0 *' \
-      -exec trash --verbose {} +
+      -exec sh -c '
+        stamp="$1"
+        shift
+        for entry; do
+          # Changed (ctime: Syncthing keeps mtimes, ctime cannot be set back) since the snapshot started:
+          # possibly not in it, kept (Syncthing would propagate its deletion to every device)
+          if [ -n "$(find "$entry" -cnewer "$stamp" -print -quit)" ]; then
+            printf "Kept, changed since the backup started: %s\n" "$entry"
+          else
+            trash --verbose -- "$entry"
+          fi
+        done
+      ' _ "$BACKUP_STAMP" {} +
   done
 else
   printf "Cleanup skipped\n"
