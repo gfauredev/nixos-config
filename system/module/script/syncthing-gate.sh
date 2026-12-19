@@ -9,7 +9,7 @@
 trusted_uuid_ifaces() {
   [ -n "$TRUSTED_UUIDS_FILE" ] || return 0
   (nmcli -t -f UUID,DEVICE con show --active 2>/dev/null || true) | while IFS=: read -r uuid dev; do
-    if [ -n "$dev" ] && printf '%s\n' "$uuid" | grep -Fixq -f "$TRUSTED_UUIDS_FILE"; then
+    if [ -n "$dev" ] && [ -n "$uuid" ] && grep -Fixq -e "$uuid" "$TRUSTED_UUIDS_FILE"; then
       printf '%s\n' "$dev"
     fi
   done
@@ -75,6 +75,15 @@ is_trusted_network() {
   return 1
 }
 
+# Run systemctl against the user manager of user $2 (UID $1). Not `systemctl --machine=<user>@.host --user`: it
+# refuses `cat` ("Cannot remotely cat units") and opens a PAM login session through systemd-run on every call
+user_systemctl() {
+  uid=$1
+  user=$2
+  shift 2
+  runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user "$@"
+}
+
 if [ "${1:-}" != "--current-user" ]; then
   sync_nft_trusted_ifaces
 fi
@@ -85,15 +94,19 @@ if is_trusted_network; then
 fi
 
 if [ "${1:-}" = "--current-user" ]; then
-  if systemctl --user cat syncthing.service >/dev/null 2>&1; then
+  if [ "$(systemctl --user show --property=LoadState --value syncthing.service 2>/dev/null || true)" = loaded ]; then
     systemctl --user --no-block "$action" syncthing.service || true
   fi
   exit 0
 fi
 
-users=$(loginctl list-users --no-legend 2>/dev/null | awk '{ print $2 }' || true)
-for user in $users; do
-  if systemctl --machine="${user}@.host" --user cat syncthing.service >/dev/null 2>&1; then
-    systemctl --machine="${user}@.host" --user --no-block "$action" syncthing.service || true
+# Every user whose service manager runs (lingering or logged in) and defines syncthing.service
+(loginctl list-users --no-legend 2>/dev/null || true) | awk '{ print $1, $2 }' | while read -r uid user; do
+  case "$uid" in
+  "" | *[!0-9]*) continue ;;
+  esac
+  [ -S "/run/user/$uid/systemd/private" ] || continue
+  if [ "$(user_systemctl "$uid" "$user" show --property=LoadState --value syncthing.service 2>/dev/null || true)" = loaded ]; then
+    user_systemctl "$uid" "$user" --no-block "$action" syncthing.service || true
   fi
 done

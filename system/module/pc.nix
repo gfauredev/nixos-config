@@ -30,6 +30,7 @@ let
       pkgs.networkmanager
       pkgs.nftables
       pkgs.systemd
+      pkgs.util-linux # runuser
     ];
     runtimeEnv = {
       TRUSTED_UUIDS_FILE = lib.optionalString (trusted.uuids != [ ]) "${trustedUuidsFile}";
@@ -324,8 +325,12 @@ in
       syncthing-gate-login = {
         description = "Evaluate trusted-network Syncthing gate on user login";
         wantedBy = [ "default.target" ];
+        # Once per user manager: switch-to-configuration starts default.target again on every rebuild, which would
+        # re-run an exited oneshot (network changes are handled by the system-level gate)
+        restartIfChanged = false;
         serviceConfig = {
           Type = "oneshot";
+          RemainAfterExit = true;
           ExecStart = "${lib.getExe syncthingGate} --current-user";
         };
       };
