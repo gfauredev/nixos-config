@@ -145,10 +145,16 @@ Use the embedded `cfg [--cache DIR] [--age-key FILE] HOST [FLAKE]` command to
 install `HOST`, provided it has `disko` disk(s) configured with name and serial
 (WILL TOTALLY WIPE CONFIGURED DISKS WITHOUT CONFIRMATION). `cfg` autonomously:
 
-1. Verifies that the host’s configured `disko` target disk matches the machine
+1. Verifies that the host’s configured `disko` target disk matches the machine,
+   that at least one account will be able to log in (password hash in the
+   configuration, SSH authorized keys, or a sops-encrypted hash that the given
+   `--age-key` decrypts), and that the system evaluates (or is fully in the
+   offline cache), else stops before touching the disk
 2. Formats it according to `disko` layout, overwriting any existing partition(s)
 3. Generates `hardware-configuration.nix` (for later reference)
-4. Creates Secure Boot keys, installs the given `--age-key` (or generates a new)
+4. Creates Secure Boot keys, installs the given `--age-key` (none is generated:
+   sops-nix secrets don’t decrypt until a key that is one of their recipients is
+   in place)
 5. Installs the NixOS system with `nixos-install`
 6. Installs all Home Manager homes configured for first-boot activation
 7. Saves post-install notes in `/etc/nixos/install-notes.md`

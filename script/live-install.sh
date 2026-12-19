@@ -1,9 +1,10 @@
 #!/bin/sh
 # Non-interactive NixOS installation from the live ISO (its `cfg` command):
-# verifies that the host's disko disk config matches this machine, then partitions/encrypts/formats
-# with disko (TPM2-only without PIN when a TPM2 is present, else dummy "password"), generates
-# hardware-configuration.nix, sets up Secure Boot and sops-nix keys, runs nixos-install, installs
-# Home Manager homes for first-boot activation, writes post-install notes, and unmounts /mnt.
+# verifies that the host's disko disk config matches this machine, that the system evaluates (or is fully cached)
+# and that at least one account will be able to log in (decrypting sops-nix passwords with the given age key),
+# then partitions/encrypts/formats with disko (TPM2-only without PIN when a TPM2 is present, else dummy
+# "password"), generates hardware-configuration.nix, installs Secure Boot and sops-nix keys, runs nixos-install,
+# installs Home Manager homes for first-boot activation, writes post-install notes, and unmounts /mnt.
 set -eu
 
 default_flake="/etc/nix-flake"
@@ -32,7 +33,8 @@ usage() {
   printf '  FLAKE           Flake to install from (default: flake exported with --cache, else %s)\n\n' "$default_flake"
   printf 'Options:\n'
   printf '  --cache DIR     Offline binary cache from nix-cache-export (else uses network)\n'
-  printf '  --age-key FILE  Existing sops-nix host age secret key to install (else generates a new one)\n'
+  printf '  --age-key FILE  sops-nix host age secret key to install (needed to decrypt sops-nix secrets, such as\n'
+  printf '                  passwords: the install is refused before touching the disk if no account could log in)\n'
   printf '  -h, --help      Show this help and available hosts\n\n'
   printf 'Available hosts:\n'
   list_hosts | sed 's/^/  /'
@@ -200,28 +202,33 @@ else
   warn "UEFI firmware is not in Setup Mode: reset Secure Boot keys to Setup Mode in UEFI before enrolling keys after first boot"
 fi
 
-# Host facts: TOPLEVEL (offline only) DISKO DEVICE PERSIST AGEKEY ("-": none)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Host facts (system.build.installFacts, system/module/install-facts.nix), plus TOPLEVEL & DISKO paths offline
 if [ -n "$cache" ]; then
-  facts=$(awk -v h="$host" '$1 == h { print $2, $3, ($4 == "" ? "-" : $4), ($5 == "" ? "-" : $5), ($6 == "" ? "-" : $6) }' \
-    "$cache/systems")
-  if [ -z "$facts" ]; then
+  paths=$(awk -v h="$host" '$1 == h { print $2, $3 }' "$cache/systems")
+  if [ -z "$paths" ]; then
     avail=$(awk '{ print "  " $1 }' "$cache/systems")
     die "$(printf 'Host "%s" not found in %s/systems. Available hosts:\n%s' "$host" "$cache" "$avail")"
   fi
+  read -r toplevel disko <<EOF
+$paths
+EOF
+  [ -s "$cache/facts/$host.json" ] ||
+    die "$cache has no facts/$host.json (exported by an older nix-cache-export): export the cache again"
+  cp "$cache/facts/$host.json" "$tmp/facts.json"
 else
   say "Evaluating host $host from $flake"
-  facts=$(nix eval --json "$flake#nixosConfigurations.$host" --apply '
-    c: let f = c.config.filesystem; in {
-      disko = if f.disko.enable then "build" else "-";
-      device = c.config.disko.devices.disk.main.device or "-";
-      persist = if f.impermanence.enable then f.impermanence.persistPath else "-";
-      ageKey = c.config.sops.age.keyFile or "-";
-    }' | jq -r '"- \(.disko) \(.device) \(.persist) \(.ageKey // "-")"') ||
-    die "Host \"$host\" not found in $flake#nixosConfigurations"
+  nix eval --json "$flake#nixosConfigurations.$host.config.system.build.installFacts" >"$tmp/facts.json" ||
+    die "Host \"$host\" not found in $flake#nixosConfigurations (or its installFacts do not evaluate)"
+  toplevel=- disko=-
+  [ "$(jq -r .disko "$tmp/facts.json")" != true ] || disko=build
 fi
-read -r toplevel disko device persist agekey <<EOF
-$facts
-EOF
+fact() { jq -r "$1 // \"-\"" "$tmp/facts.json"; }
+device=$(fact .device)
+persist=$(fact .persist)
+agekey=$(fact .ageKey)
+luks_dev=$(fact .luksDevice)
 [ "$persist" != - ] || persist=""
 etc="/mnt$persist/etc/nixos"
 
@@ -242,8 +249,95 @@ fi
 if mountpoint -q /mnt; then
   die "/mnt is already mounted; unmount it first (sudo umount -R /mnt) before running cfg."
 fi
-
 ok "Host $host matches target disk $device ($(readlink -f "$device"))"
+
+# Print the sops-nix secret FILE (FORMAT, sops --extract EXTRACT) decrypted with the --age-key only
+sops_secret() {
+  file="$1"
+  case "$2" in
+  yaml | json) set -- --input-type "$2" --extract "$3" ;;
+  binary) set -- --input-type binary --output-type binary ;;
+  *) set -- --input-type "$2" ;; # dotenv/ini: whole file, only proves that the key decrypts it
+  esac
+  # Never another key: no SOPS_AGE_* (but the file), no ~/.ssh/id_* nor GnuPG keyring of the live system (HOME)
+  env -u SOPS_AGE_KEY -u SOPS_AGE_KEY_CMD -u SOPS_AGE_SSH_PRIVATE_KEY_FILE -u SOPS_AGE_SSH_PRIVATE_KEY_CMD \
+    -u GNUPGHOME SOPS_AGE_KEY_FILE="$agekeysrc" HOME="$tmp" XDG_CONFIG_HOME="$tmp" sops decrypt "$@" "$file"
+}
+
+# Refuse to install a system nobody could log in to (mutableUsers = false: a password that can't be provisioned
+# locks the account, root has none, laptops run no SSH server), from what the configuration and --age-key provide
+say "Checking that at least one account will be able to log in"
+able=""
+blocked=""
+undecryptable=""
+for user in $(jq -r '.logins | keys[]' "$tmp/facts.json"); do
+  login() { jq -r --arg u "$user" ".logins[\$u]$1 // \"-\"" "$tmp/facts.json"; }
+  how=""
+  why=""
+  if [ "$(login .password)" = true ]; then
+    how="password hash in the configuration"
+  elif [ "$(login .sops)" != - ]; then
+    file=$(login .sops.file)
+    secret="$(login .sops.key) in ${file##*/}"
+    if [ -z "$agekeysrc" ]; then
+      why="password hash encrypted with sops ($secret) and no --age-key given"
+    elif [ ! -r "$file" ]; then
+      why="its sops file $file is missing from the store"
+    elif ! value=$(sops_secret "$file" "$(login .sops.format)" "$(login .sops.extract)" 2>"$tmp/sops.err"); then
+      why="--age-key cannot decrypt its password hash ($secret): $(head -n1 "$tmp/sops.err")"
+      undecryptable="$undecryptable  $user: $why
+"
+    else
+      case "$value" in
+      "!"* | "*"*) why="its sops-encrypted password hash ($secret) is a locked one (! or *)" ;;
+      *) how="password hash decrypted from $secret with --age-key" ;;
+      esac
+    fi
+  elif [ "$(login .passwordFile)" != - ]; then
+    why="hashedPasswordFile $(login .passwordFile) is not provisioned by sops-nix, so it can't be checked"
+  else
+    why="no password (hashedPassword, hashedPasswordFile, password… all unset)"
+  fi
+  if [ "$(login .ssh)" = true ]; then
+    how="${how:+$how, }OpenSSH authorized keys"
+  fi
+  if [ -n "$how" ]; then
+    able="$able  $user: $how
+"
+  else
+    blocked="$blocked  $user: $why
+"
+  fi
+done
+if [ -n "$undecryptable" ]; then
+  die "$(printf '%s cannot decrypt the sops-nix secrets of %s (wrong key, or not one of their recipients: add its public\nkey to .sops.yaml, run sops updatekeys and install from the updated flake):\n%s' \
+    "$agekeysrc" "$host" "$undecryptable")"
+fi
+if [ -z "$able" ]; then
+  die "$(printf 'No account of %s could log in once installed, refusing to touch the disk:\n%s\nSet a password hash in the configuration (users.users.<name>.hashedPassword), or encrypt one with sops\n(user-password/<name>, see README) and pass the host age key decrypting it with --age-key FILE.' \
+    "$host" "$blocked")"
+fi
+printf '%s' "$able" | while IFS= read -r line; do ok "${line#  }"; done
+[ -z "$blocked" ] || printf '%s' "$blocked" | while IFS= read -r line; do warn "${line#  } (locked)"; done
+if [ "$agekey" != - ] && [ -z "$agekeysrc" ]; then
+  warn "No --age-key given: sops-nix secrets of $host won't decrypt until its host age key is placed at $agekey"
+elif [ "$agekey" = - ] && [ -n "$agekeysrc" ]; then
+  warn "$host does not use sops-nix (secrets.sopsFile unset): --age-key $agekeysrc will not be installed"
+fi
+
+# The whole system must evaluate (assertions included) or be cached before the disk is wiped (~10 s)
+if [ -z "$cache" ]; then
+  say "Evaluating the whole $host system before touching the disk"
+  nix eval --raw "$flake#nixosConfigurations.$host.config.system.build.toplevel.drvPath" >/dev/null ||
+    die "System $host does not evaluate (see above): disk left untouched"
+  ok "System $host evaluates"
+elif ! nix path-info --store "file://$cache" --recursive "$toplevel" "$disko" >/dev/null 2>&1; then
+  if online; then
+    warn "Cache $cache lacks part of the $host system closure: missing paths will be downloaded or built"
+  else
+    die "Cache $cache lacks part of the $host system closure and there is no network: disk left untouched (export the cache again)"
+  fi
+fi
 
 # ─── 1. Partition, encrypt, format & mount (disko) ───────────────────────────────────────────────────────────────────
 printf '\n%s━━━ 1. Partition, encrypt & format (%s) ━━━%s\n' "$bold" "$device" "$reset"
@@ -260,7 +354,6 @@ mountpoint -q /mnt || die "Disko finished but /mnt is not mounted"
 mountpoint -q /mnt/boot || die "Disko finished but /mnt/boot (ESP) is not mounted"
 [ -z "$persist" ] || mountpoint -q "/mnt$persist" || die "Disko finished but /mnt$persist (impermanence) is not mounted"
 
-luks_dev="/dev/disk/by-partlabel/disk-main-luks"
 luks_mode="dummy"
 if [ -b "$luks_dev" ] && systemd-cryptenroll "$luks_dev" 2>/dev/null | awk '$2 == "tpm2" { f = 1 } END { exit !f }'; then
   luks_mode="tpm2"
@@ -288,19 +381,11 @@ install -d -m 0755 "/mnt$persist/var/lib"
 cp -a /var/lib/sbctl "/mnt$persist/var/lib/"
 ok "Secure Boot keys copied to $sbdir (back this directory up safely)"
 
-generated_age_pub=""
-if [ "$agekey" != - ]; then
+if [ "$agekey" != - ] && [ -n "$agekeysrc" ]; then
   target="/mnt$agekey"
   install -d -m 0700 "$(dirname "$target")"
-  if [ -n "$agekeysrc" ]; then
-    install -m 0600 "$agekeysrc" "$target"
-    ok "Installed host age key at $target (public key: $(age-keygen -y "$target"))"
-  else
-    (umask 077 && age-keygen -o "$target")
-    generated_age_pub=$(age-keygen -y "$target")
-    warn "Generated new host age key at $target — add this public key to .sops.yaml and run 'sops updatekeys':"
-    printf '  %s\n' "$generated_age_pub"
-  fi
+  install -m 0600 "$agekeysrc" "$target"
+  ok "Installed host age key at $target (public key: $(age-keygen -y "$target"))"
 fi
 
 # ─── 4. Install NixOS ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -364,8 +449,9 @@ notes="$etc/install-notes.md"
     printf 'After booting, replace it (or enroll TPM2 and wipe it with tpm-reenroll):\n\n'
     printf '  sudo cryptsetup luksChangeKey %s\n\n' "$luks_dev"
   fi
-  if [ -n "$generated_age_pub" ]; then
-    printf '## sops-nix host age key\n\nNew host key generated with public key:\n\n  %s\n\n' "$generated_age_pub"
+  if [ "$agekey" != - ] && [ -z "$agekeysrc" ]; then
+    printf '## sops-nix host age key\n\nNo host age key was installed: sops-nix secrets do not decrypt until one is placed\n'
+    printf 'at %s (root-only, 0600), whose public key is a recipient of the secrets (.sops.yaml).\n\n' "$agekey"
   fi
   if [ -n "$activations" ]; then
     printf '## Homes\n\nActivated at first boot by home-manager-first-activation.service (before any login),\n'

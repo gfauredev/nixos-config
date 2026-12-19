@@ -81,6 +81,7 @@ let
       gnused
       jq
       sbctl
+      sops # Checks that --age-key decrypts the sops-nix passwords before wiping the disk
       systemd
       util-linux
     ];

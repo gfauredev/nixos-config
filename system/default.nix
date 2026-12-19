@@ -111,6 +111,7 @@ in
   imports = [
     ./options.nix
     ./module/sops.nix # Encrypted secrets (only active when secrets.sopsFile is set)
+    ./module/install-facts.nix # Read by the live ISO installer (cfg) & nix-cache-export before wiping a disk
   ];
 
   nix.settings = {
