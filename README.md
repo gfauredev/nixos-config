@@ -117,8 +117,8 @@ and [direnv](https://direnv.net) allows activating them effortlessly with my
 - `home` contains (Home-Manager) configurations related to users’ homes
   - Users usernames are their initials
   - The `module` subdirectory contains Nix modules
-- Scripts longer than about ten lines live in a `script` directory next to the Nix
-  file using them (embedded with `readScript`), not inline in Nix strings
+- Scripts longer than about ten lines live in a `script` directory next to the
+  Nix file using them (embedded with `readScript`), not inline in Nix strings
   - POSIX `.sh` by default, `.bash` only when Bash features are needed
 
 ## Set up Instructions
@@ -198,11 +198,9 @@ Then, boot the installer on the target system.
 By default disk configuration is declarative and performed automatically by
 `disko`. Usually a GPT with an `ESP` and a `LUKS2` partition containing a Btrfs,
 with sub volumes `root`, `home`, `nix`, `log`, `swap` (with a swap file) and
-eventually `persist`. Partitions are named `HOST-esp` and `HOST-luks`
-(`filesystem.disk.partLabelPrefix`), so another disko disk attached is never
-booted from; hosts installed with the former `disk-main-*` names refuse to
-switch until relabeled (the commands are printed) or given
-`filesystem.disk.partLabelPrefix = "disk-main"`.
+eventually `persist`.
+
+> Partitions are named `HOST-esp` and `HOST-luks`
 
 Target disk is set in the private configuration with exact model name and serial
 number (got from `lsblk -do NAME,MODEL,SERIAL,TRAN` or `ls -l /dev/disk/by-id`).
@@ -334,17 +332,17 @@ User passwords are stored encrypted with
 The public [`system/module/sops.nix`](./system/module/sops.nix) wires it once
 the private flake sets `secrets.sopsFile` for its hosts (as in
 [`private/flake.nix`](./private/flake.nix)), so private modules only declare
-their extra `sops.secrets`. A secret named `wifi/<connection.id>` (Wi-Fi PSK)
-or `802-1x/<connection.id>` (WPA-Enterprise or wired 802.1X password, e.g.
-eduroam) automatically becomes a system-owned secret of the NetworkManager
+their extra `sops.secrets`. A secret named `wifi/<connection.id>` (Wi-Fi PSK) or
+`802-1x/<connection.id>` (WPA-Enterprise or wired 802.1X password, e.g. eduroam)
+automatically becomes a system-owned secret of the NetworkManager
 `ensureProfiles` profile with that `connection.id` (see
 [`private/system/default.nix`](./private/system/default.nix)).
 
 Homes get sops-nix too, from the same `secrets.sopsFile` set in the private
 flake's `homeConfigurations`, decrypted with the user's admin age key below by
-[`home/module/sops.nix`](./home/module/sops.nix). With
-`secrets.radicle.enable`, the `radicle/key` & `radicle/pub` secrets become the
-Radicle identity in `~/.radicle/keys` (see
+[`home/module/sops.nix`](./home/module/sops.nix). With `secrets.radicle.enable`,
+the `radicle/key` & `radicle/pub` secrets become the Radicle identity in
+`~/.radicle/keys` (see
 [`private/home/default.nix`](./private/home/default.nix)).
 
 ```sh
