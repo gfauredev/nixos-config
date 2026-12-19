@@ -24,6 +24,14 @@ lib.optionals (!isLive) (
       !(builtins.elem "AF_UNIX" (qbtSvc.RestrictAddressFamilies or [ "AF_UNIX" ]))
       && builtins.elem "-/run/nscd" (qbtSvc.InaccessiblePaths or [ ])
     ) "qBittorrent must block AF_UNIX and /run/nscd so host resolvers cannot leak DNS outside the VPN"
+    ++ check (
+      let
+        savePath = c.services.qbittorrent.serverConfig.BitTorrent.Session.DefaultSavePath or null;
+      in
+      (qbtSvc.ProtectSystem or "") != "strict"
+      || savePath == null
+      || builtins.elem "-${savePath}" (qbtSvc.ReadWritePaths or [ ])
+    ) "qBittorrent DefaultSavePath must stay writable under ProtectSystem=strict (ReadWritePaths)"
     ++ lib.optionals (c.torrent.interface != null) (
       check (
         (c.services.qbittorrent.serverConfig.BitTorrent.Session.Interface or "") == c.torrent.interface
