@@ -35,10 +35,30 @@ let
   ];
   dns4eu.doh.block-malware-add = "noads.joindns4.eu/dns-query";
   dns4eu.dot.block-malware-add = "noads.joindns4.eu";
+  # Modern Configurable DNS
+  nextdns.ip.block-malware-add = [
+    "2a07:a8c0::f3:cba6" # IPv6
+    "2a07:a8c1::f3:cba6" # IPv6
+    "45.90.28.220" # IPv4
+    "45.90.30.220" # IPv4
+  ];
+  nextdns.doh.block-malware-add = "dns.nextdns.io/f3cba6/dns-query";
+  nextdns.dot.block-malware-add = "f3cba6.dns.nextdns.io";
   # French nonprofit public DNS (reference)
-  # fdn.ip.unfiltered = [ "2001:910:800::12" "80.67.169.12" "2001:910:800::40" "80.67.169.40" ];
-  # fdn.doh.unfiltered = [ "ns0.fdn.fr/dns-query" "ns1.fdn.fr/dns-query" ];
-  # fdn.dot.unfiltered = [ "ns0.fdn.fr" "ns1.fdn.fr" ];
+  # fdn.ip.unfiltered = [
+  #   "2001:910:800::12"
+  #   "80.67.169.12"
+  #   "2001:910:800::40"
+  #   "80.67.169.40"
+  # ];
+  # fdn.doh.unfiltered = [
+  #   "ns0.fdn.fr/dns-query"
+  #   "ns1.fdn.fr/dns-query"
+  # ];
+  # fdn.dot.unfiltered = [
+  #   "ns0.fdn.fr"
+  #   "ns1.fdn.fr"
+  # ];
   # Privacy oriented Sweden public DNS
   mullvad.ip.unfiltered = [
     "2a07:e340::2"
@@ -58,7 +78,6 @@ let
   ];
   mullvad.doh.block-malware-add = "base.dns.mullvad.net/dns-query"; # Port 443
   mullvad.dot.block-malware-add = "base.dns.mullvad.net"; # Port 853
-  # Independent DNS: shaft.ip.unfiltered = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Fast American public DNS
   # cloudflare.ip.unfiltered = [ "2606:4700:4700::1111" "1.1.1.1" "2606:4700:4700::1001" "1.0.0.1" ];
   # cloudflare.doh.unfiltered = [ "one.one.one.one/dns-query" "cloudflare-dns.com/dns-query" ];
@@ -73,6 +92,7 @@ let
   # quad9.ip.block-malware-add = ["2620:fe::11" "9.9.9.11" "2620:fe::fe:11" "149.112.112.11"];
   # quad9.doh.block-malware-add = "dns11.quad9.net/dns-query";
   # quad9.dot.block-malware-add = "dns11.quad9.net";
+  # Independent DNS: shaft.ip.unfiltered = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Blocky upstream formats: [net:]host[:port][/path], accept a string or a list
   doh = hosts: map (host: "https://${host}") (lib.toList hosts); # Port 443
   dot = hosts: map (host: "tcp-tls:${host}") (lib.toList hosts); # Port 853
@@ -83,7 +103,7 @@ let
   dns.encrypted =
     doh dns4eu.doh.block-malware-add
     ++ doh mullvad.doh.block-malware-add
-    ++ dot dns4eu.dot.block-malware-add;
+    ++ dot nextdns.doh.block-malware-add;
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
