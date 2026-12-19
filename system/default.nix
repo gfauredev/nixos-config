@@ -11,68 +11,68 @@ let
     "::1" # Local IPv6 (Blocky)
   ];
   # Modern European public DNS
-  dns4eu.ip.open = [
+  dns4eu.ip.unfiltered = [
     "2a13:1001::86:54:11:100" # IPv6
     "86.54.11.100" # IPv4
     "2a13:1001::86:54:11:200" # IPv6
     "86.54.11.200" # IPv4
   ];
-  dns4eu.doh.open = "unfiltered.joindns4.eu/dns-query";
-  dns4eu.dot.open = "unfiltered.joindns4.eu";
-  dns4eu.ip.normal = [
+  dns4eu.doh.unfiltered = "unfiltered.joindns4.eu/dns-query";
+  dns4eu.dot.unfiltered = "unfiltered.joindns4.eu";
+  dns4eu.ip.block-malware = [
     "2a13:1001::86:54:11:1" # IPv6
     "86.54.11.1" # IPv4
     "2a13:1001::86:54:11:201" # IPv6
     "86.54.11.201" # IPv4
   ];
-  dns4eu.doh.normal = "protective.joindns4.eu/dns-query";
-  dns4eu.dot.normal = "protective.joindns4.eu";
-  dns4eu.ip.hard = [
+  dns4eu.doh.block-malware = "protective.joindns4.eu/dns-query";
+  dns4eu.dot.block-malware = "protective.joindns4.eu";
+  dns4eu.ip.block-malware-add = [
     "2a13:1001::86:54:11:13" # IPv6
     "86.54.11.13" # IPv4
     "2a13:1001::86:54:11:213" # IPv6
     "86.54.11.213" # IPv4
   ];
-  dns4eu.doh.hard = "noads.joindns4.eu/dns-query";
-  dns4eu.dot.hard = "noads.joindns4.eu";
+  dns4eu.doh.block-malware-add = "noads.joindns4.eu/dns-query";
+  dns4eu.dot.block-malware-add = "noads.joindns4.eu";
   # French nonprofit public DNS (reference)
-  # fdn.ip.open = [ "2001:910:800::12" "80.67.169.12" "2001:910:800::40" "80.67.169.40" ];
-  # fdn.doh.open = [ "ns0.fdn.fr/dns-query" "ns1.fdn.fr/dns-query" ];
-  # fdn.dot.open = [ "ns0.fdn.fr" "ns1.fdn.fr" ];
+  # fdn.ip.unfiltered = [ "2001:910:800::12" "80.67.169.12" "2001:910:800::40" "80.67.169.40" ];
+  # fdn.doh.unfiltered = [ "ns0.fdn.fr/dns-query" "ns1.fdn.fr/dns-query" ];
+  # fdn.dot.unfiltered = [ "ns0.fdn.fr" "ns1.fdn.fr" ];
   # Privacy oriented Sweden public DNS
-  mullvad.ip.open = [
+  mullvad.ip.unfiltered = [
     "2a07:e340::2"
     "194.242.2.2"
   ];
-  mullvad.doh.open = "dns.mullvad.net/dns-query"; # Port 443
-  mullvad.dot.open = "dns.mullvad.net"; # Port 853
+  mullvad.doh.unfiltered = "dns.mullvad.net/dns-query"; # Port 443
+  mullvad.dot.unfiltered = "dns.mullvad.net"; # Port 853
   mullvad.ip.block-add = [
     "2a07:e340::3"
     "194.242.2.3"
   ];
   mullvad.doh.block-add = "adblock.dns.mullvad.net/dns-query"; # Port 443
   mullvad.dot.block-add = "adblock.dns.mullvad.net"; # Port 853
-  mullvad.ip.block-add-malware = [
+  mullvad.ip.block-malware-add = [
     "2a07:e340::4"
     "194.242.2.4"
   ];
-  mullvad.doh.block-add-malware = "base.dns.mullvad.net/dns-query"; # Port 443
-  mullvad.dot.block-add-malware = "base.dns.mullvad.net"; # Port 853
-  # Independent DNS: shaft.ip.open = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
+  mullvad.doh.block-malware-add = "base.dns.mullvad.net/dns-query"; # Port 443
+  mullvad.dot.block-malware-add = "base.dns.mullvad.net"; # Port 853
+  # Independent DNS: shaft.ip.unfiltered = [ "2001:bc8:2c86:853::853" ]; # dns.shaftinc.fr
   # Fast American public DNS
-  # cloudflare.ip.open = [ "2606:4700:4700::1111" "1.1.1.1" "2606:4700:4700::1001" "1.0.0.1" ];
-  # cloudflare.doh.open = [ "one.one.one.one/dns-query" "cloudflare-dns.com/dns-query" ];
-  # cloudflare.dot.open = [ "one.one.one.one" "cloudflare-dns.com" ];
+  # cloudflare.ip.unfiltered = [ "2606:4700:4700::1111" "1.1.1.1" "2606:4700:4700::1001" "1.0.0.1" ];
+  # cloudflare.doh.unfiltered = [ "one.one.one.one/dns-query" "cloudflare-dns.com/dns-query" ];
+  # cloudflare.dot.unfiltered = [ "one.one.one.one" "cloudflare-dns.com" ];
   # Swiss nonprofit public DNS (blocks users from France, kept for reference)
-  # quad9.ip.open = ["2620:fe::10" "9.9.9.10" "2620:fe::fe:10" "149.112.112.10"];
-  # quad9.doh.open = "dns10.quad9.net/dns-query";
-  # quad9.dot.open = "dns10.quad9.net";
+  # quad9.ip.unfiltered = ["2620:fe::10" "9.9.9.10" "2620:fe::fe:10" "149.112.112.10"];
+  # quad9.doh.unfiltered = "dns10.quad9.net/dns-query";
+  # quad9.dot.unfiltered = "dns10.quad9.net";
   # quad9.ip.normal = ["2620:fe::fe" "9.9.9.9" "2620:fe::9" "149.112.112.112"];
   # quad9.doh.normal = "dns.quad9.net/dns-query";
   # quad9.dot.normal = "dns.quad9.net";
-  # quad9.ip.hard = ["2620:fe::11" "9.9.9.11" "2620:fe::fe:11" "149.112.112.11"];
-  # quad9.doh.hard = "dns11.quad9.net/dns-query";
-  # quad9.dot.hard = "dns11.quad9.net";
+  # quad9.ip.block-malware-add = ["2620:fe::11" "9.9.9.11" "2620:fe::fe:11" "149.112.112.11"];
+  # quad9.doh.block-malware-add = "dns11.quad9.net/dns-query";
+  # quad9.dot.block-malware-add = "dns11.quad9.net";
   # Blocky upstream formats: [net:]host[:port][/path], accept a string or a list
   doh = hosts: map (host: "https://${host}") (lib.toList hosts); # Port 443
   dot = hosts: map (host: "tcp-tls:${host}") (lib.toList hosts); # Port 853
@@ -80,7 +80,10 @@ let
   # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking.
   # Note: strategy = "parallel_best" cannot be used with dns.provided in the same group because it
   # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks.
-  dns.encrypted = doh dns4eu.doh.normal ++ doh mullvad.doh.block-add ++ dot dns4eu.dot.normal;
+  dns.encrypted =
+    doh dns4eu.doh.block-malware-add
+    ++ doh mullvad.doh.block-malware-add
+    ++ dot dns4eu.dot.block-malware-add;
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
@@ -326,16 +329,16 @@ in
         # Resolve DoH/DoT upstreams hostnames across independent providers with pinned IPs (never system resolver: loop)
         bootstrapDns = [
           {
-            upstream = builtins.head (doh dns4eu.doh.open);
-            ips = dns4eu.ip.open;
+            upstream = builtins.head (doh dns4eu.doh.unfiltered);
+            ips = dns4eu.ip.unfiltered;
           }
           {
-            upstream = builtins.head (doh mullvad.doh.open);
-            ips = mullvad.ip.open;
+            upstream = builtins.head (doh mullvad.doh.unfiltered);
+            ips = mullvad.ip.unfiltered;
           }
           {
-            upstream = builtins.head (dot dns4eu.dot.open);
-            ips = dns4eu.ip.open;
+            upstream = builtins.head (dot dns4eu.dot.unfiltered);
+            ips = dns4eu.ip.unfiltered;
           }
         ];
         caching = {
