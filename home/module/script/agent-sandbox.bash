@@ -337,6 +337,12 @@ bwrap_args=(
   --ro-bind-try /run/current-system/sw/lib/locale /run/current-system/sw/lib/locale
   --ro-bind-try "$XDG_CONFIG_HOME/git/config" "$XDG_CONFIG_HOME/git/config"
   --ro-bind-try "$XDG_CONFIG_HOME/git/ignore" "$XDG_CONFIG_HOME/git/ignore"
+  --bind "$pwd_real" "$pwd_real"
+  --chdir "$pwd_real"
+)
+# Environment of the agent, given to bwrap through --args (a file descriptor), never on a command line: pasta's and
+# bwrap's are readable by every local user (/proc/PID/cmdline), and these hold API keys & the egress proxy token
+env_args=(
   --setenv HOME "$home_real"
   --setenv XDG_CONFIG_HOME "$XDG_CONFIG_HOME"
   --setenv XDG_DATA_HOME "$XDG_DATA_HOME"
@@ -345,11 +351,10 @@ bwrap_args=(
   --setenv SSL_CERT_FILE /etc/ssl/certs/ca-bundle.crt
   --setenv NIX_SSL_CERT_FILE /etc/ssl/certs/ca-bundle.crt
   --setenv GIT_OPTIONAL_LOCKS 0
-  --bind "$pwd_real" "$pwd_real"
-  --chdir "$pwd_real"
 )
 if [ "${#work_dir_binds[@]}" -gt 0 ]; then
-  bwrap_args+=(--setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" "${work_dir_binds[@]}")
+  env_args+=(--setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR")
+  bwrap_args+=("${work_dir_binds[@]}")
 fi
 
 # Explicit environment allowlist (prevents leaking direnv / .env / shell secrets)
@@ -375,11 +380,11 @@ for var in "${allowed_vars[@]}"; do
   *" $var "*) continue ;; # Credential routed through the egress proxy
   esac
   if [ -n "${!var+x}" ]; then
-    bwrap_args+=(--setenv "$var" "${!var}")
+    env_args+=(--setenv "$var" "${!var}")
   fi
 done
 for ((i = 0; i < ${#EXTRA_ENV[@]}; i += 2)); do
-  bwrap_args+=(--setenv "${EXTRA_ENV[i]}" "${EXTRA_ENV[i + 1]}")
+  env_args+=(--setenv "${EXTRA_ENV[i]}" "${EXTRA_ENV[i + 1]}")
 done
 
 # Mount only the agent's own state directories & files
@@ -405,6 +410,7 @@ dotfiles_before=$(mktemp)
 dotfiles_after=$(mktemp)
 session_stamp=""
 session_started=0
+env_args_file=""
 proxy_dir=""
 proxy_pid=""
 # shellcheck disable=SC2329
@@ -454,6 +460,7 @@ cleanup() {
     fi
   fi
   if [ -n "$proxy_dir" ]; then rm -rf "$proxy_dir"; fi
+  if [ -n "$env_args_file" ]; then rm -f "$env_args_file"; fi
   rm -f "$dotfiles_before" "$dotfiles_after" "$session_stamp"
 }
 trap cleanup EXIT
@@ -539,7 +546,7 @@ if [ -n "$proxy_allow" ] || [ -n "$routes" ]; then
     read -r key_var url_var <<<"${route_vars[i]}"
     proxy_env+=(--setenv "$key_var" "$key_placeholder" --setenv "$url_var" "$proxy_url/$proxy_token/$i")
   done
-  bwrap_args+=("${proxy_env[@]}")
+  env_args+=("${proxy_env[@]}")
 else
   exec {proxy_in}>/dev/null {proxy_out}</dev/null # Closed for pasta below either way
 fi
@@ -550,12 +557,21 @@ fi
 # Apply nftables egress rules inside pasta's user+netns (fail-closed) before bwrap drops all capabilities.
 # bwrap starts with an empty environment: it stays PID 1 in the sandbox, where the agent can read its original
 # environment in /proc/1/environ (--clearenv only clears the child's), so it must never hold the launcher's
+# The environment goes through a private file (pasta closes inherited descriptors), opened as fd 3 then deleted
+# before bwrap reads it (--args, after --clearenv: bwrap applies them in order) and closes it
+env_dir="$XDG_RUNTIME_DIR" # Private tmpfs (0700), else a 0600 file in TMPDIR
+if [ ! -d "$env_dir" ] || [ ! -w "$env_dir" ]; then env_dir="${TMPDIR:-/tmp}"; fi
+env_args_file=$(umask 077 && mktemp -p "$env_dir" agent-env.XXXXXX)
+printf '%s\0' "${env_args[@]}" >"$env_args_file"
+bwrap_args+=(--args 3)
 session_started=1
 rc=0
 # shellcheck disable=SC2016
 "${scope[@]}" pasta "${pasta_args[@]}" -- sh -eu -c '
   printf "%s\n" "$1" | nft -f -
-  shift
+  exec 3<"$2"
+  rm -f "$2"
+  shift 2
   exec env -i "$(command -v bwrap)" "$@"
-' _ "$nft_rules" "${bwrap_args[@]}" -- "$EXE" "$@" {proxy_in}>&- {proxy_out}<&- || rc=$?
+' _ "$nft_rules" "$env_args_file" "${bwrap_args[@]}" -- "$EXE" "$@" {proxy_in}>&- {proxy_out}<&- || rc=$?
 exit "$rc"
