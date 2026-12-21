@@ -340,15 +340,18 @@ automatically becomes a system-owned secret of the NetworkManager
 `ensureProfiles` profile with that `connection.id` (see
 [`private/system/default.nix`](./private/system/default.nix)).
 
-Homes get sops-nix too, from the same `secrets.sopsFile` set in the private
-flake’s `homeConfigurations`, decrypted with the user’s admin age key below by
-[`home/module/sops.nix`](./home/module/sops.nix). With `secrets.radicle.enable`,
-the `radicle/key` & `radicle/pub` secrets become the Radicle identity in
-`~/.radicle/keys`. Home activations also automatically pull the public config
-flake into `~/author/configureNix/public` when reachable (and the private one
-into `~/author/configureNix/private` once `location.remote.private` and its
-SOPS-provisioned SSH key are configured; see
-[`private/home/default.nix`](./private/home/default.nix)).
+Homes get sops-nix too, via a **per-user** `secrets.sopsFile`
+(`secret/user/<user>.yaml`) and per-user module (`home/<user>.nix`) loaded in
+the private flake’s `homeConfigurations`, decrypted with that user’s own age key
+below by [`home/module/sops.nix`](./home/module/sops.nix). Encrypt each
+`secret/user/<user>.yaml` in `.sops.yaml` only to that user’s age key (never to
+host/server keys or other users’ keys) so users never share or decrypt each
+other’s secrets. With `secrets.radicle.enable`, the `radicle/key` &
+`radicle/pub` secrets become the Radicle identity in `~/.radicle/keys`. Home
+activations also automatically pull the public config flake into
+`~/author/configureNix/public` when reachable (and the private one into
+`~/author/configureNix/private` for users who set `location.remote.private` and
+provision their SSH key; see [`private/home/gf.nix`](./private/home/gf.nix)).
 
 ```sh
 # Generate a root-only host age key and print its public key
@@ -360,11 +363,12 @@ sudo age-keygen -y "$KEYDIR/key.txt" # Copy this as host key in .sops.yaml
 ```
 
 ```sh
-# Generate an admin age key and print its public key
+# Generate a user age key and print its public key (one per user; admin key also in host .sops.yaml rules)
 KEYDIR=~/.config/sops/age
+install -d -m 0700 "$KEYDIR"
 age-keygen -o "$KEYDIR/key.txt"
 chmod 0600 "$KEYDIR/key.txt"
-age-keygen -y "$KEYDIR/key.txt" # Copy this as admin key in .sops.yaml
+age-keygen -y "$KEYDIR/key.txt" # Copy this as this user's key in .sops.yaml
 ```
 
 ## Documentation and Learning Resources

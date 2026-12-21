@@ -17,6 +17,7 @@
           inherit user-def;
           extraModules = [ ./system ] ++ extraModules;
         };
+      opt = cond: x: if cond then [ x ] else [ ];
     in
     {
       nixosConfigurations =
@@ -25,7 +26,7 @@
           map (hostName: {
             name = hostName;
             value = extendSystem hostName [
-              { secrets.sopsFile = ./secret/secret.yaml; } # Encrypted user passwords & secrets (public system/module/sops.nix)
+              { secrets.sopsFile = ./secret/secret.yaml; } # Encrypted user passwords & host secrets (public system/module/sops.nix)
             ];
           }) hostNames
         ))
@@ -40,17 +41,26 @@
       homeConfigurations = builtins.listToAttrs (
         builtins.concatMap (
           hostName:
-          map (u: {
-            name = "${u.name}@${hostName}";
-            value = (public.lib.mkHomeForHost hostName u).extendModules {
-              modules = [
-                ./home
-                { user = u; }
-                # Encrypted user secrets (public home/module/sops.nix); keep SSH keys in a user-only file (e.g. ./secret/user.yaml)
-                { secrets.sopsFile = ./secret/secret.yaml; }
-              ];
-            };
-          }) (builtins.attrValues user-def.users-extended)
+          map (
+            u:
+            let
+              userModule = ./home + "/${u.name}.nix";
+              userSops = ./secret/user + "/${u.name}.yaml";
+            in
+            {
+              name = "${u.name}@${hostName}";
+              value = (public.lib.mkHomeForHost hostName u).extendModules {
+                # Per-user config (./home/<user>.nix) & SOPS file (./secret/user/<user>.yaml, encrypted only
+                # to that user's ~/.config/sops/age/key.txt — never host or other users' keys)
+                modules = [
+                  ./home
+                  { user = u; }
+                ]
+                ++ opt (builtins.pathExists userModule) userModule
+                ++ opt (builtins.pathExists userSops) { secrets.sopsFile = userSops; };
+              };
+            }
+          ) (builtins.attrValues user-def.users-extended)
         ) hostNames
       );
       # Evaluate all private nixosConfigurations/homeConfigurations and lint/scan private files
