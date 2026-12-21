@@ -165,7 +165,6 @@
           host,
           userDef ? user-def,
           extraModules ? [
-            ./private/system
             # Public flake example sets no secrets.sopsFile; real private flakes set it (system/module/sops.nix) for hashedPasswordFile
             { users.allowNoPasswordLogin = lib.mkDefault true; }
           ],

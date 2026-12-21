@@ -7,7 +7,12 @@
 #       age: <gf-age-public-key>
 #     - path_regex: ^secret/secret\.yaml$
 #       age: <host1-age-pubkey>,<host2-age-pubkey>,<admin-age-pubkey>
-_: {
+{ config, lib, ... }:
+let
+  sshDir = "${config.home.homeDirectory}/.ssh";
+  hasSops = config.secrets.sopsFile != null;
+in
+{
   # Radicle identity from secret/user/gf.yaml (decrypted with ~/.config/sops/age/key.txt into $XDG_RUNTIME_DIR,
   # linked as ~/.radicle/keys/radicle & radicle.pub; a key file already there is moved to *.pre-sops on first switch).
   # Add it with `sops secret/user/gf.yaml`, from an existing identity (`cat ~/.radicle/keys/radicle{,.pub}`) or a new
@@ -20,10 +25,10 @@ _: {
   #     pub: ssh-ed25519 AAAA…
   # A key without passphrase (empty at `rad auth`) needs no unlocking, sops encrypts it at rest; with one, unlock it
   # per session with `rad auth` (ssh-agent) or set RAD_PASSPHRASE for the node
-  # secrets.radicle.enable = true;
+  secrets.radicle.enable = true;
 
   # SSH key provisioned via sops-nix + automatic pulling of the private config flake at ~/author/configureNix/private
-  # during Home Manager activations (change `_:` above to `{ config, lib, ... }:`).
+  # during Home Manager activations.
   #
   # Add this user's keypair to `sops secret/user/gf.yaml` (encrypted at rest by sops and LUKS2 FDE; decrypted only
   # into $XDG_RUNTIME_DIR tmpfs with mode 0400). A passphrase-less key lets home activations clone/pull unattended in
@@ -39,48 +44,47 @@ _: {
   # private repo pull skips cleanly; once `~/.config/sops/age/key.txt` is placed and home activation runs (e.g.
   # `home-manager switch --flake /etc/nix-flake#gf@HOST`), sops-nix links `~/.ssh/id_ed25519{,.pub}` and
   # `pullConfigFlakes` clones `~/author/configureNix/private` automatically.
-  #
-  # sops.secrets = {
-  #   "ssh/id_ed25519" = {
-  #     path = "${config.home.homeDirectory}/.ssh/id_ed25519";
-  #     mode = "0400";
-  #   };
-  #   "ssh/id_ed25519_pub" = {
-  #     path = "${config.home.homeDirectory}/.ssh/id_ed25519.pub";
-  #     mode = "0644";
-  #   };
-  # };
-  #
+  sops.secrets = lib.mkIf hasSops {
+    "ssh/id_ed25519" = {
+      path = "${sshDir}/id_ed25519";
+      mode = "0400";
+    };
+    "ssh/id_ed25519_pub" = {
+      path = "${sshDir}/id_ed25519.pub";
+      mode = "0644";
+    };
+  };
+
   # Keep any pre-existing non-symlink SSH key files aside before sops-nix replaces them with symlinks
-  # home.activation.sshKeysPreSops = lib.hm.dag.entryBetween [ "sops-nix" ] [ "writeBoundary" ] ''
-  #   for key in \
-  #     ${lib.escapeShellArg "${config.home.homeDirectory}/.ssh/id_ed25519"} \
-  #     ${lib.escapeShellArg "${config.home.homeDirectory}/.ssh/id_ed25519.pub"}; do
-  #     if [ -f "$key" ] && [ ! -L "$key" ] && [ ! -e "$key.pre-sops" ]; then
-  #       verboseEcho "Moving $key to $key.pre-sops (now provisioned by sops-nix)"
-  #       run mv "$key" "$key.pre-sops"
-  #     fi
-  #   done
-  # '';
-  #
+  home.activation.sshKeysPreSops = lib.mkIf hasSops (
+    lib.hm.dag.entryBetween [ "sops-nix" ] [ "writeBoundary" ] ''
+      for key in ${lib.escapeShellArg "${sshDir}/id_ed25519"} ${lib.escapeShellArg "${sshDir}/id_ed25519.pub"}; do
+        if [ -f "$key" ] && [ ! -L "$key" ] && [ ! -e "$key.pre-sops" ]; then
+          verboseEcho "Moving $key to $key.pre-sops (now provisioned by sops-nix)"
+          run mv "$key" "$key.pre-sops"
+        fi
+      done
+    ''
+  );
+
   # Pin the forge's SSH host key declaratively (verify against the forge's published fingerprints, e.g.
   # `ssh-keyscan -t ed25519 github.com`) so unattended BatchMode=yes pulls verify the server on fresh hosts
   # without falling back to TOFU (`StrictHostKeyChecking=accept-new`). Alternatively pin it system-wide via
   # NixOS `programs.ssh.knownHosts`.
-  # xdg.configFile."ssh/known_hosts_forges".text = ''
-  #   github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…
-  # '';
-  # programs.ssh = {
-  #   enable = true;
-  #   enableDefaultConfig = false;
-  #   matchBlocks."github.com" = {
-  #     user = "git";
-  #     identityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
-  #     identitiesOnly = true;
-  #     extraOptions.UserKnownHostsFile = "${config.xdg.configHome}/ssh/known_hosts_forges";
-  #   };
-  # };
-  #
+  xdg.configFile."ssh/known_hosts_forges".text = ''
+    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…
+  '';
+  programs.ssh = {
+    enable = true;
+    enableDefaultConfig = false;
+    matchBlocks."github.com" = {
+      user = "git";
+      identityFile = "${sshDir}/id_ed25519";
+      identitiesOnly = true;
+      extraOptions.UserKnownHostsFile = "${config.xdg.configHome}/ssh/known_hosts_forges";
+    };
+  };
+
   # Automatically clone/fast-forward the private config flake at ~/author/configureNix/private on home activations
-  # location.remote.private = "git@github.com:YOUR_USER/nixos-config-private.git";
+  location.remote.private = "git@github.com:YOUR_USER/nixos-config-private.git";
 }

@@ -1,20 +1,29 @@
-# Example private system configuration
-_: {
+# Example private system configuration (not imported by the public flake; imported by private/flake.nix)
+{ config, lib, ... }:
+let
   # Disk wiped & partitioned by the host's disko script (see README _2._), per host, from `lsblk -do NAME,MODEL,SERIAL,TRAN`
-  # (needs `{ config, ... }:` above instead of `_:`; set filesystem.disk.device = "/dev/disk/by-id/…" for USB/SCSI disks)
-  # filesystem.disk =
-  #   {
-  #     chimera = { model = "WD_BLACK SN850X 2000GB"; serial = "23123A800123"; };
-  #     cerberus = { bus = "ata"; model = "Samsung SSD 870 EVO 4TB"; serial = "S6BCNX0T000000A"; };
-  #   }
-  #   .${config.networking.hostName} or { };
+  # (set filesystem.disk.device = "/dev/disk/by-id/…" for USB/SCSI disks)
+  disks = {
+    chimera = {
+      model = "WD_BLACK SN850X 2000GB";
+      serial = "23123A800123";
+    };
+    cerberus = {
+      bus = "ata";
+      model = "Samsung SSD 870 EVO 4TB";
+      serial = "S6BCNX0T000000A";
+    };
+  };
+in
+{
+  filesystem.disk = disks.${config.networking.hostName} or { };
 
   # Networks trusted for LAN sharing (Syncthing & SMB3 firewall rules + Syncthing gating)
   # List NetworkManager connection UUIDs with: nmcli -f NAME,UUID,TYPE con show
-  # trusted-networks = {
-  #   uuids = [ "550e8400-e29b-41d4-a716-446655440000" ];
-  #   interfaces = [ "wg0" ];
-  # };
+  trusted-networks = {
+    uuids = [ "550e8400-e29b-41d4-a716-446655440000" ];
+    interfaces = [ "wg0" ];
+  };
 
   # Network secrets: add them with `sops secret/secret.yaml` and declare each as `<kind>/<connection.id>`, where the
   # id is exactly the profile's connection.id. system/module/sops.nix (public) then sets it as the profile's
@@ -22,89 +31,98 @@ _: {
   # - `wifi/<id>` (YAML `wifi: { "Home Wi-Fi": <psk> }`): wifi-security.psk, key-mgmt defaults to wpa-psk
   # - `802-1x/<id>` (YAML `802-1x: { eduroam: <password> }`): 802-1x.password (WPA-Enterprise or wired 802.1X),
   #   Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth, ca-cert… stay in the profile
-  # mkIf: the live ISO sets no secrets.sopsFile (needs `{ config, lib, ... }:` above instead of `_:`)
-  # sops.secrets = lib.mkIf (config.secrets.sopsFile != null) {
-  #   "wifi/Home Wi-Fi" = { };
-  #   "802-1x/eduroam" = { };
-  # };
-  # networking.networkmanager.ensureProfiles.profiles = {
-  #   home-wifi = {
-  #     connection = { id = "Home Wi-Fi"; type = "wifi"; };
-  #     wifi.ssid = "Home Wi-Fi";
-  #   };
-  #   eduroam = {
-  #     connection = { id = "eduroam"; type = "wifi"; };
-  #     wifi.ssid = "eduroam";
-  #     "802-1x" = {
-  #       eap = "ttls";
-  #       identity = "user@example.edu";
-  #       anonymous-identity = "anonymous@example.edu";
-  #       phase2-auth = "pap";
-  #       ca-cert = "${./eduroam-ca.pem}";
-  #       domain-suffix-match = "example.edu";
-  #     };
-  #   };
-  # };
+  # Guarded on secrets.sopsFile != null because the live ISO sets no secrets.sopsFile
+  sops.secrets = lib.mkIf (config.secrets.sopsFile != null) {
+    "wifi/Home Wi-Fi" = { };
+    "802-1x/eduroam" = { };
+  };
+  networking.networkmanager.ensureProfiles.profiles = lib.mkIf (config.secrets.sopsFile != null) {
+    home-wifi = {
+      connection = {
+        id = "Home Wi-Fi";
+        type = "wifi";
+      };
+      wifi.ssid = "Home Wi-Fi";
+    };
+    eduroam = {
+      connection = {
+        id = "eduroam";
+        type = "wifi";
+      };
+      wifi.ssid = "eduroam";
+      "802-1x" = {
+        eap = "ttls";
+        identity = "user@example.edu";
+        anonymous-identity = "anonymous@example.edu";
+        phase2-auth = "pap";
+        # ca-cert = "${./eduroam-ca.pem}"; # Add your institution's CA bundle next to this file
+        domain-suffix-match = "example.edu";
+      };
+    };
+  };
 
   # Additional private/VPN split-DNS domains routed directly to per-link systemd-resolved
-  # dns.privateDomains = [ "corp.example.com" ];
+  dns.privateDomains = [ "corp.example.com" ];
 
   # Encrypted DNS tied to an account (NextDNS, Control D…), tried in order before the network's DNS; its profile ID
   # stays out of the public repository (still readable by local users in the Nix store). `dns-unfiltered [MINUTES]`
   # switches to dns.upstreams.unfiltered (public unfiltered resolvers by default) for a while
-  # dns.upstreams.filtered = [
-  #   "https://dns.nextdns.io/PROFILE/dns-query" # DoH (port 443)
-  #   "tcp-tls:PROFILE.dns.nextdns.io" # DoT (port 853), harder to block together with DoH
-  #   "https://protective.joindns4.eu/dns-query" # Another provider when NextDNS is down
-  # ];
+  dns.upstreams.filtered = [
+    "https://dns.nextdns.io/PROFILE/dns-query" # DoH (port 443)
+    "tcp-tls:PROFILE.dns.nextdns.io" # DoT (port 853), harder to block together with DoH
+    "https://protective.joindns4.eu/dns-query" # Another provider when NextDNS is down
+  ];
 
   # Pin qBittorrent strictly to a single VPN interface of any provider (name from `ip link` while connected;
   # bound on every start, and the only interface the killswitch lets it use) and use that provider's DNS
   # to avoid multi-provider resolver fallback stalls. Autobrr keeps vpnInterfaces: set it to restrict it too
-  # torrent = {
-  #   interface = "proton0"; # Proton VPN app (WireGuard), or "wg0-mullvad", a NetworkManager WireGuard name…
-  #   dnsServers = [ "10.2.0.1" ]; # Proton VPN DNS (10.64.0.1 Mullvad, else the provider's in-tunnel DNS)
-  #   vpnInterfaces = [ "proton*" ]; # Replaces the default list (exact names or trailing * prefixes)
-  # };
-  # services.qbittorrent.serverConfig = {
-  #   Preferences.WebUI = {
-  #     Username = "admin";
-  #     # Required for a stable login (and for autobrr): NixOS rewrites qBittorrent.conf from serverConfig on
-  #     # every start, so a password set in the WebUI is lost, and without one qBittorrent prints a new
-  #     # temporary password to the journal each start. Generate with `qbittorrent_password` (the hash lands
-  #     # in the world-readable Nix store: use a strong, unique password)
-  #     Password_PBKDF2 = "@ByteArray(...)";
-  #   };
-  # };
+  torrent = {
+    interface = "proton0"; # Proton VPN app (WireGuard), or "wg0-mullvad", a NetworkManager WireGuard name…
+    dnsServers = [ "10.2.0.1" ]; # Proton VPN DNS (10.64.0.1 Mullvad, else the provider's in-tunnel DNS)
+    vpnInterfaces = [ "proton*" ]; # Replaces the default list (exact names or trailing * prefixes)
+  };
+  services = {
+    qbittorrent.serverConfig = {
+      Preferences.WebUI = {
+        Username = "admin";
+        # Required for a stable login (and for autobrr): NixOS rewrites qBittorrent.conf from serverConfig on
+        # every start, so a password set in the WebUI is lost, and without one qBittorrent prints a new
+        # temporary password to the journal each start. Generate with `qbittorrent_password` (the hash lands
+        # in the world-readable Nix store: use a strong, unique password)
+        Password_PBKDF2 = "@ByteArray(...)";
+      };
+    };
 
-  # Hardened SMB3-only file sharing (TCP/445 opens automatically on trusted-networks on PCs and on LAN on servers;
-  # create Samba user password once with `sudo smbpasswd -a <user>`)
-  # Mount from a Linux client with:
-  #   gio mount smb://server/share   (unprivileged, mounted under $XDG_RUNTIME_DIR/gvfs/)
-  #   sudo mount -t cifs //server/share /mnt/share -o vers=3.1.1,seal,username=<user>,uid=$(id -u),gid=$(id -g)
-  # services.samba = {
-  #   enable = true;
-  #   settings.share = {
-  #     path = "/srv/share";
-  #     browseable = "yes";
-  #     "read only" = "no";
-  #     "valid users" = "gf";
-  #     "create mask" = "0640";
-  #     "directory mask" = "0750";
-  #   };
-  # };
+    # Hardened SMB3-only file sharing (TCP/445 opens automatically on trusted-networks on PCs and on LAN on servers;
+    # create Samba user password once with `sudo smbpasswd -a <user>`)
+    # Mount from a Linux client with:
+    #   gio mount smb://server/share   (unprivileged, mounted under $XDG_RUNTIME_DIR/gvfs/)
+    #   sudo mount -t cifs //server/share /mnt/share -o vers=3.1.1,seal,username=<user>,uid=$(id -u),gid=$(id -g)
+    samba = lib.mkIf config.isServer {
+      enable = true;
+      settings.share = {
+        path = "/srv/share";
+        browseable = "yes";
+        "read only" = "no";
+        "valid users" = "gf";
+        "create mask" = "0640";
+        "directory mask" = "0750";
+      };
+    };
+
+    # SMART failure email notifications on servers (configure an MTA / msmtp alongside)
+    smartd.notifications.mail = lib.mkIf config.isServer {
+      enable = true;
+      recipient = "me@mydoma.in";
+    };
+  };
 
   # Headless server remote LUKS unlock (setting authorizedKeys auto-enables initrd SSH on port 2222)
-  # and SMART failure email notifications (configure an MTA / msmtp alongside)
-  # boot.initrd = {
-  #   availableKernelModules = [ "igc" ]; # Add server NIC driver
-  #   network.ssh = {
-  #     authorizedKeys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA..." ];
-  #     hostKeys = [ "/etc/secrets/initrd/ssh_host_ed25519_key" ];
-  #   };
-  # };
-  # services.smartd.notifications.mail = {
-  #   enable = true;
-  #   recipient = "me@mydoma.in";
-  # };
+  boot.initrd = lib.mkIf config.isServer {
+    availableKernelModules = [ "igc" ]; # Add server NIC driver
+    network.ssh = {
+      authorizedKeys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA..." ];
+      hostKeys = [ "/etc/secrets/initrd/ssh_host_ed25519_key" ];
+    };
+  };
 }
