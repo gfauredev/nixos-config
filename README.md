@@ -157,7 +157,8 @@ install `HOST`, provided it has `disko` disk(s) configured with name and serial
    in place)
 5. Installs the NixOS system with `nixos-install`
 6. Installs all Home Manager homes configured for first-boot activation
-7. Saves post-install notes in `/etc/nixos/install-notes.md`
+7. Copies the ISO’s embedded `/etc/nix-flake` to `/etc/nix-flake` on the target
+   (world-readable)
 8. Unmounts `/mnt`
 
 > By default, `cfg` installs this very flake embedded in ISO at `/etc/nix-flake`
@@ -340,10 +341,13 @@ automatically becomes a system-owned secret of the NetworkManager
 [`private/system/default.nix`](./private/system/default.nix)).
 
 Homes get sops-nix too, from the same `secrets.sopsFile` set in the private
-flake's `homeConfigurations`, decrypted with the user's admin age key below by
+flake’s `homeConfigurations`, decrypted with the user’s admin age key below by
 [`home/module/sops.nix`](./home/module/sops.nix). With `secrets.radicle.enable`,
 the `radicle/key` & `radicle/pub` secrets become the Radicle identity in
-`~/.radicle/keys` (see
+`~/.radicle/keys`. Home activations also automatically pull the public config
+flake into `~/author/configureNix/public` when reachable (and the private one
+into `~/author/configureNix/private` once `location.remote.private` and its
+SOPS-provisioned SSH key are configured; see
 [`private/home/default.nix`](./private/home/default.nix)).
 
 ```sh

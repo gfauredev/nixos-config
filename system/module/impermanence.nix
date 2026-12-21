@@ -71,6 +71,7 @@ lib.mkIf cfg.enable {
         directory = "/etc/secrets";
         mode = "0700";
       }
+      "/etc/nix-flake" # Embedded flake copied by the live ISO installer (world-readable)
     ]
     ++ lib.optionals config.boot.lanzaboote.enable [
       {

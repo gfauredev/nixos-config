@@ -46,7 +46,8 @@
               modules = [
                 ./home
                 { user = u; }
-                { secrets.sopsFile = ./secret/secret.yaml; } # Encrypted user secrets (public home/module/sops.nix)
+                # Encrypted user secrets (public home/module/sops.nix); keep SSH keys in a user-only file (e.g. ./secret/user.yaml)
+                { secrets.sopsFile = ./secret/secret.yaml; }
               ];
             };
           }) (builtins.attrValues user-def.users-extended)

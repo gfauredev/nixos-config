@@ -4,7 +4,7 @@
 # and that at least one account will be able to log in (decrypting sops-nix passwords with the given age key),
 # then partitions/encrypts/formats with disko (TPM2-only without PIN when a TPM2 is present, else dummy
 # "password"), generates hardware-configuration.nix, installs Secure Boot and sops-nix keys, runs nixos-install,
-# installs Home Manager homes for first-boot activation, writes post-install notes, and unmounts /mnt.
+# installs Home Manager homes for first-boot activation, copies /etc/nix-flake to the target, and unmounts /mnt.
 set -eu
 
 default_flake="/etc/nix-flake"
@@ -432,37 +432,46 @@ if [ -n "$homes" ]; then
   done
 fi
 
-# ─── 6. Post-install notes & unmount ─────────────────────────────────────────────────────────────────────────────────
+# ─── 6. Embedded flake ───────────────────────────────────────────────────────────────────────────────────────────────
+if [ -d "$default_flake" ]; then
+  printf '\n%s━━━ 6. Copy embedded flake (%s) ━━━%s\n' "$bold" "$default_flake" "$reset"
+  flake_dst="/mnt$persist$default_flake"
+  rm -rf "$flake_dst"
+  install -d -m 0755 "$flake_dst"
+  cp -a "$(readlink -f "$default_flake")/." "$flake_dst/"
+  chown -R 0:0 "$flake_dst"
+  chmod -R u+rwX,go+rX,go-w "$flake_dst"
+  ok "Copied embedded flake to ${flake_dst#/mnt} (world-readable)"
+else
+  warn "Embedded flake $default_flake not found, skipping copy to target"
+fi
+
+# ─── 7. Next steps & unmount ─────────────────────────────────────────────────────────────────────────────────────────
 printf '\n%s━━━ Next steps, after reboot ━━━%s\n' "$bold" "$reset"
-notes="$etc/install-notes.md"
-{
-  printf '# %s installation (%s)\n\n' "$host" "$(date -Iseconds)"
-  printf '## Disk encryption\n\n'
-  if [ "$luks_mode" = tpm2 ]; then
-    printf 'Root LUKS2 volume was enrolled with TPM2 only (no PIN, no PCR binding) so first boot and\n'
-    printf 'Secure Boot key enrollment unlock unattended. Once Secure Boot is enforced, run:\n\n'
-    printf '  tpm-reenroll           # enroll recovery key + PCR 7+15 (with PIN on PCs, no PIN on servers)\n'
-    printf '  tpm-reenroll --pin     # require a PIN with TPM2\n'
-    printf '  tpm-reenroll --no-pin  # keep TPM2-only without PIN, hardened to PCR 7+15\n\n'
-  else
-    printf 'No TPM2 was detected at install time: root LUKS2 volume uses dummy passphrase "password".\n'
-    printf 'After booting, replace it (or enroll TPM2 and wipe it with tpm-reenroll):\n\n'
-    printf '  sudo cryptsetup luksChangeKey %s\n\n' "$luks_dev"
-  fi
-  if [ "$agekey" != - ] && [ -z "$agekeysrc" ]; then
-    printf '## sops-nix host age key\n\nNo host age key was installed: sops-nix secrets do not decrypt until one is placed\n'
-    printf 'at %s (root-only, 0600), whose public key is a recipient of the secrets (.sops.yaml).\n\n' "$agekey"
-  fi
-  if [ -n "$activations" ]; then
-    printf '## Homes\n\nActivated at first boot by home-manager-first-activation.service (before any login),\n'
-    printf 'check with "systemctl status home-manager-first-activation". If it failed, run as each user:\n\n%s\n' \
-      "$activations"
-  fi
-  readme_section "_4._"
-  readme_section "_5._"
-} >"$notes"
-cat "$notes"
-ok "Notes saved on target as ${notes#/mnt}"
+printf '# %s installation (%s)\n\n' "$host" "$(date -Iseconds)"
+printf '## Disk encryption\n\n'
+if [ "$luks_mode" = tpm2 ]; then
+  printf 'Root LUKS2 volume was enrolled with TPM2 only (no PIN, no PCR binding) so first boot and\n'
+  printf 'Secure Boot key enrollment unlock unattended. Once Secure Boot is enforced, run:\n\n'
+  printf '  tpm-reenroll           # enroll recovery key + PCR 7+15 (with PIN on PCs, no PIN on servers)\n'
+  printf '  tpm-reenroll --pin     # require a PIN with TPM2\n'
+  printf '  tpm-reenroll --no-pin  # keep TPM2-only without PIN, hardened to PCR 7+15\n\n'
+else
+  printf 'No TPM2 was detected at install time: root LUKS2 volume uses dummy passphrase "password".\n'
+  printf 'After booting, replace it (or enroll TPM2 and wipe it with tpm-reenroll):\n\n'
+  printf '  sudo cryptsetup luksChangeKey %s\n\n' "$luks_dev"
+fi
+if [ "$agekey" != - ] && [ -z "$agekeysrc" ]; then
+  printf '## sops-nix host age key\n\nNo host age key was installed: sops-nix secrets do not decrypt until one is placed\n'
+  printf 'at %s (root-only, 0600), whose public key is a recipient of the secrets (.sops.yaml).\n\n' "$agekey"
+fi
+if [ -n "$activations" ]; then
+  printf '## Homes\n\nActivated at first boot by home-manager-first-activation.service (before any login),\n'
+  printf 'check with "systemctl status home-manager-first-activation". If it failed, run as each user:\n\n%s\n' \
+    "$activations"
+fi
+readme_section "_4._"
+readme_section "_5._"
 
 say "Unmounting /mnt"
 swapoff -a 2>/dev/null || true

@@ -53,6 +53,19 @@
               default = "${config.location.root}/public";
               description = "Public Nix configurations flake repository full path";
             };
+            remote = {
+              public = mkOption {
+                type = types.nullOr types.str;
+                default = "https://github.com/gfauredev/nixos-config.git";
+                description = "Git remote URL cloned or fast-forwarded at location.public during home activation (null to disable)";
+              };
+              private = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                example = "git@github.com:gfauredev/nixos-config-private.git";
+                description = "Git remote URL cloned or fast-forwarded at location.private during home activation (null to disable)";
+              };
+            };
           };
         };
       };

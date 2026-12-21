@@ -17,6 +17,7 @@ if [ ! -e /btrfs_tmp/persist/.impermanence-seeded ]; then
     for rel in \
       etc/machine-id \
       etc/nix/netrc \
+      etc/nix-flake \
       etc/nixos \
       etc/NetworkManager/system-connections \
       etc/nym \

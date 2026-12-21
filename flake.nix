@@ -339,7 +339,7 @@
               )
             ) syntheticNixosConfigs;
 
-            # Synthetic home evaluations exercising opt-in private branches (SOPS + Radicle identity)
+            # Synthetic home evaluations exercising opt-in private branches (SOPS + Radicle identity + private repo pull)
             syntheticHomeConfigs =
               let
                 griffinHome = lib.findFirst (lib.hasSuffix "@griffin") null (lib.attrNames systemHomeConfigs);
@@ -348,6 +348,7 @@
                 "${griffinHome}-sops-radicle" = systemHomeConfigs.${griffinHome}.extendModules {
                   modules = [
                     {
+                      location.remote.private = lib.mkOverride 900 "git@example.com:user/nix.git";
                       secrets = {
                         sopsFile = lib.mkOverride 900 ./private/secret/secret.yaml; # Example SOPS file
                         radicle.enable = lib.mkOverride 900 true;

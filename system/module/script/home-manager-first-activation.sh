@@ -1,5 +1,17 @@
 #!/bin/sh
 # Activate each Home Manager home pre-installed by the live ISO installer, rooted at "$PREFIX<user>"
+# Give NetworkManager & Blocky a brief window on first boot so activation can pull config flakes when online
+if command -v nm-online >/dev/null 2>&1; then
+  nm-online -q -t 10 || true
+fi
+if [ "${WAIT_BLOCKY:-0}" = 1 ]; then
+  i=0
+  while [ "$i" -lt 5 ] && ! systemctl is-active --quiet blocky.service; do
+    sleep 1
+    i=$((i + 1))
+  done
+fi
+
 failed=0
 for root in "$PREFIX"*; do
   [ -e "$root/activate" ] || continue

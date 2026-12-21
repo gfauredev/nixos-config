@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }: # Activate the Home Manager homes the live ISO installer (cfg) pre-installed, at the first boot
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: # Activate the Home Manager homes the live ISO installer (cfg) pre-installed, at the first boot
 let
   inherit (import ../../lib { inherit lib; }) readScript;
   # cfg copies each USER@HOST activation package into the target store, protected by this garbage collector root
@@ -13,15 +18,24 @@ in
     after = [
       "local-fs.target"
       "nix-daemon.socket"
+      "network.target" # Ready for NetworkManager & DNS without pulling in network-online.target on later boots
     ];
     wants = [ "nix-daemon.socket" ]; # Home Manager registers its profile generation through the daemon
     unitConfig.ConditionPathExistsGlob = "${prefix}*"; # No-op once every home is activated
-    path = [ pkgs.util-linux ]; # runuser
+    path = [
+      pkgs.coreutils
+      pkgs.systemd
+      pkgs.util-linux # runuser
+    ]
+    ++ lib.optional config.networking.networkmanager.enable pkgs.networkmanager; # nm-online
     serviceConfig = {
       Type = "oneshot";
       TimeoutStartSec = "15min";
     };
-    environment.PREFIX = prefix;
+    environment = {
+      PREFIX = prefix;
+      WAIT_BLOCKY = if config.services.blocky.enable then "1" else "0";
+    };
     script = readScript ./script/home-manager-first-activation.sh;
   };
 }
