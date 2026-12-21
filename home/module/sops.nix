@@ -11,7 +11,7 @@ in
   config = lib.mkIf (cfg.sopsFile != null) {
     sops = {
       defaultSopsFile = cfg.sopsFile;
-      # age.keyFile = "${config.xdg.configHome}/sops/age/key.txt"; # This user's own age key USE DEFAULT
+      age.keyFile = "${config.xdg.configHome}/sops/age/keys.txt"; # Matches sops CLI default (sops-nix requires it explicitly)
       # Decrypted into $XDG_RUNTIME_DIR/secrets.d (tmpfs) by the sops-nix user service, symlinked where expected
       secrets = lib.mkIf cfg.radicle.enable {
         "radicle/key".path = "${radicleKeys}/radicle";

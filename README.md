@@ -366,9 +366,9 @@ sudo age-keygen -y "$KEYDIR/key.txt" # Copy this as host key in .sops.yaml
 # Generate a user age key and print its public key (one per user; admin key also in host .sops.yaml rules)
 KEYDIR=~/.config/sops/age
 install -d -m 0700 "$KEYDIR"
-age-keygen -o "$KEYDIR/key.txt"
-chmod 0600 "$KEYDIR/key.txt"
-age-keygen -y "$KEYDIR/key.txt" # Copy this as this user's key in .sops.yaml
+age-keygen -o "$KEYDIR/keys.txt"
+chmod 0600 "$KEYDIR/keys.txt"
+age-keygen -y "$KEYDIR/keys.txt" # Copy this as this user's key in .sops.yaml
 ```
 
 ## Documentation and Learning Resources

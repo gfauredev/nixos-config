@@ -1,7 +1,7 @@
 # Example per-user private Home Manager configuration for `gf`
 # Loaded ONLY for user `gf` by private/flake.nix (never shared with other users), alongside the per-user SOPS file
 # `secret/user/gf.yaml`. In `.sops.yaml`, encrypt each `secret/user/<user>.yaml` ONLY to that user's own age key
-# (`~<user>/.config/sops/age/key.txt`) — never to host/server age keys nor to other users' age keys:
+# (`~<user>/.config/sops/age/keys.txt`) — never to host/server age keys nor to other users' age keys:
 #   creation_rules:
 #     - path_regex: ^secret/user/gf\.yaml$
 #       age: <gf-age-public-key>
@@ -13,7 +13,7 @@ let
   hasSops = config.secrets.sopsFile != null;
 in
 {
-  # Radicle identity from secret/user/gf.yaml (decrypted with ~/.config/sops/age/key.txt into $XDG_RUNTIME_DIR,
+  # Radicle identity from secret/user/gf.yaml (decrypted with ~/.config/sops/age/keys.txt into $XDG_RUNTIME_DIR,
   # linked as ~/.radicle/keys/radicle & radicle.pub; a key file already there is moved to *.pre-sops on first switch).
   # Add it with `sops secret/user/gf.yaml`, from an existing identity (`cat ~/.radicle/keys/radicle{,.pub}`) or a new
   # one (`RAD_HOME=$(mktemp -d) rad auth --alias <alias>`, then the same files under that RAD_HOME):
@@ -40,8 +40,8 @@ in
   #       -----END OPENSSH PRIVATE KEY-----
   #     id_ed25519_pub: ssh-ed25519 AAAA…
   #
-  # On a fresh install, `home-manager-first-activation` runs before `~/.config/sops/age/key.txt` exists, so the
-  # private repo pull skips cleanly; once `~/.config/sops/age/key.txt` is placed and home activation runs (e.g.
+  # On a fresh install, `home-manager-first-activation` runs before `~/.config/sops/age/keys.txt` exists, so the
+  # private repo pull skips cleanly; once `~/.config/sops/age/keys.txt` is placed and home activation runs (e.g.
   # `home-manager switch --flake /etc/nix-flake#gf@HOST`), sops-nix links `~/.ssh/id_ed25519{,.pub}` and
   # `pullConfigFlakes` clones `~/author/configureNix/private` automatically.
   sops.secrets = lib.mkIf hasSops {

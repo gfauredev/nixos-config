@@ -76,7 +76,7 @@
           example = lib.literalExpression "./secret/secret.yaml";
           description = ''
             SOPS-encrypted secrets file (set by the private flake): enables sops-nix for this home, decrypting with
-            the user's age key ~/.config/sops/age/key.txt (a recipient of the file) into $XDG_RUNTIME_DIR (tmpfs)
+            the user's age key ~/.config/sops/age/keys.txt (a recipient of the file) into $XDG_RUNTIME_DIR (tmpfs)
           '';
         };
         radicle.enable = mkOption {

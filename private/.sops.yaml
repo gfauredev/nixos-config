@@ -1,6 +1,6 @@
 # Example SOPS configuration for your private NixOS flake.
 # Replace these placeholder public keys with your real age public keys:
-#   - User key (one per user): age-keygen -o ~/.config/sops/age/key.txt (set SOPS_AGE_KEY_FILE=~/.config/sops/age/key.txt for the sops CLI)
+#   - User key (one per user): age-keygen -o ~/.config/sops/age/keys.txt
 #   - Host key (impermanent):  sudo install -d -m 0700 /persist/var/lib/sops-nix && sudo age-keygen -o /persist/var/lib/sops-nix/key.txt
 #   - Print public key:        sudo age-keygen -y /persist/var/lib/sops-nix/key.txt
 # After editing keys here, re-encrypt secrets with: sops updatekeys secret/secret.yaml secret/user/gf.yaml

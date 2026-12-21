@@ -51,7 +51,7 @@
               name = "${u.name}@${hostName}";
               value = (public.lib.mkHomeForHost hostName u).extendModules {
                 # Per-user config (./home/<user>.nix) & SOPS file (./secret/user/<user>.yaml, encrypted only
-                # to that user's ~/.config/sops/age/key.txt — never host or other users' keys)
+                # to that user's ~/.config/sops/age/keys.txt — never host or other users' keys)
                 modules = [
                   ./home
                   { user = u; }
