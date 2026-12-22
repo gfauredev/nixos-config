@@ -429,7 +429,7 @@
           // lib.optionalAttrs (builtins.pathExists (root + "/flake.lock")) {
             flake-lock = pkgs.runCommand "check-flake-lock" { nativeBuildInputs = [ pkgs.jq ]; } ''
               dups=$(jq -r '
-                (.nodes.root.inputs | [.. | strings] | unique) as $rootRefs
+                (.nodes[.nodes.root.inputs.public // "root"].inputs | [.. | strings] | unique) as $rootRefs
                 | .nodes
                 | to_entries[]
                 | select(.value.original.repo == "nixpkgs" and ((.key as $k | $rootRefs | index($k)) == null))
