@@ -205,7 +205,7 @@ in
           DisableBuiltinPDFViewer = config.programs.sioyek.enable; # No pdf.js: PDFs go to sioyek
           Handlers = lib.optionalAttrs config.programs.sioyek.enable {
             mimeTypes."application/pdf" = {
-              action = "useSystemDefault"; # Through the OpenFile portal (see TMPDIR in the sandbox)
+              action = "saveToDisk"; # Prompt via FileChooser portal (matches Chromium AlwaysOpenPdfExternally)
               ask = false;
             };
           };
@@ -315,11 +315,12 @@ in
           OfferToSaveLogins = false; # Use password manager extension instead
           OverrideFirstRunPage = "";
           PasswordManagerEnabled = false; # Use password manager extension instead
+          PromptForDownloadLocation = true; # Always prompt via XDG FileChooser portal where to save
           ShowHomeButton = false;
           SkipTermsOfUse = true;
+          StartDownloadsInTempDirectory = true; # Stage temp/opened downloads in host-visible TMPDIR, not sandbox ~/Downloads
           Preferences = {
             "browser.download.folderList" = 2;
-            "browser.download.useDownloadDir" = false; # Always prompt where to save
             "browser.taskbarTabs.enabled" = true; # Enable Firefox Web Apps (Taskbar Tabs) on Linux
             # "browser.download.dir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;
             # "browser.download.lastDir" = config.home.sessionVariables.XDG_DOWNLOAD_DIR;

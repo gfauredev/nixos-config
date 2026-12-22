@@ -17,6 +17,12 @@ lib.optionals (c ? stylix && c.stylix.enable) (
   check (
     (c.programs.firefox.policies.Preferences."browser.taskbarTabs.enabled" or false) == true
   ) "Firefox Taskbar Tabs must be enabled"
+  ++ check (
+    (c.programs.firefox.policies.PromptForDownloadLocation or false) == true
+  ) "Firefox must enforce PromptForDownloadLocation for sandboxed downloads"
+  ++ check (
+    (c.programs.firefox.policies.StartDownloadsInTempDirectory or false) == true
+  ) "Firefox must enforce StartDownloadsInTempDirectory for host-visible TMPDIR"
 )
 ++ lib.optionals (c.programs.hyprlock.enable or false) (
   check (
