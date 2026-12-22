@@ -46,6 +46,10 @@ efficiently organize apps on monitors and workspace with the keyboard,
 complemented with [Waybar](https://github.com/Alexays/Waybar), also considering
 [eww](https://github.com/elkowar/eww).
 
+[Niri](https://niri-wm.github.io/niri) scrollable tiling **window manager**, as
+an alternative on the third TTY (Hyprland is on the first two), with the same
+keys, workspaces, bar, lock screen… `Super` + `F1` shows its main keys.
+
 Physically, my keyboard looks like…
 [![Framework Laptop 13 keyboard](griffin-physical-keymap.png)](https://keyboard-layout-editor.com/#/gists/afaa8480eeb1b7cec95a0fbd7199ebd8)
 …but this configuration has its bunch of remaps… TODO add remaps layers.

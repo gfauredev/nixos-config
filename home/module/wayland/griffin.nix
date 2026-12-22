@@ -7,6 +7,7 @@
 let
   workspaces = import ./hyprland/workspace.nix { inherit pkgs config; };
   deskMonitor = "desc:Huawei Technologies Co. Inc. ZQE-CAA 0xC080F622";
+  niriDeskMonitor = "Huawei Technologies Co., Inc. ZQE-CAA 0xC080F622"; # Hyprland drops the comma
   internalScale = 1.333333; # Exact 4/3 scale on 2256x1504 panel (1692x1128 logical)
   monitorOverrides = {
     dpp = deskMonitor; # Stable across USB-C ports
@@ -52,6 +53,37 @@ in
         default = true;
       }) (lib.filterAttrs (_: ws: ws ? monitor) workspaces);
     };
+  };
+
+  # Same monitors on Niri (see `niri msg outputs`), which auto-places the ones not listed
+  wayland.windowManager.niri = {
+    workspaceMonitors.dpp = niriDeskMonitor;
+    settings._children = [
+      {
+        output = {
+          _args = [ "eDP-1" ];
+          mode = "2256x1504@59.999";
+          scale = internalScale;
+          position._props = {
+            x = 0;
+            y = 0;
+          };
+        };
+      }
+      {
+        output = {
+          _args = [ niriDeskMonitor ];
+          # Niri wants the exact rate, and falls back to the monitor's preferred mode otherwise
+          mode = "3440x1440@59.973";
+          scale = 1;
+          position._props = {
+            x = -874;
+            y = -1440;
+          };
+          layout.default-column-width.proportion = 0.5; # Wide enough for two windows side by side
+        };
+      }
+    ];
   };
 
   # Exported to systemd --user by UWSM so app.slice / Vicinae apps also receive Xwayland GTK scaling

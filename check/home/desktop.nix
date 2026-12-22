@@ -41,3 +41,28 @@ lib.optionals (c ? stylix && c.stylix.enable) (
     (c.programs.hyprlock.settings.auth.fingerprint.enabled or false) == true
   ) "Hyprlock must enable native parallel fingerprint authentication"
 )
+++ lib.optionals (c.wayland.windowManager.niri.enable or false) (
+  let
+    niri = c.wayland.windowManager.niri;
+    inherit (c.systemd.user) services;
+    socketExported = lib.hasInfix "SANDBOX_WAYLAND_DISPLAY=wayland-sandbox" (
+      c.xdg.configFile."uwsm/env-niri".text or ""
+    );
+  in
+  check (
+    !niri.systemd.enable
+  ) "Niri's units must come from NixOS: activations would restart its session"
+  ++ check (
+    lib.any (lib.hasSuffix " wayland-sandbox") (
+      lib.toList (services.wayland-restricted-socket.Service.ExecStart or [ ])
+    )
+    && socketExported
+  ) "sandboxed GUIs must use the restricted Wayland socket on Niri"
+  ++ check (
+    services ? niri-lock-before-sleep && c.services.hypridle.enable
+  ) "Niri sessions must be locked before sleep"
+  ++ check (
+    (niri.settings.input.keyboard.xkb.options or "")
+    == (c.wayland.windowManager.hyprland.settings.config.input.kb_options or null)
+  ) "Niri & Hyprland must share their keyboard options"
+)

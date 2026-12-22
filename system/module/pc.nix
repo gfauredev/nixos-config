@@ -396,6 +396,10 @@ in
       enable = true; # Main Window Manager
       withUWSM = true; # Run in systemd session.slice / app.slice
     };
+    niri = {
+      enable = true; # Scrollable tiling alternative, started on the third TTY (./login-manager.sh)
+      useNautilus = false; # GTK file chooser, as with Hyprland
+    };
     xwayland.enable = true; # Consider xwayland-satellite instead
     dconf.enable = true; # Recommended by virtualization wiki
     openvpn3.enable = lib.mkDefault true;

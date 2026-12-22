@@ -75,7 +75,7 @@ def unit_name(cgroup):
         return unit
     unit = re.sub(r"(@[^.]*)?\.(scope|service|slice)$", "", unit)
     unit = re.sub(r"-([0-9a-f]{6,}|\d+)$", "", unit)  # app-…-<random>.scope, session-3.scope
-    unit = re.sub(r"^app-(Hyprland-)?", "", unit)
+    unit = re.sub(r"^app-((Hyprland|niri)-)?", "", unit)
     return unit or "kernel"
 
 
