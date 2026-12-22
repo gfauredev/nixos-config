@@ -42,6 +42,16 @@ in
     text = readScript ../home/module/shell/script/usb.sh;
   };
 
+  release = pkgs.writeShellApplication {
+    name = "release";
+    runtimeInputs = with pkgs; [
+      coreutils
+      git
+      gnugrep
+    ];
+    text = readScript ../home/module/shell/script/release.sh;
+  };
+
   timezone = pkgs.writeShellApplication {
     name = "tz";
     runtimeInputs = with pkgs; [
