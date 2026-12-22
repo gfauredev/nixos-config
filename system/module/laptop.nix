@@ -1,6 +1,7 @@
 {
   lib,
   pkgs,
+  config,
   ...
 }: # Common configuration for laptops
 let
@@ -26,7 +27,10 @@ in
   boot.kernelParams = [
     "iommu.strict=1" # Invalidate IOTLB synchronously on every unmap
     "efi=disable_early_pci_dma" # Clear PCI bus mastering in the EFI stub, before the IOMMU is up
-  ];
+  ]
+  # Nixpkgs kernels leave the Intel IOMMU off (INTEL_IOMMU_DEFAULT_ON unset) unless the firmware requests it:
+  # strict mode would have nothing to act on, and devices access to all memory
+  ++ lib.optional config.hardware.cpu.intel.updateMicrocode "intel_iommu=on";
   hardware.sensor.iio.enable = true; # Gyroscope & light sensor
   services = {
     fprintd.enable = lib.mkDefault true; # Support fingerprint readers
