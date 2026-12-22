@@ -1,5 +1,6 @@
 {
   lib,
+  hostName,
   c,
   check,
   isLive,
@@ -49,5 +50,31 @@ check (
   )
   ++ lib.optionals c.services.chrony.enable (
     check c.services.chrony.enableNTS "chrony must authenticate time with NTS (services.chrony.enableNTS)"
+  )
+  ++ (
+    let
+      inherit (c.networking.networkmanager.ensureProfiles) profiles;
+    in
+    lib.optionals (profiles != { }) (
+      check (lib.all (p: !(p ? trusted)) (
+        lib.attrValues profiles
+      )) "ensureProfiles must strip trusted before INI generation"
+      ++ lib.optionals (hostName == "griffin-impermanence" && profiles ? home-wifi) (
+        check (
+          profiles.home-wifi.connection ? uuid
+          && builtins.elem profiles.home-wifi.connection.uuid c.trusted-networks.uuids
+        ) "trusted ensureProfiles entry must add its UUID to trusted-networks.uuids"
+        ++ check (
+          (profiles.home-wifi.ipv4.dhcp-send-hostname or false) == true
+          && (profiles.home-wifi.ipv6.dhcp-send-hostname or false) == true
+        ) "trusted LAN ensureProfiles entry must enable DHCP hostname sending"
+        ++ lib.optionals (profiles ? edunet) (
+          check (
+            !(profiles.edunet.ipv4.dhcp-send-hostname or false)
+            && !(profiles.edunet.ipv6.dhcp-send-hostname or false)
+          ) "untrusted ensureProfiles entry must not enable DHCP hostname sending"
+        )
+      )
+    )
   )
 )

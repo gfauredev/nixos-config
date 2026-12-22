@@ -292,6 +292,7 @@
                       sops.secrets."802-1x/eduroam" = { };
                       networking.networkmanager.ensureProfiles.profiles = {
                         home-wifi = {
+                          trusted = true;
                           connection = {
                             id = "Home Wi-Fi";
                             type = "wifi";

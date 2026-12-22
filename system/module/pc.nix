@@ -12,7 +12,9 @@ let
   lanPortsTcp = if config.services.samba.enable then "{ 445, 22000 }" else "{ 22000 }"; # SMB3 (when enabled), Syncthing sync
   lanPortsUdp = "{ 5353, 21027, 22000 }"; # Avahi mDNS, Syncthing discovery & sync
 
-  trustedUuidsFile = pkgs.writeText "trusted-uuids" (lib.concatStringsSep "\n" trusted.uuids + "\n");
+  trustedUuidsFile = pkgs.writeText "trusted-uuids" (
+    lib.concatStringsSep "\n" (lib.unique trusted.uuids) + "\n"
+  );
   trustedSubnetsFile = pkgs.writeText "trusted-subnets" (
     lib.concatStringsSep "\n" trusted.subnets + "\n"
   );
