@@ -5,7 +5,6 @@
   ...
 }:
 let
-  inherit (import ../../../../lib { inherit lib; }) readScript;
   hlLib = import ./lib.nix { inherit lib config; };
   inherit (hlLib)
     mkBind
@@ -16,36 +15,9 @@ let
     mkPopupAppExecBind
     mkGroupMoveBind
     ;
+  inherit (import ../commands.nix { inherit pkgs; }) audio mirror pick;
   workspaceSet = import ./workspace.nix { inherit lib pkgs config; };
-  pick = "hyprpicker --autocopy"; # Color picker
   timestamp = "$(date +'%Y-%m-%d-%Hh%Mm%S')"; # Current date as string
-  audio = {
-    speaker = {
-      toggle = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
-      raise = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%+";
-      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+";
-      lower = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-";
-      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-";
-    };
-    mic = {
-      toggle = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
-      raise = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%+";
-      RAISE = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%+";
-      lower = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 1%-";
-      LOWER = "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 5%-";
-    };
-    play = {
-      toggle = "${pkgs.playerctl}/bin/playerctl play-pause";
-      pause = "${pkgs.playerctl}/bin/playerctl pause";
-      next = "${pkgs.playerctl}/bin/playerctl next";
-      previous = "${pkgs.playerctl}/bin/playerctl previous";
-    };
-  };
-  mirror = {
-    default = "wl-present mirror"; # Mirror an output or region
-    region = "wl-present set-region"; # Change mirrored output or region
-    freeze = "wl-present toggle-freeze"; # Freeze mirrored image
-  };
   screenshot = rec {
     activeWin = ''$(hyprctl activewindow -j | jq -r '.["title"]' | tr -cd '[:alnum:]._-' | tail -c 48)'';
     activeWs = ''$(hyprctl activeworkspace -j | jq -r '.["name"]' | tr -cd '[:alnum:]._-')'';
@@ -70,29 +42,12 @@ let
   release = {
     release = true;
   };
-  lidCloseLock = pkgs.writeShellApplication {
-    name = "lid-close-lock";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.jq
-      pkgs.playerctl
-      pkgs.procps
-      pkgs.systemd
-    ];
-    runtimeEnv = {
-      LOCK_CMD = config.wayland.lock;
-      LOCK_SESSION_CMD = config.wayland.lock-session;
-      PAUSE_MEDIA_CMD = audio.play.pause;
-    };
-    text = readScript ./script/lid-close-lock.sh;
-  };
 in
 {
   home.packages = with pkgs; [
     jq # Interpret `hyprctl -j` JSON in keybindings
     hyprutils # Hypr ecosystem utilities
     hyprcursor # Modern cursor engine
-    lidCloseLock # Lock on lid close when no external monitor is plugged
   ];
 
   wayland.windowManager.hyprland = {
@@ -253,7 +208,7 @@ in
           (mkExecBindOpts repeatingLocked "F17" audio.mic.LOWER "Reduce strongly default microphone volume")
           (mkExecBindOpts repeatingLocked "F19" audio.mic.lower "Reduce default microphone volume")
           # Laptop lid switch (always locks when undocked, even with active idle/sleep inhibitors)
-          (mkExecBindOpts locked "switch:on:Lid Switch" (lib.getExe lidCloseLock)
+          (mkExecBindOpts locked "switch:on:Lid Switch" (lib.getExe config.wayland.lidCloseLock)
             "Lock session on lid close when no external monitor is plugged"
           )
           # Mouse
@@ -380,27 +335,4 @@ in
         ];
       };
   };
-
-  # Exported to systemd --user by UWSM so app.slice / Vicinae apps also receive Wayland/toolkit vars
-  xdg.configFile."uwsm/env".text = ''
-    export NIXOS_OZONE_WL=1
-    export GTK_IM_MODULE=simple
-    export QT_QPA_PLATFORMTHEME=qtct
-    export QT_STYLE_OVERRIDE=kvantum
-  '';
-
-  services.hypridle = {
-    enable = true;
-    settings.general = {
-      lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${config.wayland.lock}";
-      unlock_cmd = "${pkgs.procps}/bin/pkill -USR1 hyprlock";
-      before_sleep_cmd = "${config.wayland.lock-session}; (${pkgs.coreutils}/bin/timeout 2 ${audio.play.pause} >/dev/null 2>&1 &)";
-      after_sleep_cmd = "${pkgs.hyprland}/bin/hyprctl dispatch dpms on";
-      inhibit_sleep = 3; # Wait for hyprlock to lock before suspending
-      ignore_dbus_inhibit = false;
-      ignore_systemd_inhibit = false;
-    };
-  };
-
-  services.hyprpolkitagent.enable = true;
 }
