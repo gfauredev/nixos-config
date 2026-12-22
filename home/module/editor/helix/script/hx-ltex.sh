@@ -5,7 +5,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 marker="$root/.ltex.ignore"
 case "$action" in
 on | start | enable)
-  : > "$marker"
+  : >"$marker"
   # TODO Kill harper
   printf 'LTeX+ enabled (%s)\n' "$marker"
   ;;
@@ -18,7 +18,7 @@ toggle)
     rm -f "$marker" .ltex.ignore
     printf 'LTeX+ disabled (%s)\n' "$marker"
   else
-    : > "$marker"
+    : >"$marker"
     # TODO Kill harper
     printf 'LTeX+ enabled (%s)\n' "$marker"
   fi

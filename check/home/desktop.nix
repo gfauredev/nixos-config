@@ -23,6 +23,18 @@ lib.optionals (c ? stylix && c.stylix.enable) (
   ++ check (
     (c.programs.firefox.policies.StartDownloadsInTempDirectory or false) == true
   ) "Firefox must enforce StartDownloadsInTempDirectory for host-visible TMPDIR"
+  ++ check (
+    (c.programs.firefox.policies.DisableTelemetry or false) == true
+    && (c.programs.firefox.policies.DisableFirefoxStudies or false) == true
+    && (c.programs.firefox.policies.DisablePocket or false) == true
+  ) "Firefox must disable telemetry, studies, and Pocket"
+  ++ check (
+    (c.programs.firefox.policies.DNSOverHTTPS.Enabled or true) == false
+  ) "Firefox must disable built-in DoH so DNS goes through system Blocky"
+  ++ check (
+    (c.programs.firefox.policies.PasswordManagerEnabled or true) == false
+    && (c.programs.firefox.policies.OfferToSaveLogins or true) == false
+  ) "Firefox must disable its built-in password manager"
 )
 ++ lib.optionals (c.programs.hyprlock.enable or false) (
   check (

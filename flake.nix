@@ -421,9 +421,7 @@
                   ];
                 }
                 ''
-                  mkdir -p repo/.github
-                  cp -r ${root + "/.github/workflows"} repo/.github/workflows
-                  (cd repo && actionlint)
+                  actionlint ${root + "/.github/workflows"}/*.yml
                   touch $out
                 '';
           }

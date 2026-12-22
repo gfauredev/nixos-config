@@ -40,3 +40,24 @@ lib.optionals (c.services.syncthing.enable && c.services.syncthing.settings != {
     "::1"
   ]) "ActivityWatch server must listen on loopback only"
 )
+++ lib.optionals ((c.secrets.sopsFile or null) != null) (
+  check (
+    (c.sops.age.keyFile or "") == "${c.xdg.configHome}/sops/age/keys.txt"
+  ) "Home sops-nix must use per-user age key (${c.xdg.configHome}/sops/age/keys.txt)"
+  ++ lib.optionals (c.secrets.radicle.enable or false) (
+    check (
+      c.sops.secrets ? "radicle/key" && c.sops.secrets ? "radicle/pub"
+    ) "secrets.radicle.enable must declare radicle/key and radicle/pub sops secrets"
+  )
+)
+++ lib.optionals (c ? sync && c.sync ? exclude) (
+  check
+    (lib.all (k: !(c.sync.exclude ? ${k})) [
+      ".config"
+      "sops"
+      "age"
+      "keys.txt"
+      ".ssh"
+    ])
+    "sync.exclude must never exclude critical key/config directories (.config, sops, age, keys.txt, .ssh)"
+)

@@ -12,6 +12,36 @@ check (
 ++ check (
   (c.services.resolved.settings.Resolve.MulticastDNS or true) == false
 ) "systemd-resolved MulticastDNS must be disabled"
+++
+  check
+    (
+      (c.services.resolved.settings.Resolve.FallbackDNS or [ "x" ]) == [ ]
+      && (c.services.resolved.settings.Resolve.DNS or [ "x" ]) == [ ]
+    )
+    "systemd-resolved must clear DNS and FallbackDNS (no loop or plaintext Google/Cloudflare fallback)"
+++ lib.optionals (c.services.blocky.enable or false) (
+  check ((c.services.blocky.settings.upstreams.strategy or "") == "strict")
+    "Blocky must use strict upstream strategy so encrypted DNS is never raced against plaintext AP DNS"
+  ++ check (
+    (c.services.blocky.settings.queryLog.type or "") == "none"
+  ) "Blocky must not log DNS queries (queryLog.type = none)"
+  ++ check (lib.all (u: lib.hasPrefix "https://" u || lib.hasPrefix "tcp-tls:" u) (
+    c.dns.upstreams.filtered ++ c.dns.upstreams.unfiltered
+  )) "dns.upstreams.{filtered,unfiltered} must use encrypted DoH (https://) or DoT (tcp-tls:) only"
+  ++ check (
+    !(builtins.elem "resolve" (c.system.nssDatabases.hosts or [ ]))
+  ) "system.nssDatabases.hosts must exclude resolve so lookups cannot bypass Blocky"
+)
+++ lib.optionals c.networking.networkmanager.enable (
+  check (
+    (c.networking.networkmanager.ethernet.macAddress or "") == "random"
+    && (c.networking.networkmanager.wifi.macAddress or "") == "stable-ssid"
+  ) "NetworkManager must randomize Ethernet MAC and use stable-ssid Wi-Fi MAC"
+  ++ check (
+    (c.networking.networkmanager.settings.connection."ipv4.dhcp-send-hostname" or 1) == 0
+    && (c.networking.networkmanager.settings.connection."ipv6.dhcp-send-hostname" or 1) == 0
+  ) "NetworkManager must disable DHCP hostname sending by default"
+)
 ++ lib.optionals (!isLive) (
   check c.networking.firewall.enable "networking.firewall must be enabled"
   ++ check (
@@ -24,6 +54,12 @@ check (
   ++ check (
     c.environment.etc ? "request-key.conf"
   ) "environment.etc.\"request-key.conf\" must configure CIFS kernel upcalls"
+  ++ lib.optionals (!c.services.samba.enable) (
+    check (
+      c.environment.etc ? "samba/smb.conf"
+      && lib.hasInfix "client min protocol = SMB3" (c.environment.etc."samba/smb.conf".text or "")
+    ) "Samba client smb.conf must enforce SMB3 minimum even when Samba server is disabled"
+  )
   ++ lib.optionals c.services.avahi.enable (
     check (!c.services.avahi.openFirewall) "services.avahi.openFirewall must be false"
   )
