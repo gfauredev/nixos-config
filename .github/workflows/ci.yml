@@ -1,3 +1,5 @@
+name: CI
+
 on:
   push:
     branches: [main]
@@ -84,7 +86,7 @@ jobs:
             .
 
   build:
-    name: Build ${{ matrix.name }} # Job name waited for by `cfg ci` (home/module/shell/script/configure.sh)
+    name: Build # Matrix expands to "Build (nixos-hosts)" / "Build (home-hosts)", waited for by `cfg ci`
     needs: [check, scan]
     runs-on: ubuntu-latest
     strategy:
