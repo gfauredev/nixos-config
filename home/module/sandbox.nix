@@ -48,6 +48,18 @@ let
     ::1 localhost
   '';
 
+  # Wayland socket of the sandboxes: the compositor's own, or its restricted one when it needs one to keep them away from
+  # screen capture & virtual keyboards (Niri, see wayland/niri). An empty variable counts as unset
+  waylandDisplay =
+    sloth: sloth.envOr "SANDBOX_WAYLAND_DISPLAY" (sloth.envOr "WAYLAND_DISPLAY" "wayland-0");
+  waylandSocket =
+    sloth:
+    sloth.concat [
+      sloth.runtimeDir
+      "/"
+      (waylandDisplay sloth)
+    ];
+
   # Shared GUI base module (Wayland, GPU, fonts, locale, timezone, portals, isolated /tmp)
   # Audio sockets default to false (opt-in per app): `pulse` (pipewire-pulse) carries the sound of apps using the
   # PulseAudio API (browsers, Electron, Wine), `pipewire` only native PipeWire clients & camera/screen capture;
@@ -76,7 +88,6 @@ let
         dieWithParent = true;
         clearEnv = true;
         sockets = {
-          wayland = true;
           pipewire = lib.mkDefault false;
           pulse = lib.mkDefault false;
         };
@@ -97,6 +108,7 @@ let
             ]
           ];
           ro = [
+            (waylandSocket sloth)
             "/etc/passwd"
             "/etc/group"
             "/etc/ssl/certs" # Include host-trusted CAs (e.g. Caddy local root CA)
@@ -129,8 +141,8 @@ let
           XDG_RUNTIME_DIR = sloth.runtimeDir;
           XDG_DATA_DIRS = sloth.concat' sloth.homeDir "/.nix-profile/share:/run/current-system/sw/share";
           XDG_SESSION_TYPE = sloth.envOr "XDG_SESSION_TYPE" "wayland";
-          XDG_CURRENT_DESKTOP = "Hyprland";
-          WAYLAND_DISPLAY = sloth.envOr "WAYLAND_DISPLAY" "wayland-0";
+          XDG_CURRENT_DESKTOP = sloth.envOr "XDG_CURRENT_DESKTOP" "Hyprland";
+          WAYLAND_DISPLAY = waylandDisplay sloth;
           LANG = sloth.envOr "LANG" "en_GB.UTF-8";
           GTK_USE_PORTAL = "1";
           GTK_IM_MODULE = "simple";
@@ -165,7 +177,6 @@ let
         bindEntireStore = false;
         extraStorePaths = [ minimalHostsFile ];
         sockets = {
-          wayland = true;
           pipewire = lib.mkDefault false;
           pulse = lib.mkDefault false;
         };
@@ -174,6 +185,7 @@ let
           "/dev/shm"
         ];
         bind.ro = lib.mkAfter [
+          (waylandSocket sloth)
           [
             "${minimalHostsFile}"
             "/etc/hosts"
@@ -185,7 +197,7 @@ let
           XDG_DATA_HOME = sloth.xdgDataHome;
           XDG_CACHE_HOME = sloth.xdgCacheHome;
           XDG_RUNTIME_DIR = sloth.runtimeDir;
-          WAYLAND_DISPLAY = sloth.envOr "WAYLAND_DISPLAY" "wayland-0";
+          WAYLAND_DISPLAY = waylandDisplay sloth;
           LANG = "C.UTF-8";
           TZ = "UTC";
           PATH = "/run/current-system/sw/bin";

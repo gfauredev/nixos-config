@@ -33,9 +33,12 @@ in
           "memory"
           "network"
         ];
+        # Waybar leaves out the modules of the compositor not running
         modules-center = [
           "hyprland/workspaces"
           "hyprland/window"
+          "niri/workspaces"
+          "niri/window"
         ];
         modules-right = [
           "tray"
@@ -167,6 +170,18 @@ in
           icon = true;
           tooltip = false;
           # max-length = lib.mkDefault 400;
+        };
+
+        "niri/workspaces" = {
+          display-condition = "only-populated"; # Named workspaces always exist, unlike on Hyprland
+          format = "{icon}";
+          format-icons = workspaceIcons;
+        };
+
+        "niri/window" = {
+          format = "{title}";
+          icon = true;
+          tooltip = false;
         };
 
         tray.spacing = 3;
