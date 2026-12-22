@@ -65,6 +65,9 @@ if [ -e /btrfs_tmp/root ]; then
   if [ -e "/btrfs_tmp/old_roots/$timestamp" ]; then
     timestamp="$timestamp-$(date +%s)"
   fi
+  # Retention counts from archiving: the mtime of / only changes with its top-level entries, so it can already be
+  # older than OLD_ROOTS_DAYS (long-installed or long powered-off host), which would prune this root right below
+  touch /btrfs_tmp/root
   mv /btrfs_tmp/root "/btrfs_tmp/old_roots/$timestamp"
 fi
 
