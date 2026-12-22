@@ -19,10 +19,11 @@ in
   filesystem.disk = disks.${config.networking.hostName} or { };
 
   # Networks trusted for LAN sharing (Syncthing & SMB3 firewall rules + Syncthing gating)
-  # List NetworkManager connection UUIDs with: nmcli -f NAME,UUID,TYPE con show
+  # Prefer `trusted = true;` on declarative `ensureProfiles` profiles below; use `uuids` for imperative NM
+  # connections (`nmcli -f NAME,UUID,TYPE con show`) and `interfaces` only for non-NM trusted tunnels
   trusted-networks = {
     uuids = [ "550e8400-e29b-41d4-a716-446655440000" ];
-    interfaces = [ "wg0" ];
+    # interfaces = [ "tailscale0" ]; # Non-NM trusted mesh tunnels only (avoid commercial VPNs like wg0)
   };
 
   # Network secrets: add them with `sops secret/secret.yaml` and declare each as `<kind>/<connection.id>`, where the
@@ -38,6 +39,7 @@ in
   };
   networking.networkmanager.ensureProfiles.profiles = lib.mkIf (config.secrets.sopsFile != null) {
     home-wifi = {
+      trusted = true; # Auto-assigns a stable UUID (or reuses connection.uuid) and adds it to trusted-networks.uuids
       connection = {
         id = "Home Wi-Fi";
         type = "wifi";
