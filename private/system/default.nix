@@ -18,25 +18,18 @@ in
 {
   filesystem.disk = disks.${config.networking.hostName} or { };
 
-  # Networks trusted for LAN sharing (Syncthing & SMB3 firewall rules + Syncthing gating)
-  # Prefer `trusted = true;` on declarative `ensureProfiles` profiles below; use `uuids` for imperative NM
-  # connections (`nmcli -f NAME,UUID,TYPE con show`) and `interfaces` only for non-NM trusted tunnels
-  trusted-networks = {
-    uuids = [ "550e8400-e29b-41d4-a716-446655440000" ];
-    # interfaces = [ "tailscale0" ]; # Non-NM trusted mesh tunnels only (avoid commercial VPNs like wg0)
-  };
-
-  # Network secrets: add them with `sops secret/secret.yaml` and set `secret = "wifi"` or `secret = "802-1x"`
-  # on the ensureProfiles profile (system/module/sops.nix auto-declares `sops.secrets."<kind>/<connection.id>"`
-  # and injects it as a system-owned secret, so NetworkManager never prompts for it; never set psk/password here):
-  # - `secret = "wifi"` (YAML `wifi: { "Home Wi-Fi": <psk> }`): wifi-security.psk, key-mgmt defaults to wpa-psk
-  # - `secret = "802-1x"` (YAML `802-1x: { eduroam: <password> }`): 802-1x.password (WPA-Enterprise or wired 802.1X),
-  #   Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth, ca-cert… stay in the profile
+  # Declarative NetworkManager profiles (trusted LAN sharing + SOPS-managed secrets):
+  # - `trusted = true`: assigns a stable UUID (or reuses connection.uuid), adds it to `trusted-networks.uuids`
+  #   (Syncthing & SMB3 firewall rules + Syncthing gating), and enables DHCP hostname sending on LAN profiles
+  # - `secret = "wifi"` (YAML `wifi: { "Home Wi-Fi": <psk> }`): declares `sops.secrets."wifi/<connection.id>"`
+  #   and injects `wifi-security.psk` (system-owned; key-mgmt defaults to wpa-psk)
+  # - `secret = "802-1x"` (YAML `802-1x: { eduroam: <password> }`): declares `sops.secrets."802-1x/<connection.id>"`
+  #   and injects `802-1x.password` (Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth, ca-cert… stay here)
   # Guarded on secrets.sopsFile != null because the live ISO sets no secrets.sopsFile
   networking.networkmanager.ensureProfiles.profiles = lib.mkIf (config.secrets.sopsFile != null) {
     home-wifi = {
-      trusted = true; # Auto-assigns a stable UUID (or reuses connection.uuid) and adds it to trusted-networks.uuids
-      secret = "wifi"; # Auto-declares sops.secrets."wifi/Home Wi-Fi" and injects wifi-security.psk
+      trusted = true;
+      secret = "wifi";
       connection = {
         id = "Home Wi-Fi";
         type = "wifi";

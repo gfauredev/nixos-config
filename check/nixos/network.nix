@@ -54,35 +54,47 @@ check (
   ++ (
     let
       inherit (c.networking.networkmanager.ensureProfiles) profiles;
+      profileList = lib.attrValues profiles;
     in
     lib.optionals (profiles != { }) (
-      check (lib.all (p: !(p ? trusted) && !(p ? secret)) (
-        lib.attrValues profiles
-      )) "ensureProfiles must strip trusted and secret before INI generation"
+      check (
+        lib.all (p: !(p ? trusted) && !(p ? secret)) profileList
+      ) "ensureProfiles must strip trusted and secret before INI generation"
+      ++ check (
+        lib.all (p: !(p ? ipv4) || p.ipv4 ? method) profileList
+        && lib.all (p: !(p ? ipv6) || p.ipv6 ? method) profileList
+      ) "ensureProfiles with [ipv4]/[ipv6] must set method"
       ++ lib.optionals (hostName == "griffin-impermanence" && profiles ? home-wifi) (
         check (
           profiles.home-wifi.connection ? uuid
           && builtins.elem profiles.home-wifi.connection.uuid c.trusted-networks.uuids
         ) "trusted ensureProfiles entry must add its UUID to trusted-networks.uuids"
         ++ check (
-          (profiles.home-wifi.ipv4.dhcp-send-hostname or false) == true
+          (profiles.home-wifi.ipv4.method or "") == "auto"
+          && (profiles.home-wifi.ipv4.dhcp-send-hostname or false) == true
+          && (profiles.home-wifi.ipv6.method or "") == "auto"
           && (profiles.home-wifi.ipv6.dhcp-send-hostname or false) == true
-        ) "trusted LAN ensureProfiles entry must enable DHCP hostname sending"
+        ) "trusted LAN ensureProfiles entry must set auto IP method and DHCP hostname"
+        ++ check (
+          (profiles.home-wifi.wifi.mode or "") == "infrastructure"
+        ) "Wi-Fi ensureProfiles entry must default wifi.mode to infrastructure"
         ++ check (
           c.sops.secrets ? "wifi/Home Wi-Fi"
           && builtins.elem "NetworkManager-ensure-profiles.service" (
             c.sops.secrets."wifi/Home Wi-Fi".restartUnits or [ ]
           )
           && profiles.home-wifi.wifi-security ? psk
-        ) "ensureProfiles secret = wifi must auto-declare sops.secrets and inject psk"
+          && (profiles.home-wifi.wifi-security.psk-flags or null) == 0
+        ) "ensureProfiles secret = wifi must declare sops.secrets and inject system psk"
         ++ lib.optionals (profiles ? edunet) (
           check (
-            !(profiles.edunet.ipv4.dhcp-send-hostname or false)
-            && !(profiles.edunet.ipv6.dhcp-send-hostname or false)
-          ) "untrusted ensureProfiles entry must not enable DHCP hostname sending"
+            !(profiles.edunet ? ipv4) && !(profiles.edunet ? ipv6)
+          ) "untrusted ensureProfiles entry must not emit [ipv4]/[ipv6] hostname overrides"
           ++ check (
-            c.sops.secrets ? "802-1x/eduroam" && profiles.edunet."802-1x" ? password
-          ) "ensureProfiles secret = 802-1x must auto-declare sops.secrets and inject password"
+            c.sops.secrets ? "802-1x/eduroam"
+            && profiles.edunet."802-1x" ? password
+            && (profiles.edunet."802-1x".password-flags or null) == 0
+          ) "ensureProfiles secret = 802-1x must declare sops.secrets and inject password"
         )
       )
     )

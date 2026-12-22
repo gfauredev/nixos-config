@@ -54,7 +54,7 @@ in
         }:
         let
           isTrusted = profileTrusted options;
-          isLan = lib.elem config.connection.type [
+          isLan = lib.elem (config.connection.type or "") [
             "wifi"
             "802-11-wireless"
             "ethernet"
@@ -72,8 +72,16 @@ in
           # (freeform settings and declared options form one attrset). Sections left empty are dropped by nixpkgs
           config = {
             connection.uuid = lib.mkIf isTrusted (lib.mkDefault (profileUuid name));
-            ipv4.dhcp-send-hostname = lib.mkIf (isTrusted && isLan) (lib.mkDefault true);
-            ipv6.dhcp-send-hostname = lib.mkIf (isTrusted && isLan) (lib.mkDefault true);
+            # NetworkManager only auto-fills method=auto when [ipv4]/[ipv6] is absent; emitting
+            # dhcp-send-hostname creates those sections, so method must be present too
+            ipv4 = {
+              method = lib.mkIf (isTrusted && isLan) (lib.mkDefault "auto");
+              dhcp-send-hostname = lib.mkIf (isTrusted && isLan) (lib.mkDefault true);
+            };
+            ipv6 = {
+              method = lib.mkIf (isTrusted && isLan) (lib.mkDefault "auto");
+              dhcp-send-hostname = lib.mkIf (isTrusted && isLan) (lib.mkDefault true);
+            };
           };
         }
       )
