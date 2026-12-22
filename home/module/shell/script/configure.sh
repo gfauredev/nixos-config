@@ -21,7 +21,7 @@ CI_WORKFLOW="${CFG_CI_WORKFLOW:-ci.yml}"            # Workflow file name
 CI_TIMEOUT="${CFG_CI_TIMEOUT:-2700}"                # Max seconds to wait for a CI job (successful runs average 14 min)
 CI_MIN_DURATION="${CFG_CI_MIN_DURATION:-420}"       # Successful runs never take less, so no polling before then
 CI_START_TIMEOUT="${CFG_CI_START_TIMEOUT:-300}"     # Max seconds for a run to appear (none if only CI-ignored files changed)
-CI_JOB_PREFIX="Build "                              # Build job name: "Build ${{ matrix.name }}"
+CI_JOB_PREFIX="Build "                              # Build job name: "Build (<target>)" (or legacy "Build <target>")
 CI_PUSH_STEP="Push verified build output to Cachix" # Step name in the build job
 CI_DIR=""
 CI_SHA=""
@@ -700,7 +700,8 @@ ci_prepare() {
 # @param 1 CI build matrix name (nixos-hosts, home-hosts)
 ci_wait_job() {
   [ "$ci_wait" = true ] || return 0
-  ci_job="$CI_JOB_PREFIX$1"
+  ci_job="$CI_JOB_PREFIX($1)"
+  ci_job_legacy="$CI_JOB_PREFIX$1"
   ci_start=$(date +%s)
   ci_last=""
   # Few requests: a run appears seconds after the push, then its jobs are checked once a minute after
@@ -742,8 +743,8 @@ ci_wait_job() {
     if [ -n "$CI_RUN_ID" ]; then
       ci_jobs=$(ci_api "repos/$CI_REPO/actions/runs/$CI_RUN_ID/jobs?per_page=100" 2>/dev/null || true)
       # "<result>|<detail>": wait, done, nopush (job succeeded without pushing), fail
-      ci_info=$(printf '%s' "$ci_jobs" | jq -r --arg job "$ci_job" --arg push "$CI_PUSH_STEP" '
-        ([.jobs[] | select(.name == $job)][0]) as $j
+      ci_info=$(printf '%s' "$ci_jobs" | jq -r --arg job "$ci_job" --arg legacy "$ci_job_legacy" --arg push "$CI_PUSH_STEP" '
+        ([.jobs[] | select(.name == $job or .name == $legacy)][0]) as $j
         | if $j == null then
             ([.jobs[] | select(.conclusion != null and .conclusion != "success" and .conclusion != "skipped")][0]) as $f
             | if $f == null then "wait|waiting for the job to start"

@@ -1,3 +1,5 @@
+name: Mirror
+
 on:
   push:
     branches:
