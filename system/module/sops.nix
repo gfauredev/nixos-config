@@ -36,6 +36,8 @@ let
     builtins.seq subOpts.secret.value (
       if defs == [ ] then null else nmSecretType.merge [ "secret" ] defs
     );
+  # Public CA bundle, used to verify 802.1X servers unless the profile sets its institution's own ca-cert
+  publicCaBundle = "/etc/ssl/certs/ca-certificates.crt";
   profileMetas = options.networking.networkmanager.ensureProfiles.profiles.valueMeta.attrs or { };
   hasEnsureProfiles = config.networking.networkmanager.enable && profileMetas != { };
   # Deduplicated { name, var } entries for every ensureProfiles profile declaring `secret`
@@ -105,6 +107,9 @@ in
             "802-1x" = {
               password = lib.mkIf (hasSecret && kind == "802-1x") ("$" + secretVar);
               password-flags = lib.mkIf (hasSecret && kind == "802-1x") (lib.mkDefault 0);
+              # Without any CA, wpa_supplicant accepts every certificate (domain-suffix-match included, matched on a
+              # self-signed one): a rogue access point with the same SSID would collect the password
+              ca-cert = lib.mkIf (hasSecret && kind == "802-1x") (lib.mkDefault publicCaBundle);
             };
           };
         }
@@ -113,6 +118,23 @@ in
   };
 
   config = lib.mkMerge [
+    # Anyone can get a certificate from a public CA: the server name must be checked too
+    (lib.mkIf hasEnsureProfiles {
+      warnings = lib.concatLists (
+        lib.mapAttrsToList (
+          name: profile:
+          let
+            auth = profile."802-1x" or { };
+          in
+          lib.optional
+            (
+              (auth.ca-cert or null) == publicCaBundle
+              && !(auth ? domain-suffix-match || auth ? domain-match || auth ? altsubject-matches)
+            )
+            "NetworkManager profile ${name} trusts any public certificate as its 802.1X server: set 802-1x.domain-suffix-match, or 802-1x.ca-cert to your institution's CA"
+        ) config.networking.networkmanager.ensureProfiles.profiles
+      );
+    })
     # nixpkgs sets UMask = "0177" and runs `mkdir -p`, creating the directory 0600 (missing +x): ensure 0700 first
     (lib.mkIf hasEnsureProfiles {
       systemd.services.NetworkManager-ensure-profiles.script = lib.mkBefore ''
