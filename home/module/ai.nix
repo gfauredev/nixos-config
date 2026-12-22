@@ -67,6 +67,7 @@ let
     ];
     readOnlyPaths =
       roFiles "xdgConfig" [
+        "opencode/config.json" # Merged with the two others
         "opencode/opencode.json"
         "opencode/opencode.jsonc"
         "opencode/AGENTS.md"
@@ -80,7 +81,9 @@ let
           [
             "agent"
             "command"
+            "mode"
             "plugin"
+            "skill"
             "tool"
           ]
       );
@@ -110,8 +113,18 @@ let
       roFiles "home" [
         ".pi/agent/settings.json" # Also lists packages (extensions) to install
         ".pi/agent/AGENTS.md"
+        ".pi/agent/SYSTEM.md" # Replaces the system prompt, ignored while empty
+        ".pi/agent/APPEND_SYSTEM.md"
+      ]
+      ++ [
+        {
+          base = "home";
+          path = ".pi/agent/models.json"; # Provider URLs, API key commands
+          defaultContent = "{\"providers\":{}}\n"; # Required key
+        }
       ]
       ++ roDirs "home" [
+        ".pi/agent/AGENTS.override.md" # Read instead of AGENTS.md, even empty, but skipped when a directory
         ".pi/agent/extensions"
         ".pi/agent/skills"
         ".pi/agent/prompts"
@@ -138,10 +151,22 @@ let
       roFiles "home" [
         ".gemini/settings.json" # mcpServers, tool discovery commands…
         ".gemini/GEMINI.md"
+        ".gemini/AGENTS.md"
+        ".gemini/config/GEMINI.md"
+        ".gemini/config/AGENTS.md"
+        ".gemini/config/hooks.json"
+        ".gemini/config/mcp_config.json"
       ]
       ++ roDirs "home" [
         ".gemini/commands"
         ".gemini/extensions"
+        ".gemini/config/agents"
+        ".gemini/config/global_workflows"
+        ".gemini/config/plugins"
+        ".gemini/config/rules"
+        ".gemini/config/sidecars"
+        ".gemini/config/skills"
+        ".gemini/config/workflows"
       ];
     allow = [
       "*.googleapis.com"
@@ -197,6 +222,8 @@ let
         ".claude/skills"
         ".claude/plugins"
         ".claude/output-styles"
+        ".claude/rules" # Instructions, like CLAUDE.md
+        ".claude/workflows"
       ];
     allow = [
       "*.anthropic.com"
@@ -266,8 +293,11 @@ let
       roFiles "home" [
         ".codex/config.toml"
         ".codex/AGENTS.md"
+        ".codex/AGENTS.override.md" # Read instead of AGENTS.md unless empty
+        ".codex/hooks.json"
       ]
       ++ roDirs "home" [
+        ".codex/agents"
         ".codex/prompts"
         ".codex/rules"
         ".codex/skills"
