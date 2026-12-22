@@ -7,7 +7,6 @@
 let
   inherit (import ../../lib { inherit lib; }) readScript;
   trusted = config.trusted-networks;
-  hasEnsureProfiles = config.networking.networkmanager.ensureProfiles.profiles != { };
   ensureProfilesUnit = lib.optional (
     config.networking.networkmanager.ensureProfiles.profiles != { }
   ) "NetworkManager-ensure-profiles.service";
