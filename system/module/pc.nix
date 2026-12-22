@@ -8,6 +8,9 @@ let
   inherit (import ../../lib { inherit lib; }) readScript;
   trusted = config.trusted-networks;
   hasEnsureProfiles = config.networking.networkmanager.ensureProfiles.profiles != { };
+  ensureProfilesUnit = lib.optional (
+    config.networking.networkmanager.ensureProfiles.profiles != { }
+  ) "NetworkManager-ensure-profiles.service";
   ipv4Subnets = builtins.filter (s: !(lib.hasInfix ":" s)) trusted.subnets;
   ipv6Subnets = builtins.filter (lib.hasInfix ":") trusted.subnets;
   lanPortsTcp = if config.services.samba.enable then "{ 445, 22000 }" else "{ 22000 }"; # SMB3 (when enabled), Syncthing sync
@@ -282,7 +285,7 @@ in
             "NetworkManager.service"
             "nftables.service"
           ]
-          ++ lib.optional hasEnsureProfiles "NetworkManager-ensure-profiles.service"
+          ++ ensureProfilesUnit
           ++ resumeTargets;
           wantedBy = [ "multi-user.target" ] ++ resumeTargets;
           serviceConfig = {
@@ -294,10 +297,7 @@ in
       # profiles back in (router device names, <hostname>.lan DNS), reset any other profile to that default
       nm-trusted-hostname = lib.mkIf (trusted.uuids != [ ]) {
         description = "Send DHCP hostname only on trusted NetworkManager connections";
-        after = [
-          "NetworkManager.service"
-        ]
-        ++ lib.optional hasEnsureProfiles "NetworkManager-ensure-profiles.service";
+        after = [ "NetworkManager.service" ] ++ ensureProfilesUnit;
         wants = [ "NetworkManager.service" ];
         wantedBy = [ "multi-user.target" ];
         restartTriggers = [ trustedUuidsFile ];
