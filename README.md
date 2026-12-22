@@ -334,11 +334,12 @@ User passwords are stored encrypted with
 The public [`system/module/sops.nix`](./system/module/sops.nix) wires it once
 the private flake sets `secrets.sopsFile` for its hosts (as in
 [`private/flake.nix`](./private/flake.nix)), so private modules only declare
-their extra `sops.secrets`. A secret named `wifi/<connection.id>` (Wi-Fi PSK) or
-`802-1x/<connection.id>` (WPA-Enterprise or wired 802.1X password, e.g. eduroam)
-automatically becomes a system-owned secret of the NetworkManager
-`ensureProfiles` profile with that `connection.id` (see
-[`private/system/default.nix`](./private/system/default.nix)).
+their extra `sops.secrets`. Setting `secret = "wifi"` (Wi-Fi PSK) or
+`secret = "802-1x"` (WPA-Enterprise or wired 802.1X password, e.g. eduroam) on a
+NetworkManager `ensureProfiles` profile automatically declares
+`sops.secrets."<kind>/<connection.id>"` and injects it as a system-owned secret,
+while `trusted = true` adds its `connection.uuid` to `trusted-networks.uuids`
+(see [`private/system/default.nix`](./private/system/default.nix)).
 
 Homes get sops-nix too, via a **per-user** `secrets.sopsFile`
 (`secret/user/<user>.yaml`) and per-user module (`home/<user>.nix`) loaded in

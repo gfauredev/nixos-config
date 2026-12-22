@@ -287,12 +287,11 @@
                     {
                       filesystem.impermanence.enable = lib.mkForce true;
                       secrets.sopsFile = lib.mkOverride 900 ./private/secret/secret.yaml; # Example SOPS file
-                      # Automatic NetworkManager secrets from `<kind>/<connection.id>` (system/module/sops.nix)
-                      sops.secrets."wifi/Home Wi-Fi" = { };
-                      sops.secrets."802-1x/eduroam" = { };
+                      # Automatic NetworkManager secrets via per-profile `secret` (system/module/sops.nix)
                       networking.networkmanager.ensureProfiles.profiles = {
                         home-wifi = {
                           trusted = true;
+                          secret = "wifi";
                           connection = {
                             id = "Home Wi-Fi";
                             type = "wifi";
@@ -300,6 +299,7 @@
                           wifi.ssid = "Home Wi-Fi";
                         };
                         edunet = {
+                          secret = "802-1x";
                           connection = {
                             id = "eduroam";
                             type = "wifi";
