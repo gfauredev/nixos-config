@@ -26,20 +26,17 @@ in
     # interfaces = [ "tailscale0" ]; # Non-NM trusted mesh tunnels only (avoid commercial VPNs like wg0)
   };
 
-  # Network secrets: add them with `sops secret/secret.yaml` and declare each as `<kind>/<connection.id>`, where the
-  # id is exactly the profile's connection.id. system/module/sops.nix (public) then sets it as the profile's
-  # system-owned secret, so NetworkManager never prompts for it. Never set psk, password or environmentFiles here:
-  # - `wifi/<id>` (YAML `wifi: { "Home Wi-Fi": <psk> }`): wifi-security.psk, key-mgmt defaults to wpa-psk
-  # - `802-1x/<id>` (YAML `802-1x: { eduroam: <password> }`): 802-1x.password (WPA-Enterprise or wired 802.1X),
+  # Network secrets: add them with `sops secret/secret.yaml` and set `secret = "wifi"` or `secret = "802-1x"`
+  # on the ensureProfiles profile (system/module/sops.nix auto-declares `sops.secrets."<kind>/<connection.id>"`
+  # and injects it as a system-owned secret, so NetworkManager never prompts for it; never set psk/password here):
+  # - `secret = "wifi"` (YAML `wifi: { "Home Wi-Fi": <psk> }`): wifi-security.psk, key-mgmt defaults to wpa-psk
+  # - `secret = "802-1x"` (YAML `802-1x: { eduroam: <password> }`): 802-1x.password (WPA-Enterprise or wired 802.1X),
   #   Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth, ca-cert… stay in the profile
   # Guarded on secrets.sopsFile != null because the live ISO sets no secrets.sopsFile
-  sops.secrets = lib.mkIf (config.secrets.sopsFile != null) {
-    "wifi/Home Wi-Fi" = { };
-    "802-1x/eduroam" = { };
-  };
   networking.networkmanager.ensureProfiles.profiles = lib.mkIf (config.secrets.sopsFile != null) {
     home-wifi = {
       trusted = true; # Auto-assigns a stable UUID (or reuses connection.uuid) and adds it to trusted-networks.uuids
+      secret = "wifi"; # Auto-declares sops.secrets."wifi/Home Wi-Fi" and injects wifi-security.psk
       connection = {
         id = "Home Wi-Fi";
         type = "wifi";
@@ -47,6 +44,7 @@ in
       wifi.ssid = "Home Wi-Fi";
     };
     eduroam = {
+      secret = "802-1x"; # Auto-declares sops.secrets."802-1x/eduroam" and injects 802-1x.password
       connection = {
         id = "eduroam";
         type = "wifi";

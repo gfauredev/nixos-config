@@ -56,9 +56,9 @@ check (
       inherit (c.networking.networkmanager.ensureProfiles) profiles;
     in
     lib.optionals (profiles != { }) (
-      check (lib.all (p: !(p ? trusted)) (
+      check (lib.all (p: !(p ? trusted) && !(p ? secret)) (
         lib.attrValues profiles
-      )) "ensureProfiles must strip trusted before INI generation"
+      )) "ensureProfiles must strip trusted and secret before INI generation"
       ++ lib.optionals (hostName == "griffin-impermanence" && profiles ? home-wifi) (
         check (
           profiles.home-wifi.connection ? uuid
@@ -68,11 +68,21 @@ check (
           (profiles.home-wifi.ipv4.dhcp-send-hostname or false) == true
           && (profiles.home-wifi.ipv6.dhcp-send-hostname or false) == true
         ) "trusted LAN ensureProfiles entry must enable DHCP hostname sending"
+        ++ check (
+          c.sops.secrets ? "wifi/Home Wi-Fi"
+          && builtins.elem "NetworkManager-ensure-profiles.service" (
+            c.sops.secrets."wifi/Home Wi-Fi".restartUnits or [ ]
+          )
+          && profiles.home-wifi.wifi-security ? psk
+        ) "ensureProfiles secret = wifi must auto-declare sops.secrets and inject psk"
         ++ lib.optionals (profiles ? edunet) (
           check (
             !(profiles.edunet.ipv4.dhcp-send-hostname or false)
             && !(profiles.edunet.ipv6.dhcp-send-hostname or false)
           ) "untrusted ensureProfiles entry must not enable DHCP hostname sending"
+          ++ check (
+            c.sops.secrets ? "802-1x/eduroam" && profiles.edunet."802-1x" ? password
+          ) "ensureProfiles secret = 802-1x must auto-declare sops.secrets and inject password"
         )
       )
     )

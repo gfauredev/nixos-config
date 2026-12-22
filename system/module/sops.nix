@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   ...
 }: # Encrypted secrets provisioning via sops-nix (user passwords, network secrets…), active when secrets.sopsFile is set
 let
@@ -11,11 +12,11 @@ let
   ageKeyPath = "${lib.optionalString imp.enable imp.persistPath}/var/lib/sops-nix/key.txt";
   userNames = builtins.attrNames config.user-def.users;
 
-  # NetworkManager secrets: a `sops.secrets."<prefix>/<connection.id>"` declared by a private module becomes a
-  # system-owned secret of the ensureProfiles profile with that connection.id, so no secret agent is ever asked.
-  # NetworkManager-ensure-profiles reads it from its sops-nix file (tmpfs) and substitutes it into the profile it
-  # writes to /run/NetworkManager/system-connections (tmpfs, 0600). The prefix names the setting, as a profile
-  # can't tell its own settings apart from the ones defined here without infinite recursion
+  # NetworkManager secrets: setting `secret = "wifi"` or `secret = "802-1x"` on an ensureProfiles profile
+  # auto-declares `sops.secrets."<kind>/<connection.id>"` (manual `sops.secrets` declarations still work too)
+  # and injects it as a system-owned secret so NetworkManager never prompts for it.
+  # NetworkManager-ensure-profiles reads it from its sops-nix file (tmpfs) and substitutes it into the profile
+  # it writes to /run/NetworkManager/system-connections (tmpfs, 0600).
   nmSecretKinds = {
     wifi = {
       section = "wifi-security";
@@ -28,9 +29,33 @@ let
       key-mgmt = "wpa-eap";
     };
   };
+  nmSecretType = lib.types.nullOr (lib.types.enum (lib.attrNames nmSecretKinds));
+  # Resolve the raw `secret` option before `apply = _: { }` strips it from the profile attrset
+  # (nixpkgs' ensureProfiles.profiles applies `filterAttrsRecursive (_: v: v != { })`, removing empty `{ }`
+  # so `secret` never reaches `pkgs.formats.ini` / NetworkManager's `.nmconnection` keyfile).
+  profileSecret =
+    subOpts:
+    let
+      defs = subOpts.secret.definitionsWithLocations;
+    in
+    builtins.seq subOpts.secret.value (
+      if defs == [ ] then null else nmSecretType.merge [ "secret" ] defs
+    );
+  profileMetas = options.networking.networkmanager.ensureProfiles.profiles.valueMeta.attrs or { };
   profileIds = lib.mapAttrsToList (
-    _: profile: profile.connection.id
-  ) config.networking.networkmanager.ensureProfiles.profiles;
+    _: subMeta: subMeta.configuration.config.connection.id
+  ) profileMetas;
+  profileSecretNames = lib.unique (
+    lib.concatLists (
+      lib.mapAttrsToList (
+        _: subMeta:
+        let
+          kind = profileSecret subMeta.configuration.options;
+        in
+        lib.optional (kind != null) "${kind}/${subMeta.configuration.config.connection.id}"
+      ) profileMetas
+    )
+  );
   # { kind, id, name, var } for each NetworkManager secret declared (whether a profile matches it or not)
   nmSecrets = lib.optionals sopsEnabled (
     lib.concatMap (
@@ -72,6 +97,12 @@ in
               lib.optionalString (eap != null && isWifi) nmSecretKinds."802-1x".key-mgmt;
         in
         {
+          options.secret = lib.mkOption {
+            type = nmSecretType;
+            default = null;
+            apply = _: { };
+            description = "SOPS secret kind for this profile (\"wifi\" or \"802-1x\"); auto-declares sops.secrets.\"<kind>/<connection.id>\"";
+          };
           # mkIf on each key, not on sections: section names must be known without reading connection.id
           # (freeform settings and declared options form one attrset). Sections left empty are dropped by nixpkgs
           config = {
@@ -115,6 +146,10 @@ in
             neededForUsers = true;
           };
         }) userNames
+        ++ map (name: {
+          inherit name;
+          value = { };
+        }) profileSecretNames
       );
     };
 
