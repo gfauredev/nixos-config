@@ -49,8 +49,29 @@ jobs:
           name: gfauredev
           skipPush: true
 
-      - name: Run flake checks (nixfmt, statix, deadnix, shellcheck, trivy-secrets, audit-*, evals)
-        run: nix flake check --show-trace
+      - name: Run flake checks (linters, workflows, audits, evals; no IFD)
+        run: nix flake check --option allow-import-from-derivation false --show-trace
+
+  scan:
+    name: Security & quality scans
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Configure Cachix (read-only)
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: gfauredev
+          skipPush: true
 
       - name: Run Trivy config & secret scan (with live checks bundle)
         run: |
@@ -64,17 +85,16 @@ jobs:
 
   build:
     name: Build ${{ matrix.name }} # Job name waited for by `cfg ci` (home/module/shell/script/configure.sh)
-    needs: check
+    needs: [check, scan]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         # Group targets by shared closure family to avoid compiling shared derivations
-        # redundantly across runners while keeping the 3 independent closures parallel.
+        # redundantly across runners while keeping the 2 independent closures parallel.
         include:
           - name: nixos-hosts
           - name: home-hosts
-          - name: live-iso
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,9 +114,11 @@ jobs:
           skipPush: true
 
       - name: Resolve targets and build ${{ matrix.name }}
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
         run: |
           set -euo pipefail
-          case "${{ matrix.name }}" in
+          case "$MATRIX_NAME" in
             nixos-hosts)
               mapfile -t attrs < <(
                 nix eval --json .#nixosConfigurations --apply '
@@ -114,35 +136,45 @@ jobs:
               )
               attrs+=(".#devShells.x86_64-linux.default")
               ;;
-            live-iso)
-              attrs=(".#packages.x86_64-linux.default")
-              ;;
           esac
           printf 'Building targets:\n'
           printf '  %s\n' "${attrs[@]}"
           nix build --no-link --print-out-paths "${attrs[@]}" > /tmp/built-paths.txt
 
-      - name: Report disk usage
+      - name: Report closure sizes and disk usage
         # Hosted runners start with ~87 GB free on / (largest closure unpacks ~28 GiB), so no cleanup step is needed
         if: always()
-        run: df -h /
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          df -h /
+          if [ -s /tmp/built-paths.txt ]; then
+            mapfile -t paths < /tmp/built-paths.txt
+            {
+              echo "### Closure Sizes ($MATRIX_NAME)"
+              echo '```'
+              nix path-info -Sh "${paths[@]}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Run Vulnix CVE audit on built closure (advisory)
-        if: matrix.name != 'live-iso'
         continue-on-error: true
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
         run: |
           set -euo pipefail
           mapfile -t paths < /tmp/built-paths.txt
           {
-            echo "### Vulnix CVE Report (${{ matrix.name }})"
+            echo "### Vulnix CVE Report ($MATRIX_NAME)"
             echo '```'
             nix run .#vulnix -- "${paths[@]}" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push verified build output to Cachix # Step name waited for by `cfg ci`
-        # Skip live-iso (~1.8 GiB per commit) so it does not evict cached host/home derivations from Cachix storage
-        if: matrix.name != 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
@@ -151,84 +183,3 @@ jobs:
           else
             echo "CACHIX_AUTH_TOKEN not set; skipping Cachix push"
           fi
-
-      - name: Stage Live ISO artifact
-        if: matrix.name == 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        run: |
-          mkdir -p /tmp/live-iso-release
-          iso_out=$(head -n1 /tmp/built-paths.txt)
-          cp "$iso_out"/iso/*.iso /tmp/live-iso-release/nixos-live-x86_64.iso
-          (cd /tmp/live-iso-release && sha256sum nixos-live-x86_64.iso > SHA256SUMS)
-
-      - name: Upload Live ISO artifact for release job
-        if: matrix.name == 'live-iso' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: live-iso
-          path: /tmp/live-iso-release/
-          retention-days: 1
-          compression-level: 0 # ISO is already squashfs-compressed: zlib only burns CPU time
-
-  release-live-iso:
-    name: Publish Live ISO Release
-    needs: [check, build]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download Live ISO artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: live-iso
-          path: /tmp/live-iso-release
-
-      - name: Attest Live ISO build provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: |
-            /tmp/live-iso-release/nixos-live-x86_64.iso
-            /tmp/live-iso-release/SHA256SUMS
-
-      - name: Publish immutable Live ISO GitHub Release and retain last 3
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          COMMIT_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          short_sha="${COMMIT_SHA:0:7}"
-          tag="live-iso-$(date -u +%Y%m%d-%H%M%S)-${short_sha}"
-          notes=$(cat <<EOF
-          Automated Live NixOS installer ISO built from commit \`${COMMIT_SHA}\` after all flake checks and system/home builds passed.
-
-          Verify integrity with \`sha256sum -c SHA256SUMS\` and provenance with \`gh attestation verify nixos-live-x86_64.iso -R ${REPO}\`.
-          EOF
-          )
-
-          # Immutable releases lock assets and tags on publish: with assets given, gh creates a draft,
-          # uploads them, then publishes; delete the draft if any of that fails
-          published=0
-          trap '[ "$published" -eq 1 ] || gh release delete "$tag" --repo "$REPO" --yes >/dev/null 2>&1 || true' EXIT
-          gh release create "$tag" \
-            /tmp/live-iso-release/nixos-live-x86_64.iso \
-            /tmp/live-iso-release/SHA256SUMS \
-            --repo "$REPO" \
-            --target "$COMMIT_SHA" \
-            --title "Live NixOS ISO (${tag#live-iso-})" \
-            --notes "$notes" \
-            --latest
-          published=1
-
-          # Keep only the 3 most recent published live-iso-* releases and clean up older releases/tags
-          mapfile -t old_tags < <(
-            gh release list --repo "$REPO" --limit 100 --json tagName,isDraft,createdAt \
-              --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("live-iso-")))] | sort_by(.createdAt) | reverse | .[3:][].tagName'
-          )
-          for old_tag in "${old_tags[@]}"; do
-            [ -n "$old_tag" ] || continue
-            echo "Pruning old Live ISO release: $old_tag"
-            gh release delete "$old_tag" --repo "$REPO" --yes --cleanup-tag
-          done
