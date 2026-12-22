@@ -404,6 +404,21 @@
                 --cache-dir "$TMPDIR/trivy-cache" --exit-code 1 ${allSrc}
               touch $out
             '';
+            # Real harper-ls behind the filter wrapping it in Helix (home/module/editor/helix)
+            harper-lang-filter =
+              pkgs.runCommand "check-harper-lang-filter"
+                {
+                  nativeBuildInputs = [
+                    pkgs.harper
+                    pkgs.python3
+                    (import ./lib/scripts.nix { inherit lib pkgs; }).harperLangFilter
+                  ];
+                }
+                ''
+                  export HOME="$TMPDIR"
+                  timeout 120 python3 ${./check/harper-lang-filter.py}
+                  touch $out
+                '';
           }
           # GitHub Actions security & syntax audits (template injection, permissions, invalid expressions, embedded shellcheck)
           // lib.optionalAttrs (builtins.pathExists (root + "/.github/workflows")) {

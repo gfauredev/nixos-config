@@ -7,6 +7,7 @@
 }:
 let
   inherit (import ../../../../lib { inherit lib; }) readScript;
+  inherit (import ../../../../lib/scripts.nix { inherit lib pkgs; }) harperLangFilter;
   hx-blame = pkgs.writeShellApplication {
     name = "hx-blame";
     runtimeInputs = [
@@ -47,6 +48,7 @@ in
     package = pkgs-unstable.helix; # Bleeding edge features wanted
     defaultEditor = true;
     extraPackages = config.editor.commonPackages ++ [
+      harperLangFilter
       hx-blame
       hx-ltex
       hx-open-latest-pdf
@@ -381,8 +383,12 @@ in
           ];
         };
         harper = {
-          command = "harper-ls";
-          args = [ "--stdio" ];
+          # Skip Markdown marked as non-English (`lang: fr` front matter, file.fr.md…), Harper only knows English
+          command = "harper-lang-filter";
+          args = [
+            "harper-ls"
+            "--stdio"
+          ];
         };
         ltex = {
           # Disable for the rest of the document with a comment like below

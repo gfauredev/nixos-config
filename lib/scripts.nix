@@ -42,6 +42,11 @@ in
     text = readScript ../home/module/shell/script/usb.sh;
   };
 
+  # Wraps harper-ls to skip non-English Markdown, by front matter or file name
+  harperLangFilter = pkgs.writers.writePython3Bin "harper-lang-filter" {
+    flakeIgnore = [ "E501" ]; # Long lines
+  } (builtins.readFile ../home/module/editor/helix/script/harper-lang-filter.py);
+
   release = pkgs.writeShellApplication {
     name = "release";
     runtimeInputs = with pkgs; [
