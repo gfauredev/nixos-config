@@ -309,6 +309,7 @@
                             eap = "ttls";
                             identity = "user@example.edu";
                             phase2-auth = "pap";
+                            domain-suffix-match = "example.edu";
                           };
                         };
                       };

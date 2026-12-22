@@ -131,6 +131,9 @@ check (
             && profiles.edunet."802-1x" ? password
             && (profiles.edunet."802-1x".password-flags or null) == 0
           ) "ensureProfiles secret = 802-1x must declare sops.secrets and inject password"
+          ++ check (
+            (profiles.edunet."802-1x".ca-cert or "") != ""
+          ) "ensureProfiles secret = 802-1x must verify the server certificate (ca-cert)"
         )
       )
     )

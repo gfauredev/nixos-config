@@ -24,7 +24,8 @@ in
   # - `secret = "wifi"` (YAML `wifi: { "Home Wi-Fi": <psk> }`): declares `sops.secrets."wifi/<connection.id>"`
   #   and injects `wifi-security.psk` (system-owned; key-mgmt defaults to wpa-psk)
   # - `secret = "802-1x"` (YAML `802-1x: { eduroam: <password> }`): declares `sops.secrets."802-1x/<connection.id>"`
-  #   and injects `802-1x.password` (Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth, ca-cert… stay here)
+  #   and injects `802-1x.password` (Wi-Fi key-mgmt defaults to wpa-eap; eap, identity, phase2-auth… stay here;
+  #   ca-cert defaults to the public CA bundle, so set domain-suffix-match, or your institution's own ca-cert)
   # Guarded on secrets.sopsFile != null because the live ISO sets no secrets.sopsFile
   networking.networkmanager.ensureProfiles.profiles = lib.mkIf (config.secrets.sopsFile != null) {
     home-wifi = {
@@ -48,8 +49,8 @@ in
         identity = "user@example.edu";
         anonymous-identity = "anonymous@example.edu";
         phase2-auth = "pap";
-        # ca-cert = "${./eduroam-ca.pem}"; # Add your institution's CA bundle next to this file
-        domain-suffix-match = "example.edu";
+        # ca-cert = "${./eduroam-ca.pem}"; # If your institution's server certificate isn't signed by a public CA
+        domain-suffix-match = "example.edu"; # Required with a public CA, else any of its certificates is accepted
       };
     };
   };
