@@ -13,6 +13,11 @@ ENGLISH = {
     "file:///t/en.md": f"---\ntitle: é\nlang: en-GB\n---\n\n{BAD}",
     "file:///t/override.fr.md": f"---\nlang: en\n---\n\n{BAD}",
     "file:///t/nested.md": f"---\nparams:\n  lang: fr\n---\n\n{BAD}",
+    "file:///t/comment-en.md": f"<!-- LTeX: language=en-GB -->\n\n{BAD}",
+    "file:///t/comment-other.md": f"<!-- languages: fr, no language -->\n\n{BAD}",
+    "file:///t/prose.md": f"Set language=fr here.\n\n{BAD}",
+    "file:///t/fence.md": f"```html\n<!-- language=fr -->\n```\n\n{BAD}",
+    "file:///t/code.md": f"Write `<!-- language=fr -->` here.\n\n{BAD}",
     "file:///t/body.md": f"{BAD}\n---\n\nlang: fr\n\n---\n",
 }
 FOREIGN = {
@@ -25,6 +30,13 @@ FOREIGN = {
     "file:///t/crlf.md": f"---\r\nlang: fr\r\n---\r\n\r\n{BAD}",
     "file:///t/list.md": f"---\nlang: [fr, en]\n---\n\n{BAD}",
     "file:///t/toml.md": f"+++\nlanguage = 'de'\n+++\n\n{BAD}",
+    "file:///t/comment.md": f"<!-- LTeX: language=fr-FR -->\n\n{BAD}",
+    "file:///t/comment-spaces.md": f"{BAD}\n<!--\n  Language \t:\t fr\n-->\n",
+    "file:///t/comment-second.md": f"<!-- language=en -->\n\n{BAD}\n<!-- language=de -->\n",
+    "file:///t/comment-link.md": f"[comment]: <> (LTeX: language=fr)\n\n{BAD}",
+    "file:///t/comment-slashes.md": f"[//]: # (language: fr)\n\n{BAD}",
+    "file:///t/comment-after-code.md": f"```\ncode\n```\n\n<!-- language=fr -->\n\n{BAD}",
+    "file:///t/comment-override.en.md": f"---\nlang: en\n---\n\n<!-- language: fr -->\n\n{BAD}",
     "file:///t/override.en.md": f"---\nlang: fr\n---\n\n{BAD}",
 }
 

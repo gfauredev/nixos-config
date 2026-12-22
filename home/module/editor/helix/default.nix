@@ -383,7 +383,7 @@ in
           ];
         };
         harper = {
-          # Skip Markdown marked as non-English (`lang: fr` front matter, file.fr.md…), Harper only knows English
+          # Skip Markdown marked as non-English (`lang: fr` front matter, `language=fr` comment, file.fr.md…), Harper only knows English
           command = "harper-lang-filter";
           args = [
             "harper-ls"

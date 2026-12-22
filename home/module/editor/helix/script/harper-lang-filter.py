@@ -5,6 +5,8 @@ Usage: harper-lang-filter harper-ls --stdio
 Sits on the language server's stdin only (its stdout is inherited untouched)
 and blanks the text of Markdown documents whose language is not English, so
 that no diagnostics are published for them. The language comes from, in order:
+- a comment anywhere setting a non-English `language`, such as LTeX's magic
+  comments: <!-- LTeX: language=fr-FR -->, [comment]: <> (language: fr)
 - a `lang` or `language` key in the YAML (---) or TOML (+++) front matter
 - an ISO 639-1 code before the extension: file.fr.md, file.pt-BR.md
 Unmarked documents are considered English.
@@ -38,10 +40,30 @@ LANG_KEY = re.compile(
     r"""^(["']?)lang(?:uage)?\1[ \t]*[:=][ \t]*\[?[ \t]*["']?([a-z][\w-]*)""",
     re.I | re.M,
 )
+# Code is matched first, to skip the comments it shows as examples
+COMMENT = re.compile(
+    r"""^[ ]{0,3}(?P<fence>`{3,}|~{3,}).*?(?:^[ ]{0,3}(?P=fence)|\Z)
+    |(?P<ticks>`+)[^`\n]+(?P=ticks)
+    |<!--(?P<html>.*?)(?:-->|\Z)
+    |^[ ]{0,3}\[(?://|comment)\]:[ \t]*(?:\#|<>)(?P<link>[^\n]*)""",
+    re.I | re.M | re.S | re.X,
+)
+COMMENT_LANG = re.compile(r"""\blanguage[ \t]*[:=][ \t]*["']?([a-z][\w-]*)""", re.I)
+
+
+def comment_languages(text):
+    """Yield the lowercase languages set in the comments of a document."""
+    for comment in COMMENT.finditer(text):
+        content = comment["html"] or comment["link"] or ""
+        for lang in COMMENT_LANG.finditer(content):
+            yield lang[1].lower()
 
 
 def language(uri, text):
     """Return the lowercase language a document is marked with, or None."""
+    for lang in comment_languages(text):
+        if not lang.startswith("en"):
+            return lang
     front_matter = FRONT_MATTER.match(text)
     key = front_matter and LANG_KEY.search(front_matter[2])
     if key:
