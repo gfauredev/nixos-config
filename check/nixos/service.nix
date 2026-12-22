@@ -68,18 +68,57 @@ lib.optionals (!isLive) (
         "Autobrr must be denied AF_UNIX so host resolvers (nscd, resolved) cannot leak DNS outside the VPN"
   )
   ++ lib.optionals c.services.languagetool.enable (
+    let
+      ltCfg = c.systemd.services.languagetool.serviceConfig;
+    in
     check (!c.services.languagetool.public) "LanguageTool must not be public"
     ++ check (
-      (c.systemd.services.languagetool.serviceConfig.IPAddressDeny or "") == "any"
-    ) "LanguageTool must set IPAddressDeny = any"
+      (c.services.languagetool.allowOrigin or null) != "*"
+    ) "LanguageTool must not allow wildcard CORS (*)"
+    ++ check ((ltCfg.IPAddressDeny or "") == "any") "LanguageTool must set IPAddressDeny = any"
+    ++ check ((ltCfg.NoNewPrivileges or false) == true) "LanguageTool must set NoNewPrivileges = true"
+    ++ check ((ltCfg.ProtectSystem or false) == "strict") "LanguageTool must set ProtectSystem = strict"
     ++ check (
-      (c.systemd.services.languagetool.serviceConfig.RestrictNamespaces or false) == true
+      (ltCfg.RestrictNamespaces or false) == true
     ) "LanguageTool must enforce RestrictNamespaces = true"
+    ++ lib.optionals (!c.isServer) (
+      check (
+        (c.systemd.services.languagetool.wantedBy or [ ]) == [ ]
+      ) "LanguageTool must stay on-demand (not started at boot) on PCs"
+    )
   )
   ++ lib.optionals c.services.caddy.enable (
+    let
+      caddyCfg = c.systemd.services.caddy.serviceConfig;
+    in
+    check ((caddyCfg.IPAddressDeny or "") == "any") "Caddy local proxy must set IPAddressDeny = any"
+    ++ check ((caddyCfg.NoNewPrivileges or false) == true) "Caddy must set NoNewPrivileges = true"
+    ++ check ((caddyCfg.ProtectSystem or false) == "strict") "Caddy must set ProtectSystem = strict"
+    ++ check ((caddyCfg.StateDirectoryMode or "") == "0700") "Caddy must set StateDirectoryMode = 0700"
+    ++ lib.optionals (!c.isServer) (
+      check (
+        (c.systemd.services.caddy.wantedBy or [ ]) == [ ]
+      ) "Caddy must stay on-demand (not started at boot) on PCs"
+    )
+  )
+  ++ lib.optionals (c.services.actual.enable or false) (
+    let
+      actualCfg = c.systemd.services.actual.serviceConfig;
+    in
     check (
-      (c.systemd.services.caddy.serviceConfig.IPAddressDeny or "") == "any"
-    ) "Caddy local proxy must set IPAddressDeny = any"
+      (c.services.actual.settings.hostname or "") == "127.0.0.1"
+    ) "Actual Budget must bind strictly to 127.0.0.1"
+    ++ check (
+      (actualCfg.NoNewPrivileges or false) == true
+    ) "Actual Budget must set NoNewPrivileges = true"
+    ++ check (
+      (actualCfg.RestrictNamespaces or false) == true
+    ) "Actual Budget must set RestrictNamespaces = true"
+    ++ lib.optionals (!c.isServer) (
+      check (
+        (c.systemd.services.actual.wantedBy or [ ]) == [ ]
+      ) "Actual Budget must stay on-demand (not started at boot) on PCs"
+    )
   )
   ++ lib.optionals (c.services.nym-vpnd.enable or false) (
     let

@@ -47,8 +47,7 @@ if [ ! -e /btrfs_tmp/persist/.impermanence-seeded ]; then
       var/lib/systemd/coredump \
       var/lib/systemd/rfkill \
       var/lib/systemd/timers \
-      var/lib/upower
-    do
+      var/lib/upower; do
       src="/btrfs_tmp/root/$rel"
       dst="/btrfs_tmp/persist/$rel"
       if [ -e "$src" ] && [ ! -e "$dst" ]; then

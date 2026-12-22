@@ -16,4 +16,17 @@ lib.optionals (!isLive) (
   ++ check (
     c.programs.nh.enable && c.programs.nh.clean.enable && !c.nix.gc.automatic
   ) "machines must enable programs.nh with nh clean replacing nix.gc.automatic"
+  ++ check c.nix.optimise.automatic "machines must enable scheduled nix.optimise.automatic"
+  ++ check (
+    (c.nix.daemonCPUSchedPolicy or "") == "idle" && (c.nix.daemonIOSchedClass or "") == "idle"
+  ) "nix-daemon must run with idle CPU and IO scheduling policies"
+  ++ check (
+    (c.systemd.services.nix-daemon.serviceConfig.OOMScoreAdjust or 0) >= 500
+  ) "nix-daemon must set OOMScoreAdjust >= 500 so builds yield to interactive apps"
+  ++ check (
+    (c.nix.settings.build-dir or "") == "/nix/var/nix/builds"
+  ) "nix.settings.build-dir must stay on /nix/var/nix/builds (off noexec /tmp)"
+  ++ check (
+    (c.systemd.services.nh-clean.serviceConfig.Nice or 0) == 19
+  ) "nh-clean.service must run at Nice = 19"
 )

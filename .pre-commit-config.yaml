@@ -57,3 +57,9 @@ repos:
         language: system
         files: '\.bash$'
         exclude: *submodules
+      - id: shfmt
+        name: shfmt
+        entry: shfmt -i 2 -d
+        language: system
+        files: '\.(sh|bash)$'
+        exclude: *submodules
