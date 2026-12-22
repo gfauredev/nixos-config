@@ -373,7 +373,7 @@
             # Declarative configuration audits, one flake check per semantic module (check/nixos, check/home)
             audits = import ./check { inherit lib pkgs; } {
               nixosConfigs = systemNixosConfigs // syntheticNixosConfigs;
-              homeConfigs = systemHomeConfigs;
+              homeConfigs = systemHomeConfigs // syntheticHomeConfigs;
             };
           in
           {
@@ -384,6 +384,10 @@
             shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
               find ${shSrc} -name '*.sh' -print0 | xargs -0 -r shellcheck -s sh
               find ${shSrc} -name '*.bash' -print0 | xargs -0 -r shellcheck -s bash
+              touch $out
+            '';
+            shfmt = pkgs.runCommand "check-shfmt" { nativeBuildInputs = [ pkgs.shfmt ]; } ''
+              find ${shSrc} \( -name '*.sh' -o -name '*.bash' \) -print0 | xargs -0 -r shfmt -i 2 -d
               touch $out
             '';
             statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
@@ -400,7 +404,7 @@
               touch $out
             '';
           }
-          # GitHub Actions security audit (template injection, credential persistence, excessive permissions…)
+          # GitHub Actions security & syntax audits (template injection, permissions, invalid expressions, embedded shellcheck)
           // lib.optionalAttrs (builtins.pathExists (root + "/.github/workflows")) {
             zizmor = pkgs.runCommand "check-zizmor" { nativeBuildInputs = [ pkgs.zizmor ]; } ''
               mkdir -p repo/.github # zizmor only collects workflows from a repository-shaped tree
@@ -408,6 +412,100 @@
               zizmor --offline --no-progress repo
               touch $out
             '';
+            actionlint =
+              pkgs.runCommand "check-actionlint"
+                {
+                  nativeBuildInputs = [
+                    pkgs.actionlint
+                    pkgs.shellcheck
+                  ];
+                }
+                ''
+                  mkdir -p repo/.github
+                  cp -r ${root + "/.github/workflows"} repo/.github/workflows
+                  (cd repo && actionlint)
+                  touch $out
+                '';
+          }
+          # Prevent accidental duplicate nixpkgs instances in flake.lock (missing `.follows`)
+          // lib.optionalAttrs (builtins.pathExists (root + "/flake.lock")) {
+            flake-lock = pkgs.runCommand "check-flake-lock" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              dups=$(jq -r '
+                (.nodes.root.inputs | [.. | strings] | unique) as $rootRefs
+                | .nodes
+                | to_entries[]
+                | select(.value.original.repo == "nixpkgs" and ((.key as $k | $rootRefs | index($k)) == null))
+                | .key
+              ' ${root + "/flake.lock"})
+              if [ -n "$dups" ]; then
+                printf 'Duplicate un-followed nixpkgs nodes in flake.lock:\n%s\n' "$dups" >&2
+                exit 1
+              fi
+              touch $out
+            '';
+          }
+          # Unit tests for the SemVer release tagging script
+          // lib.optionalAttrs (builtins.pathExists (root + "/home/module/shell/script/release.sh")) {
+            release-script =
+              pkgs.runCommand "check-release-script"
+                {
+                  nativeBuildInputs = [
+                    pkgs.coreutils
+                    pkgs.git
+                    pkgs.gnugrep
+                  ];
+                }
+                ''
+                  set -eu
+                  rel=${root + "/home/module/shell/script/release.sh"}
+                  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
+                  export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+
+                  for c in "fix: init|v0.0.1" "feat: init|v0.1.0" "feat(scope)!: init|v1.0.0"; do
+                    msg=''${c%|*}
+                    want=''${c#*|}
+                    d="$TMPDIR/init-$want"
+                    git init -q "$d"
+                    git -C "$d" commit -q --allow-empty -m "$msg"
+                    got=$(sh "$rel" -C "$d" --dry-run)
+                    [ "$got" = "$want" ] || { echo "FAIL init $msg: got $got want $want" >&2; exit 1; }
+                  done
+
+                  r="$TMPDIR/prog"
+                  git init -q "$r"
+                  git -C "$r" commit -q --allow-empty -m "feat: start"
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.1.0" ]
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD | wc -l)" -eq 1 ]
+
+                  git -C "$r" tag live-iso-20261222-195327-deadbee
+                  git -C "$r" commit -q --allow-empty -m "style: bare names"
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.1.1" ]
+
+                  git -C "$r" commit -q --allow-empty -m "feat(sops): secret option"
+                  git -C "$r" commit -q --allow-empty -m "fix: typo"
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.2.0" ]
+
+                  git -C "$r" tag -a v0.9.0 -m v0.9.0
+                  git -C "$r" tag -a v0.10.0 -m v0.10.0
+                  git -C "$r" commit -q --allow-empty -m "docs: readme"
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.10.1" ]
+
+                  git -C "$r" commit -q --allow-empty -m "refactor(sops)!: rename"
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD)" = "v1.0.0" ]
+
+                  git -C "$r" commit -q --allow-empty -m "chore: drop legacy" -m "BREAKING CHANGE: removed"
+                  sh "$rel" -C "$r"
+                  [ "$(git -C "$r" tag --points-at HEAD)" = "v2.0.0" ]
+                  [ "$(git -C "$r" cat-file -t v2.0.0)" = "tag" ]
+
+                  touch $out
+                '';
           }
           // audits
           // nixosEvals
@@ -489,6 +587,8 @@
               pre-commit # Git hook runner (.pre-commit-config.yaml, installed by shellHook below)
               pkgs-unstable.nixfmt # Nix formatter (used by .pre-commit-config.yaml)
               shellcheck # Shell linter (used by .pre-commit-config.yaml)
+              shfmt # Shell formatter (used by .pre-commit-config.yaml)
+              actionlint # GitHub Actions workflow linter
               gitleaks # Secret scanner (pre-commit & pre-push hooks in .pre-commit-config.yaml, not in CI)
               statix # Nix linter
               deadnix # Unused Nix binding detector
@@ -548,6 +648,7 @@
                 ];
                 text = readScript ./script/nix-cache-export.sh;
               })
+              (import ./lib/scripts.nix { inherit lib pkgs; }).release # Tag HEAD with next SemVer version
               (writeShellApplication {
                 name = "usbunguard";
                 runtimeInputs = [

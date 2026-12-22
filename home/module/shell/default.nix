@@ -66,6 +66,7 @@ in
           nix
           nixos-rebuild
           openssh
+          release
           systemd
         ];
         text = ''
@@ -94,6 +95,7 @@ in
       inherit (import ../../../lib/scripts.nix { inherit lib pkgs; })
         dateEdit
         extract
+        release
         usbMount
         timezone
         ;
@@ -151,6 +153,7 @@ in
       drive # Rclone sync to drive (like proton)
       extract # Extract any compressed file
       inhibit # Quickly inhibit sleep, idle, shutdown
+      release # Tag HEAD with the next SemVer version from Conventional Commits
       smart-commit # Quickly commit or amend, lint message
       smart-terminal # Open a terminal quickly with first parameter always cd
       typst-compile # Compile the latest edited Typst file in current dir

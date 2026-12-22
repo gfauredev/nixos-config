@@ -87,6 +87,7 @@ show_help() {
   echo "- c[d] [sub]: Open the default shell ($SHELL) in the flake config dir (or subdir)."
   echo "- l[og]:      Display Git logs and status of the configuration’s repo(s)."
   echo "- p[ush]:     Push the Git repositories after successful rebuild."
+  echo "- release|iso: Tag HEAD with the next SemVer version (triggers ISO CD on push)."
   echo
   echo "- re[build]:  Rebuild home config with nh home without opening the editor."
   echo "- s[ystem]:   Rebuild the NixOS system with nh os (asks sudo)."
@@ -824,6 +825,26 @@ rebase_all() {
   rebase_unpushed "$TOPLEVEL_DIR"
 }
 
+# Tag HEAD of the released (public) repo with the next SemVer tag via the release script
+release_repo() {
+  if [ "$has_subflake" = true ]; then
+    rel_dir="$SUBFLAKE_DIR"
+  else
+    rel_dir="$TOPLEVEL_DIR"
+  fi
+  label=$(repo_label "$rel_dir")
+  emph
+  printf '%s: Create SemVer release tag\n' "$label"
+  regular
+  if [ -n "${RELEASE_CMD:-}" ]; then
+    "$RELEASE_CMD" -C "$rel_dir"
+  elif command -v release >/dev/null 2>&1; then
+    release -C "$rel_dir"
+  else
+    "$(dirname "$0")/release.sh" -C "$rel_dir"
+  fi
+}
+
 detect_layout
 if [ "$has_subflake" = false ]; then
   emph
@@ -835,6 +856,7 @@ update_inputs=false     # Whether to update flake inputs
 rebuild_system=false    # Has the user explicitly asked to rebuild the system
 rebuild_home=false      # Has the user explicitly asked to rebuild the home
 push_repositories=false # Whether to push the Git repositories after update
+create_release=false    # Whether to create a SemVer release tag on the released repo
 local_mode=false        # Override local public repo without pushing
 offline_mode=false      # Full offline rebuild (--offline, auto-enabled when fetch fails)
 ci_mode=false           # Wait for CI to push builds to the binary cache before rebuilding
@@ -876,6 +898,9 @@ while [ "$#" -gt 0 ]; do
   p | pu | push)
     push_repositories=true
     ;;
+  release | iso)
+    create_release=true
+    ;;
   loc | local)
     local_mode=true
     ;;
@@ -907,7 +932,8 @@ commit_type="${commit_msg%%[(:]*}"
 will_edit=false
 if [ -n "$commit_msg" ] || {
   [ "$update_inputs" = false ] && [ "$push_repositories" = false ] &&
-    [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ]
+    [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ] &&
+    [ "$create_release" = false ]
 }; then
   will_edit=true
 fi
@@ -922,6 +948,7 @@ printf 'Rebuild NixOS system: %s\n' "$rebuild_system"
 printf 'Rebuild Home Manager home: %s\n' "$rebuild_home"
 printf 'Commit message: "%s"\n' "$commit_msg"
 printf 'Commit type: "%s"\n' "$commit_type"
+printf 'Create SemVer release tag: %s\n' "$create_release"
 printf 'Push Git repositories: %s\n' "$push_repositories"
 printf 'Local mode: %s (offline: %s)\n' "$local_mode" "$offline_mode"
 printf 'Wait for CI binary cache: %s\n' "$ci_mode"
@@ -969,6 +996,9 @@ fi
 if [ "$rebuild_system" = true ] || [ "$rebuild_home" = true ]; then
   gc_after_rebuild
 fi
+if [ "$create_release" = true ]; then
+  release_repo || exit
+fi
 if [ "$push_repositories" = true ]; then
   if [ "$local_mode" = true ] || [ "$offline_mode" = true ]; then
     emph
@@ -977,7 +1007,7 @@ if [ "$push_repositories" = true ]; then
   else
     # Rebase interactively before pushing, if not doing any other operations
     if [ "$rebuild_system" = false ] && [ "$rebuild_home" = false ] &&
-      [ "$update_inputs" = false ] &&
+      [ "$update_inputs" = false ] && [ "$create_release" = false ] &&
       [ -z "$commit_msg" ] && [ -z "$power_state" ]; then
       rebase_all
     fi
@@ -985,7 +1015,7 @@ if [ "$push_repositories" = true ]; then
       emph
       printf '%s: Push subflake repository\n' "$SUBFLAKE_INPUT"
       regular
-      git -C "$SUBFLAKE_DIR" push || exit
+      git -C "$SUBFLAKE_DIR" push --follow-tags || exit
       # Sync top-level flake.lock with the newly pushed subflake revision if needed
       update_toplevel_inputs "$SUBFLAKE_INPUT" || exit
       if [ "$is_submodule" = true ]; then
@@ -1009,7 +1039,7 @@ if [ "$push_repositories" = true ]; then
     emph
     printf 'top-level: Push flake repository\n'
     regular
-    git -C "$TOPLEVEL_DIR" push
+    git -C "$TOPLEVEL_DIR" push --follow-tags
   fi
 fi
 if [ -n "$power_state" ]; then
