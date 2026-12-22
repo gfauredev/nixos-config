@@ -1,0 +1,100 @@
+name: Weekly
+
+# Every Saturday: update flake.lock through a pull request, and scan what main deploys for known vulnerabilities
+on:
+  schedule: # Disabled by GitHub after 60 days without repository activity
+    - cron: "17 3 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan main for vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Configure Cachix (read-only)
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: gfauredev
+          skipPush: true
+
+      - name: Scan the runtime closures of the hosts and homes
+        run: |
+          set -euo pipefail
+          mapfile -t attrs < <(
+            nix eval --json .#nixosConfigurations --apply '
+              cfgs: map (h: ".#nixosConfigurations.\"" + h + "\".config.system.build.toplevel")
+                (builtins.filter (h: h != "live") (builtins.attrNames cfgs))
+            ' | jq -r '.[]'
+            nix eval --json .#homeConfigurations --apply '
+              cfgs: map (u: ".#homeConfigurations.\"" + u + "\".activationPackage") (builtins.attrNames cfgs)
+            ' | jq -r '.[]'
+          )
+          nix build --no-link --print-out-paths "${attrs[@]}" > paths.txt # Already in the cache, see ci.yml
+          mapfile -t paths < paths.txt
+          # Runtime dependencies only (--closure), unlike ci.yml. Exits with 2 when it finds something
+          status=0
+          nix run .#vulnix -- --closure --json "${paths[@]}" > vulnix.json || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
+            echo "::error::vulnix failed with status $status"
+            exit "$status"
+          fi
+          ./script/vulnix-report.sh vulnix.json | tee report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vulnerabilities
+          path: report.md
+          retention-days: 90
+
+  update:
+    name: Update flake.lock
+    needs: scan
+    if: ${{ !cancelled() }} # A failed scan must not hold updates back
+    runs-on: ubuntu-latest
+    permissions: # Only this job can write, and it builds nothing: the CI run it starts does, without these rights
+      actions: write # Start the CI on the pull request (events of GITHUB_TOKEN don't trigger workflows)
+      contents: write # Push the update branch
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Download the vulnerability report
+        if: needs.scan.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vulnerabilities
+
+      - name: Update flake.lock and open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./script/update-lock-pr.sh
