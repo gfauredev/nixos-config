@@ -57,9 +57,9 @@ check (
       profileList = lib.attrValues profiles;
     in
     lib.optionals (profiles != { }) (
-      check (
-        lib.all (p: !(p ? trusted) && !(p ? secret)) profileList
-      ) "ensureProfiles must strip trusted and secret before INI generation"
+      check (lib.all (
+        p: !(p ? trusted) && !(p ? secret)
+      ) profileList) "ensureProfiles must strip trusted and secret before INI generation"
       ++ check (
         lib.all (p: !(p ? ipv4) || p.ipv4 ? method) profileList
         && lib.all (p: !(p ? ipv6) || p.ipv6 ? method) profileList

@@ -294,9 +294,10 @@ in
       # profiles back in (router device names, <hostname>.lan DNS), reset any other profile to that default
       nm-trusted-hostname = lib.mkIf (trusted.uuids != [ ]) {
         description = "Send DHCP hostname only on trusted NetworkManager connections";
-        after =
-          [ "NetworkManager.service" ]
-          ++ lib.optional hasEnsureProfiles "NetworkManager-ensure-profiles.service";
+        after = [
+          "NetworkManager.service"
+        ]
+        ++ lib.optional hasEnsureProfiles "NetworkManager-ensure-profiles.service";
         wants = [ "NetworkManager.service" ];
         wantedBy = [ "multi-user.target" ];
         restartTriggers = [ trustedUuidsFile ];
