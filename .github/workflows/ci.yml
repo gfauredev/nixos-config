@@ -170,9 +170,14 @@ jobs:
           mapfile -t paths < /tmp/built-paths.txt
           {
             echo "### Vulnix CVE Report ($MATRIX_NAME)"
-            echo '```'
-            nix run .#vulnix -- "${paths[@]}" || true
-            echo '```'
+            # Runtime dependencies only (--closure). Exits with 2 when it finds something
+            status=0
+            nix run .#vulnix -- --closure --json "${paths[@]}" > /tmp/vulnix.json || status=$?
+            if [ "$status" -eq 0 ] || [ "$status" -eq 2 ]; then
+              ./script/vulnix-report.sh /tmp/vulnix.json
+            else
+              echo "vulnix failed with status $status"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push verified build output to Cachix # Step name waited for by `cfg ci`
