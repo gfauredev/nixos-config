@@ -48,25 +48,34 @@
       }
     ];
   };
-  systemd.services.set-framework-mic-gain = {
-    description = "Set Framework microphone ALSA capture gain to 50%";
-    wantedBy = [
-      "sound.target"
-      "multi-user.target"
-      "post-resume.target"
-    ];
-    after = [
-      "sound.target"
-      "alsa-restore.service"
-      "post-resume.target"
-    ];
-    unitConfig.ConditionPathExists = "/proc/asound/PCH";
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = false;
-      ExecStart = "${pkgs.alsa-utils}/bin/amixer -c PCH set Capture 50%"; # HDA Intel PCH at 0x605d1b8000 irq 211
+  systemd.services.set-framework-mic-gain =
+    let
+      resumeTargets = [
+        "suspend.target"
+        "hibernate.target"
+        "hybrid-sleep.target"
+        "suspend-then-hibernate.target"
+      ];
+    in
+    {
+      description = "Set Framework microphone ALSA capture gain to 50%";
+      wantedBy = [
+        "sound.target"
+        "multi-user.target"
+      ]
+      ++ resumeTargets;
+      after = [
+        "sound.target"
+        "alsa-restore.service"
+      ]
+      ++ resumeTargets;
+      unitConfig.ConditionPathExists = "/proc/asound/PCH";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = false;
+        ExecStart = "${pkgs.alsa-utils}/bin/amixer -c PCH set Capture 50%"; # HDA Intel PCH at 0x605d1b8000 irq 211
+      };
     };
-  };
 
   environment.systemPackages = with pkgs; [
     framework-tool # Hardware related tools for framework laptops

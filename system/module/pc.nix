@@ -264,21 +264,28 @@ in
           "-${pkgs.systemd}/bin/systemctl --no-block start syncthing-gate.service"
         ];
       };
-      syncthing-gate = {
-        description = "Reconcile trusted-network nftables set and user Syncthing service";
-        after = [
-          "NetworkManager.service"
-          "nftables.service"
-        ];
-        wantedBy = [
-          "multi-user.target"
-          "post-resume.target"
-        ];
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = lib.getExe syncthingGate;
+      syncthing-gate =
+        let
+          resumeTargets = [
+            "suspend.target"
+            "hibernate.target"
+            "hybrid-sleep.target"
+            "suspend-then-hibernate.target"
+          ];
+        in
+        {
+          description = "Reconcile trusted-network nftables set and user Syncthing service";
+          after = [
+            "NetworkManager.service"
+            "nftables.service"
+          ]
+          ++ resumeTargets;
+          wantedBy = [ "multi-user.target" ] ++ resumeTargets;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe syncthingGate;
+          };
         };
-      };
       # Global NetworkManager default is to send no DHCP hostname (system/default.nix): opt trusted Wi-Fi/Ethernet
       # profiles back in (router device names, <hostname>.lan DNS), reset any other profile to that default
       nm-trusted-hostname = lib.mkIf (trusted.uuids != [ ]) {
