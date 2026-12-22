@@ -116,4 +116,16 @@ lib.optionals (!isLive) (
       (power.ReadWritePaths or [ ]) == [ "/var/log/power" ]
     ) "power-log may only write to /var/log/power"
   )
+  ++ lib.optionals (c.systemd.services ? syncthing-gate) (
+    check (
+      builtins.elem "suspend.target" (c.systemd.services.syncthing-gate.wantedBy or [ ])
+      && builtins.elem "suspend.target" (c.systemd.services.syncthing-gate.after or [ ])
+    ) "syncthing-gate must run after suspend.target on resume (post-resume.target was removed)"
+  )
+  ++ lib.optionals (c.systemd.services ? set-framework-mic-gain) (
+    check (
+      builtins.elem "suspend.target" (c.systemd.services.set-framework-mic-gain.wantedBy or [ ])
+      && builtins.elem "suspend.target" (c.systemd.services.set-framework-mic-gain.after or [ ])
+    ) "set-framework-mic-gain must run after suspend.target on resume (post-resume.target was removed)"
+  )
 )
