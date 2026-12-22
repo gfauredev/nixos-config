@@ -4,6 +4,18 @@
   lib,
   ...
 }:
+let
+  inherit (import ../../../lib { inherit lib; }) readScript;
+  inherit (import ./commands.nix { inherit pkgs; }) audio;
+  displayPower = pkgs.writeShellApplication {
+    name = "display-power";
+    runtimeInputs = [
+      pkgs.hyprland
+      pkgs.niri
+    ];
+    text = readScript ./script/display-power.sh;
+  };
+in
 {
   imports = [
     ./hyprland
@@ -21,6 +33,27 @@
       default = "${pkgs.systemd}/bin/loginctl lock-session";
       description = "Standard session lock command";
     };
+    lidCloseLock = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      description = "Command locking the session on lid close when no external monitor is plugged";
+      default = pkgs.writeShellApplication {
+        name = "lid-close-lock";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.playerctl
+          pkgs.procps
+          pkgs.systemd
+        ];
+        runtimeEnv = {
+          LOCK_CMD = config.wayland.lock;
+          LOCK_SESSION_CMD = config.wayland.lock-session;
+          PAUSE_MEDIA_CMD = audio.play.pause;
+        };
+        text = readScript ./script/lid-close-lock.sh;
+      };
+    };
   };
 
   config = {
@@ -33,6 +66,7 @@
       wayland-utils # wayland info
       wl-clipboard # Copy from CLI
       wl-mirror # Mirror wayland output
+      config.wayland.lidCloseLock # Lock on lid close when no external monitor is plugged
     ];
 
     fonts.fontconfig = {
@@ -61,20 +95,44 @@
       run mkdir --mode=700 --parents ${lib.escapeShellArg "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot"}
     '';
 
-    services.hypridle.settings.listener = [
-      {
-        timeout = 90; # Lock session (blur and dim screen) after 1min 30
-        on-timeout = config.wayland.lock-session;
-      }
-      {
-        timeout = 120; # Turn display off after 2 minutes
-        on-timeout = "${pkgs.hyprland}/bin/hyprctl dispatch dpms off";
-        on-resume = "${pkgs.hyprland}/bin/hyprctl dispatch dpms on";
-      }
-      {
-        timeout = 180; # Put the computer to sleep after 3 minutes
-        on-timeout = "${pkgs.systemd}/bin/systemctl suspend";
-      }
-    ];
+    # Exported to systemd --user (by UWSM, or niri-session after system/module/login-manager.sh reads it) so app.slice /
+    # Vicinae apps also receive Wayland/toolkit vars
+    xdg.configFile."uwsm/env".text = ''
+      export NIXOS_OZONE_WL=1
+      export GTK_IM_MODULE=simple
+      export QT_QPA_PLATFORMTHEME=qtct
+      export QT_STYLE_OVERRIDE=kvantum
+    '';
+
+    services.hypridle = {
+      enable = true;
+      settings.general = {
+        lock_cmd = "${pkgs.procps}/bin/pidof hyprlock || ${config.wayland.lock}";
+        unlock_cmd = "${pkgs.procps}/bin/pkill -USR1 hyprlock";
+        before_sleep_cmd = "${config.wayland.lock-session}; (${pkgs.coreutils}/bin/timeout 2 ${audio.play.pause} >/dev/null 2>&1 &)";
+        after_sleep_cmd = "${lib.getExe displayPower} on";
+        inhibit_sleep = 3; # Wait for hyprlock to lock before suspending
+        ignore_dbus_inhibit = false;
+        ignore_systemd_inhibit = false;
+      };
+      settings.listener = [
+        {
+          timeout = 90; # Lock session (blur and dim screen) after 1min 30
+          on-timeout = config.wayland.lock-session;
+        }
+        {
+          timeout = 120; # Turn display off after 2 minutes
+          on-timeout = "${lib.getExe displayPower} off";
+          on-resume = "${lib.getExe displayPower} on";
+        }
+        {
+          timeout = 180; # Put the computer to sleep after 3 minutes
+          on-timeout = "${pkgs.systemd}/bin/systemctl suspend";
+        }
+      ];
+    };
+
+    services.hyprpolkitagent.enable = true;
+
   };
 }
