@@ -39,11 +39,11 @@ _: {
             ;; - press < 150ms, release: type space
             ;; - press > 150ms, release: noop (layer-while-held exits with no output)
             ;; - press space + symbol: use helixmode binding immediately (tap-hold-press)
-            ;; - press symbol, < 150ms, press space: type space immediately (require-prior-idle 150)
+            ;; - press symbol, < 300ms, press space: type space immediately (require-prior-idle 300)
             ;;   While typing, space must never wait: a waiting tap-hold queues the other keys' events,
             ;;   so a space→letter roll turns the letter into a Helix motion (eaten/selected characters)
             ;;   and a delayed release of the previous letter exceeds Hyprland repeat_delay (doubled ones)
-            spc-mod  (tap-hold-press 0 150 spc (layer-while-held helixmode) (require-prior-idle 150))
+            spc-mod  (tap-hold-press 0 150 spc (layer-while-held helixmode) (require-prior-idle 300))
 
             ;; Helix-like motions (adapted to BÉPO keyboard layout; physical QWERTY scancodes)
             ;; With Shift: j/k emit unshifted PageDown/PageUp; q/f/[/] select to line start/end
@@ -123,5 +123,15 @@ _: {
         '';
       };
     };
+  };
+  # Key releases delayed by CPU load or swapped out memory make apps repeat the key: like keyd does by itself
+  # (SCHED_FIFO 49 & mlockall), run before any normal task and stay in RAM. On Linux, Kanata does neither
+  systemd.services.kanata-default.serviceConfig = {
+    CPUSchedulingPolicy = "fifo";
+    CPUSchedulingPriority = 49; # Below threaded IRQ handlers (50)
+    MemorySwapMax = 0;
+    # Started before the evdev kernel module is loaded, Kanata exits ("devnode is not found") and would stay dead
+    Restart = "on-failure";
+    RestartSec = 3; # Never reaches the start rate limit (5 in 10s)
   };
 }
