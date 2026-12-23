@@ -29,15 +29,17 @@ in
         show_banner = false;
       };
       plugins = with pkgs.nushellPlugins; [
-        # skim # Fuzzy finder
-        query # Query JSON, XML, web data
-        # net # List network interfaces
-        # dbus # Communicate with D-BUS
-        # units # Convert between units
+        # net # List network interfaces BROKEN
+        # dbus # Communicate with D-BUS BROKEN
+        skim # Fuzzy finder
         gstat # Git status
+        # units # Convert between units BROKEN
+        query # Query JSON, XML, web data
         # polars # Work with polars dataframes (heavy; use via devShell when needed)
         formats # Convert eml, ics, ini, vcf to Nushell tables
-        # highlight # Syntax highlighting (like bat)
+        # highlight # Syntax highlighting (like bat) BROKEN
+        # bson # Binary JSON BROKEN
+        desktop_notifications # Send desktop notifications
       ];
     };
     zoxide.enableNushellIntegration = true;
