@@ -116,7 +116,7 @@ in
               variant = "bepo_afnor,";
               options = config.wayland.windowManager.hyprland.settings.config.input.kb_options;
             };
-            repeat-delay = 190;
+            repeat-delay = 250;
             repeat-rate = 50;
           };
           touchpad = {
