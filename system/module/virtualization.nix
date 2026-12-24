@@ -60,8 +60,9 @@
     tmpfiles.rules = [
       "d /var/lib/libvirt 0755 root root -"
       "h /var/lib/libvirt - - - - +C"
-      "d /var/lib/libvirt/images 0711 root root -"
+      "d /var/lib/libvirt/images 2775 root wheel -" # @wheel manages images without sudo, others only read
       "h /var/lib/libvirt/images - - - - +C"
+      "z /var/lib/libvirt/images/* ~2775 - wheel -" # Images libvirt creates are 0600 (~ keeps files non-executable)
     ];
   };
 
