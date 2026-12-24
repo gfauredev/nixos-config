@@ -21,7 +21,8 @@ let
     # inhib = "systemd-inhibit sleep";
     # Files
     a = "bat"; # Prettier cat to quickly display files in term
-    d = "rm --recursive --verbose"; # Remove file(s) (trash them in Nushell)
+    # Trash file(s), Nushell’s rm would use a per-mount trash in execHomeDirs bind mounts, that trash-restore can’t read
+    d = "trash-put --verbose";
     dust = "dust --skip-total";
     empty = "trash-empty -i";
     restore = "trash-restore";

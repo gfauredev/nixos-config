@@ -159,7 +159,7 @@ in
       typst-compile # Compile the latest edited Typst file in current dir
       usbMount # Quickly mount or unmount a USB device in ~/usb
       ripgrep-all # ripgrep for non-text files
-      trash-cli # Manage a trash from CLI, used in scripts, not nush
+      trash-cli # Manage a trash from CLI, used in scripts and aliases (d, empty, restore)
       timezone # Set timezone according to IP geolocation
     ];
 
