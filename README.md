@@ -133,8 +133,7 @@ Build a custom live NixOS ISO image from this flake with `nix build` (default),
 or download the [latest](https://github.com/gfauredev/nixos-config/releases) ISO
 ready-made by the forge CI/CD.
 
-Flash it onto a bootable device or copy it to a multi-image boot tool like a
-[Ventoy] one.
+Flash it onto a bootable device or copy it to a multi-image [multi boot] tool.
 
 Depending on what’s wanted, prepare a way to provide the running live installer
 additional configuration elements, like a sibling `exFAT` partition, a `sshfs`
@@ -407,4 +406,6 @@ age-keygen -y "$KEYDIR/keys.txt" # Copy this as this user's key in .sops.yaml
 [Mirror]: https://gitlab.com/gfauredev/nixos-config
 [Nix]: https://nixos.org
 [NixOS]: https://nixos.org
+[multi-boot]: https://github.com/gfauredev/multi-boot
+[multi boot]: https://github.com/gfauredev/multi-boot
 [Ventoy]: https://www.ventoy.net
