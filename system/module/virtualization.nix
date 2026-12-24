@@ -62,7 +62,6 @@
       "h /var/lib/libvirt - - - - +C"
       "d /var/lib/libvirt/images 2775 root wheel -" # @wheel manages images without sudo, others only read
       "h /var/lib/libvirt/images - - - - +C"
-      "z /var/lib/libvirt/images/* ~2775 - wheel -" # Images libvirt creates are 0600 (~ keeps files non-executable)
     ];
   };
 
