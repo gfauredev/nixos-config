@@ -32,8 +32,11 @@ lib.mkIf onDemand {
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${pkgs.systemd}/bin/systemctl start ${unitList}";
-        ExecStop = "${pkgs.systemd}/bin/systemctl stop ${unitList}";
+        # One systemctl per unit: given several, systemd ≥ 262 sends a single EnqueueUnitJobMany() call, which its
+        # D-Bus policy denies to non-root (and whose polkit check lacks the unit and verb the rule below matches)
+        ExecStart = map (u: "${pkgs.systemd}/bin/systemctl start ${u}") units;
+        # "-": a unit failing to stop must not leave the following ones running
+        ExecStop = map (u: "-${pkgs.systemd}/bin/systemctl stop ${u}") (lib.reverseList units);
       };
     };
   };

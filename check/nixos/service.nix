@@ -10,7 +10,17 @@ let
   autobrr = c.systemd.services.autobrr.serviceConfig;
 in
 lib.optionals (!isLive) (
-  lib.optionals c.services.qbittorrent.enable (
+  # On-demand sessions (system/lib/on-demand.nix)
+  check (
+    let
+      sessions = lib.filterAttrs (n: _: lib.hasSuffix "-session" n) c.systemd.user.services;
+      cmds = lib.concatMap (
+        s: lib.toList (s.serviceConfig.ExecStart or [ ]) ++ lib.toList (s.serviceConfig.ExecStop or [ ])
+      ) (lib.attrValues sessions);
+    in
+    lib.all (cmd: builtins.match ".*/systemctl (start|stop) .* .*" cmd == null) cmds
+  ) "On-demand sessions must run one systemctl per unit (systemd denies batched jobs to users)"
+  ++ lib.optionals c.services.qbittorrent.enable (
     check (
       (c.services.qbittorrent.serverConfig.Preferences.WebUI.Address or "") == "127.0.0.1"
     ) "qBittorrent WebUI must bind strictly to 127.0.0.1"
