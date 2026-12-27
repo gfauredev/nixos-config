@@ -51,14 +51,7 @@ jobs:
           )
           nix build --no-link --print-out-paths "${attrs[@]}" > paths.txt # Already in the cache, see ci.yml
           mapfile -t paths < paths.txt
-          # Runtime dependencies only (--closure), unlike ci.yml. Exits with 2 when it finds something
-          status=0
-          nix run .#vulnix -- --closure --json "${paths[@]}" > vulnix.json || status=$?
-          if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
-            echo "::error::vulnix failed with status $status"
-            exit "$status"
-          fi
-          ./script/vulnix-report.sh vulnix.json | tee -a "$GITHUB_STEP_SUMMARY" # Also in the logs, readable through the API
+          ./script/vulnix-scan.sh "${paths[@]}" | tee -a "$GITHUB_STEP_SUMMARY" # Also in the logs, readable through the API
 
   update:
     name: Update flake.lock

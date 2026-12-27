@@ -170,14 +170,7 @@ jobs:
           mapfile -t paths < /tmp/built-paths.txt
           {
             echo "### Vulnix CVE Report ($MATRIX_NAME)"
-            # Runtime dependencies only (--closure). Exits with 2 when it finds something
-            status=0
-            nix run .#vulnix -- --closure --json "${paths[@]}" > /tmp/vulnix.json || status=$?
-            if [ "$status" -eq 0 ] || [ "$status" -eq 2 ]; then
-              ./script/vulnix-report.sh /tmp/vulnix.json
-            else
-              echo "vulnix failed with status $status"
-            fi
+            ./script/vulnix-scan.sh "${paths[@]}"
           } | tee -a "$GITHUB_STEP_SUMMARY" # Also in the logs, readable through the API (Claude audit)
 
       # Main, and the weekly update started by weekly.yml, so that it is already cached once merged. Never pull_request runs
