@@ -2,7 +2,15 @@
   config,
   lib,
   ...
-}: # Encrypted user secrets via sops-nix (Radicle identity…), active when secrets.sopsFile is set
+}: # Encrypted user secrets via sops-nix (active when secrets.sopsFile is set)
+# To generate keys:
+# KEYDIR=~/.config/sops/age # For admin/user key
+# KEYDIR=/var/lib/sops-nix # For host key, subsequent commands as root
+# KEYDIR=/persist/var/lib/sops-nix # Host key with root impermanence, subsequent commands as root
+# install -d -m 0700 "$KEYDIR"
+# age-keygen -o "$KEYDIR/keys.txt"
+# chmod 0600 "$KEYDIR/keys.txt"
+# age-keygen -y "$KEYDIR/keys.txt" # Copy this as this user's key in .sops.yaml
 let
   cfg = config.secrets;
   radicleKeys = "${config.home.homeDirectory}/.radicle/keys";

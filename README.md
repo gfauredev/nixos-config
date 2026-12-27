@@ -149,19 +149,14 @@ install `HOST`, provided it has `disko` disk(s) configured with name and serial
 (WILL TOTALLY WIPE CONFIGURED DISKS WITHOUT CONFIRMATION). `cfg` autonomously:
 
 1. Verifies that the host’s configured `disko` target disk matches the machine,
-   that at least one account will be able to log in (password hash in the
-   configuration, SSH authorized keys, or a sops-encrypted hash that the given
-   `--age-key` decrypts), and that the system evaluates (or is fully in the
-   offline cache), else stops before touching the disk
+   that at least one account will be able to log in and that the system
+   evaluates, else stops before touching the disk
 2. Formats it according to `disko` layout, overwriting any existing partition(s)
 3. Generates `hardware-configuration.nix` (for later reference)
-4. Creates Secure Boot keys, installs the given `--age-key` (none is generated:
-   sops-nix secrets don’t decrypt until a key that is one of their recipients is
-   in place)
+4. Creates Secure Boot keys, installs the given `--age-key`
 5. Installs the NixOS system with `nixos-install`
 6. Installs all Home Manager homes configured for first-boot activation
 7. Copies the ISO’s embedded `/etc/nix-flake` to `/etc/nix-flake` on the target
-   (world-readable)
 8. Unmounts `/mnt`
 
 > By default, `cfg` installs this very flake embedded in ISO at `/etc/nix-flake`
@@ -279,13 +274,7 @@ sudo ln -s "$HM" /mnt/nix/var/nix/gcroots/home-manager-USER # Picked up at first
 
 The system can later be configured and updated with my custom
 [`cfg`](./home/module/shell/script/configure.sh) helper tool (`cfg h` to display
-usage). Every Saturday, a [workflow](./.github/workflows/weekly.yml) also
-updates `flake.lock` on the `update` branch. The CI then runs every check,
-builds all hosts and homes, reports what remains vulnerable in its summary, and
-pushes the successful builds to the binary cache. Once it succeeded, apply the
-update with `git fetch && git merge --ff-only origin/update`, then push. With an
-API trigger token as `CLAUDE_ROUTINE_TOKEN` secret, it ends by starting a Claude
-Code routine to audit the update.
+usage).
 
 ### _4._ Set up Secure Boot
 
@@ -313,9 +302,8 @@ Once Secure Boot is enforced, harden the `LUKS2` volume with `tpm-reenroll`:
    unlocked yet this boot)
 3. Removes any dummy `"password"` slot
 
-If TPM refuses (firmware or `dbx` update, Secure Boot keys reset or toggled, TPM
-cleared, or too many wrong PINs), the initrd falls back to the passphrase
-prompt, it can be unlocked with the recovery key. After, rerun `tpm-reenroll`.
+If TPM refuses, initrd falls back to the passphrase prompt and can be unlocked
+with the recovery key. After, rerun `tpm-reenroll`.
 
 [Servers](`system/module/server.nix`) default to TPM2 without PIN, to reboot
 unattended. They can be unlocked remotely through the initrd SSH server with
@@ -337,49 +325,6 @@ Some other Git repositories constituting configuration elements.
 I use a flake in a private repository for private configuration. It takes this
 (public) flake as input and extends it where private configuration is needed, as
 in the example [`private/`](./private/).
-
-User passwords are stored encrypted with
-[sops-nix](https://github.com/Mic92/sops-nix), for which keys must be set up.
-The public [`system/module/sops.nix`](./system/module/sops.nix) wires it once
-the private flake sets `secrets.sopsFile` for its hosts (as in
-[`private/flake.nix`](./private/flake.nix)), so private modules only declare
-their extra `sops.secrets`. Setting `secret = "wifi"` (Wi-Fi PSK) or
-`secret = "802-1x"` (WPA-Enterprise or wired 802.1X password, e.g. eduroam) on a
-NetworkManager `ensureProfiles` profile automatically declares
-`sops.secrets."<kind>/<connection.id>"` and injects it as a system-owned secret,
-while `trusted = true` adds its `connection.uuid` to `trusted-networks.uuids`
-(see [`private/system/default.nix`](./private/system/default.nix)).
-
-Homes get sops-nix too, via a **per-user** `secrets.sopsFile`
-(`secret/user/<user>.yaml`) and per-user module (`home/<user>.nix`) loaded in
-the private flake’s `homeConfigurations`, decrypted with that user’s own age key
-below by [`home/module/sops.nix`](./home/module/sops.nix). Encrypt each
-`secret/user/<user>.yaml` in `.sops.yaml` only to that user’s age key (never to
-host/server keys or other users’ keys) so users never share or decrypt each
-other’s secrets. With `secrets.radicle.enable`, the `radicle/key` &
-`radicle/pub` secrets become the Radicle identity in `~/.radicle/keys`. Home
-activations also automatically pull the public config flake into
-`~/author/configureNix/public` when reachable (and the private one into
-`~/author/configureNix/private` for users who set `location.remote.private` and
-provision their SSH key; see [`private/home/gf.nix`](./private/home/gf.nix)).
-
-```sh
-# Generate a root-only host age key and print its public key
-KEYDIR=/var/lib/sops-nix # /persist/var/lib/sops-nix with root impermanence
-sudo install -d -m 0700 -o root -g root "$KEYDIR"
-sudo age-keygen -o "$KEYDIR/key.txt"
-sudo chmod 0600 "$KEYDIR/key.txt"
-sudo age-keygen -y "$KEYDIR/key.txt" # Copy this as host key in .sops.yaml
-```
-
-```sh
-# Generate a user age key and print its public key (one per user; admin key also in host .sops.yaml rules)
-KEYDIR=~/.config/sops/age
-install -d -m 0700 "$KEYDIR"
-age-keygen -o "$KEYDIR/keys.txt"
-chmod 0600 "$KEYDIR/keys.txt"
-age-keygen -y "$KEYDIR/keys.txt" # Copy this as this user's key in .sops.yaml
-```
 
 ## Documentation and Learning Resources
 
