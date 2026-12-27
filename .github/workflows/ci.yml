@@ -196,15 +196,15 @@ jobs:
         env:
           # API trigger token of the routine (https://claude.ai/code/routines), which can only start it
           CLAUDE_ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}
-          ROUTINE_URL: https://api.anthropic.com/v1/claude_code/routines/trig_01UAWs6iBCzfsjFmzjp7D8r3/fire
+          CLAUDE_ROUTINE_URL: ${{ vars.CLAUDE_ROUTINE_URL }}
           CHECK: ${{ needs.check.result }}
           SCAN: ${{ needs.scan.result }}
           BUILD: ${{ needs.build.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          if [ -z "${CLAUDE_ROUTINE_TOKEN:-}" ]; then
-            echo "::notice::CLAUDE_ROUTINE_TOKEN secret is not set; not starting the Claude audit"
+          if [ -z "${CLAUDE_ROUTINE_TOKEN:-}" ] || [ -z "${CLAUDE_ROUTINE_URL:-}" ]; then
+            echo "::warning::CLAUDE_ROUTINE_TOKEN secret or CLAUDE_ROUTINE_URL variable not set; not starting the Claude audit"
             exit 0
           fi
           text="Weekly flake.lock update on the update branch ($GITHUB_SHA). Flake checks: $CHECK, security scans: $SCAN,"
@@ -216,5 +216,5 @@ jobs:
               -H 'Content-Type: application/json' \
               -H 'anthropic-version: 2023-06-01' \
               -H 'anthropic-beta: experimental-cc-routine-2026-04-01' \
-              "$ROUTINE_URL" | jq -r '"Session: \(.claude_code_session_url)"' >> "$GITHUB_STEP_SUMMARY" ||
+              "$CLAUDE_ROUTINE_URL" | jq -r '"Session: \(.claude_code_session_url)"' >> "$GITHUB_STEP_SUMMARY" ||
             echo "::warning::Could not start the Claude audit" # The update itself is fine

@@ -10,6 +10,7 @@ lang: en
 <!--toc:start-->
 
 - [Conventions of This Repository](#conventions-of-this-repository)
+- [CI/CD Credentials](#cicd-credentials)
 - [Set up Instructions](#set-up-instructions)
   - [_0._ Prepare the Installer](#0-prepare-the-installer)
     - [Export a Signed Nix Binary Cache of Every Flake Output](#export-a-signed-nix-binary-cache-of-every-flake-output)
@@ -124,6 +125,17 @@ and [direnv](https://direnv.net) allows activating them effortlessly with my
 - Scripts longer than about ten lines live in a `script` directory next to the
   Nix file using them (embedded with `readScript`), not inline in Nix strings
   - POSIX `.sh` by default, `.bash` only when Bash features are needed
+
+## CI/CD Credentials
+
+Optional, steps needing a missing one are skipped. Set them in the settings of
+the GitHub repository, _Secrets and variables_, _Actions_.
+
+- `CACHIX_AUTH_TOKEN` secret: push builds to the binary cache
+- `GITLAB_TOKEN` secret: push to the GitLab [mirror]
+- `CLAUDE_ROUTINE_TOKEN` secret and `CLAUDE_ROUTINE_URL` variable: API trigger
+  of the [Claude Code routine](https://claude.ai/code/routines) auditing the
+  weekly update
 
 ## Set up Instructions
 
