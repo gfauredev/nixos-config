@@ -280,10 +280,12 @@ sudo ln -s "$HM" /mnt/nix/var/nix/gcroots/home-manager-USER # Picked up at first
 The system can later be configured and updated with my custom
 [`cfg`](./home/module/shell/script/configure.sh) helper tool (`cfg h` to display
 usage). Every Saturday, a [workflow](./.github/workflows/weekly.yml) also
-updates `flake.lock` on the `update` branch and opens its pull request. The CI
-then runs every check, builds all hosts and homes, comments what remains
-vulnerable on the pull request, and pushes the successful builds to the binary
-cache, so they are ready to download once merged.
+updates `flake.lock` on the `update` branch. The CI then runs every check,
+builds all hosts and homes, reports what remains vulnerable in its summary, and
+pushes the successful builds to the binary cache. Once it succeeded, apply the
+update with `git fetch && git merge --ff-only origin/update`, then push. With an
+API trigger token as `CLAUDE_ROUTINE_TOKEN` secret, it ends by starting a Claude
+Code routine to audit the update.
 
 ### _4._ Set up Secure Boot
 
