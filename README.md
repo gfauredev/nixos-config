@@ -10,7 +10,6 @@ lang: en
 <!--toc:start-->
 
 - [Conventions of This Repository](#conventions-of-this-repository)
-- [CI/CD Credentials](#cicd-credentials)
 - [Set up Instructions](#set-up-instructions)
   - [_0._ Prepare the Installer](#0-prepare-the-installer)
     - [Export a Signed Nix Binary Cache of Every Flake Output](#export-a-signed-nix-binary-cache-of-every-flake-output)
@@ -19,7 +18,7 @@ lang: en
   - [_3._ Install from the Nix Flake](#3-install-from-the-nix-flake)
   - [_4._ Set up Secure Boot](#4-set-up-secure-boot)
   - [_5._ Unlock the Disk with TPM2](#5-unlock-the-disk-with-tpm2)
-- [Other Configuration Repositories](#other-configuration-repositories)
+- [Other Configuration Elements](#other-configuration-elements)
 - [Documentation and Learning Resources](#documentation-and-learning-resources)
 
 <!--toc:end-->
@@ -122,20 +121,9 @@ and [direnv](https://direnv.net) allows activating them effortlessly with my
 - `home` contains (Home-Manager) configurations related to users’ homes
   - Users usernames are their initials
   - The `module` subdirectory contains Nix modules
-- Scripts longer than about ten lines live in a `script` directory next to the
-  Nix file using them (embedded with `readScript`), not inline in Nix strings
+- Scripts longer than about ten lines live in their own file (not inline) next
+  to the configuration (Nix…) file using them, or in [`script/`](./script)
   - POSIX `.sh` by default, `.bash` only when Bash features are needed
-
-## CI/CD Credentials
-
-Optional, steps needing a missing one are skipped. Set them in the settings of
-the GitHub repository, _Secrets and variables_, _Actions_.
-
-- `CACHIX_AUTH_TOKEN` secret: push builds to the binary cache
-- `GITLAB_TOKEN` secret: push to the GitLab [mirror]
-- `CLAUDE_ROUTINE_TOKEN` secret and `CLAUDE_ROUTINE_URL` variable: API trigger
-  of the [Claude Code routine](https://claude.ai/code/routines) auditing the
-  weekly update
 
 ## Set up Instructions
 
@@ -322,7 +310,7 @@ unattended. They can be unlocked remotely through the initrd SSH server with
 `ssh -p 2222 root@HOST` then `systemd-tty-ask-password-agent`. After, rerun
 `tpm-reenroll`.
 
-## Other Configuration Repositories
+## Other Configuration Elements
 
 Some other Git repositories constituting configuration elements.
 
@@ -337,6 +325,15 @@ Some other Git repositories constituting configuration elements.
 I use a flake in a private repository for private configuration. It takes this
 (public) flake as input and extends it where private configuration is needed, as
 in the example [`private/`](./private/).
+
+Optional, steps needing a missing one are skipped. Set them in the settings of
+the GitHub repository, _Secrets and variables_, _Actions_.
+
+- `CACHIX_AUTH_TOKEN` secret: push builds to the binary cache
+- `GITLAB_TOKEN` secret: push to the GitLab [mirror]
+- `CLAUDE_ROUTINE_TOKEN` secret and `CLAUDE_ROUTINE_URL` variable: API trigger
+  of the [Claude Code routine](https://claude.ai/code/routines) auditing the
+  weekly update
 
 ## Documentation and Learning Resources
 
