@@ -354,6 +354,10 @@
                         sopsFile = lib.mkOverride 900 ./private/secret/secret.yaml; # Example SOPS file
                         radicle.enable = lib.mkOverride 900 true;
                       };
+                      services.syncthing.guiCredentials = lib.mkOverride 900 {
+                        username = "gf";
+                        passwordFile = "/run/user/1000/secrets/syncthing/gui"; # Example path, see private/home/gf.nix
+                      };
                     }
                   ];
                 };

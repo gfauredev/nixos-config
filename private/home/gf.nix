@@ -45,6 +45,10 @@ in
   # `home-manager switch --flake /etc/nix-flake#gf@HOST`), sops-nix links `~/.ssh/id_ed25519{,.pub}` and
   # `pullConfigFlakes` clones `~/author/configureNix/private` automatically.
   sops.secrets = lib.mkIf hasSops {
+    # Syncthing GUI password, see services.syncthing.guiCredentials below:
+    #   syncthing:
+    #     gui: <long random password, e.g. from your password manager>
+    "syncthing/gui" = lib.mkIf config.services.syncthing.enable { };
     "ssh/id_ed25519" = {
       path = "${sshDir}/id_ed25519";
       mode = "0400";
@@ -53,6 +57,14 @@ in
       path = "${sshDir}/id_ed25519.pub";
       mode = "0644";
     };
+  };
+
+  # Without a password, anything reaching 127.0.0.1:8384 controls Syncthing, which can share or overwrite every file of
+  # this user: other local users, but also the sandboxed browsers, which keep the host loopback. Set at each start of
+  # Syncthing from the secret above (stored hashed), its GUI then asks for it
+  services.syncthing.guiCredentials = lib.mkIf (hasSops && config.services.syncthing.enable) {
+    username = config.home.username;
+    passwordFile = config.sops.secrets."syncthing/gui".path;
   };
 
   # Keep any pre-existing non-symlink SSH key files aside before sops-nix replaces them with symlinks

@@ -31,12 +31,22 @@ in
       '';
     };
 
-    # The node needs its keys, linked once the sops-nix user service has decrypted them
-    systemd.user.services.radicle-node.Unit =
-      lib.mkIf (cfg.radicle.enable && config.services.radicle.node.enable)
-        {
+    # These need their secrets, linked once the sops-nix user service has decrypted them
+    systemd.user.services =
+      let
+        afterSecrets = {
           Wants = [ "sops-nix.service" ];
           After = [ "sops-nix.service" ];
         };
+      in
+      {
+        radicle-node.Unit = lib.mkIf (
+          cfg.radicle.enable && config.services.radicle.node.enable
+        ) afterSecrets;
+        # Reads guiCredentials.passwordFile, and configures neither devices nor folders if it fails
+        syncthing-init.Unit = lib.mkIf (
+          config.services.syncthing.enable && config.services.syncthing.guiCredentials != null
+        ) afterSecrets;
+      };
   };
 }

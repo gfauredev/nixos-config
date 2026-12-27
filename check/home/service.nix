@@ -14,6 +14,11 @@ lib.optionals (c.services.syncthing.enable && c.services.syncthing.settings != {
   ++ check (lib.all (f: builtins.elem "(?d)node_modules" (f.ignorePatterns or [ ])) (
     lib.attrValues (c.services.syncthing.settings.folders or { })
   )) "Syncthing folders must declare ignore patterns excluding node_modules"
+  ++ lib.optionals (c.services.syncthing.guiCredentials != null && c.secrets.sopsFile != null) (
+    check (builtins.elem "sops-nix.service" (
+      c.systemd.user.services.syncthing-init.Unit.After or [ ]
+    )) "syncthing-init must wait for sops-nix to decrypt the GUI password"
+  )
 )
 ++ lib.optionals (c.services.activitywatch.enable && c.services.activitywatch.watchers ? awatcher) (
   check (
