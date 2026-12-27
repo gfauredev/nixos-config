@@ -211,7 +211,8 @@ in
       "net.ipv4.tcp_syncookies" = 1;
       "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
     };
-    # Blacklist rarely used, historically vulnerable network protocols & legacy filesystems
+    # Blacklist rarely used, historically vulnerable network protocols & legacy filesystems, which any local process
+    # could otherwise get loaded (by opening a socket of that family…)
     blacklistedKernelModules = [
       "dccp"
       "sctp"
@@ -227,12 +228,21 @@ in
       "ipx"
       "appletalk"
       "atm"
+      "rxrpc" # AFS
+      "kcm"
+      "smc"
+      "phonet"
+      "llc2"
+      "caif_socket"
+      "af_key" # Legacy IPsec key management, replaced by Netlink XFRM
       "cramfs"
       "freevxfs"
       "jffs2"
       "hfs"
       "hfsplus"
     ];
+    # The kernel requests it by its own name, which blacklisting doesn't prevent (only aliases)
+    extraModprobeConfig = "install algif_aead ${pkgs.coreutils}/bin/false";
     supportedFilesystems = [
       "btrfs" # To try: "bcachefs" "zfs"
       "cifs" # SMB3 / CIFS network mounts (also pulls cifs-utils into system.fsPackages)

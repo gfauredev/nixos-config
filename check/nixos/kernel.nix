@@ -30,6 +30,13 @@ check ((sysctl."kernel.kptr_restrict" or 0) == 2) "kernel.kptr_restrict must be 
   (sysctl."net.ipv4.conf.all.accept_source_route" or 1) == 0
   && (sysctl."net.ipv6.conf.all.accept_source_route" or 1) == 0
 ) "IPv4/IPv6 source routing must be disabled"
+++ check (lib.all (m: builtins.elem m c.boot.blacklistedKernelModules) [
+  "rds"
+  "rxrpc"
+  "sctp"
+  "tipc"
+]) "rarely used network protocols must be blacklisted (loadable by any local process)"
+++ check (lib.hasInfix "install algif_aead " c.boot.extraModprobeConfig) "algif_aead must be blocked by an install rule (blacklisting only covers aliases)"
 ++ check c.hardware.enableRedistributableFirmware "hardware.enableRedistributableFirmware must be true (Wi-Fi, Bluetooth, GPU firmware)"
 ++ lib.optionals (!isLive) (
   check (builtins.elem "zswap.enabled=1" (
