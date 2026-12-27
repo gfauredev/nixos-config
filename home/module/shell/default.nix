@@ -6,12 +6,12 @@
 }:
 let
   inherit (import ../../../lib { inherit lib; }) readScript;
-  # rsync, rclone and restic globs from sync.exclude: `name/**` excludes a directory's content for all three
+  # rsync, rclone and rustic globs from sync.exclude: `name/**` excludes a directory's content for all three
   # (rclone only matches directories through `/**`), `**/name/**` its nested occurrences
   backupGlobs =
-    large:
+    prefix: large:
     pkgs.writeText "exclude.glob" (
-      lib.concatMapStrings (line: line + "\n") (
+      lib.concatMapStrings (line: prefix + line + "\n") (
         lib.concatLists (
           lib.mapAttrsToList (
             name: e:
@@ -40,13 +40,12 @@ in
         runtimeInputs = [
           coreutils
           findutils
-          gnused
+          jq
           rclone
-          restic
           rsync
+          rustic
           systemd
           trash-cli
-          util-linux
         ];
         text = readScript ./script/backup.sh;
       };
@@ -146,7 +145,7 @@ in
       };
     in
     [
-      backup # Backup with restic or rsync
+      backup # Backup with rustic, rclone or rsync
       develop # Quickly copy and start dev template
       configure # Configure this flake config
       dateEdit # Open text files, prepend current date to the first one
@@ -233,8 +232,10 @@ in
   xdg.configFile = {
     # One linked directory (as before), so generated files never collide with a previous generation
     "backup".source = pkgs.linkFarm "backup-excludes" {
-      "exclude-common.glob" = backupGlobs false; # sync.exclude (shared with Syncthing)
-      "exclude-large.glob" = backupGlobs true; # sync.exclude large = true
+      "exclude-common.glob" = backupGlobs "" false; # sync.exclude (shared with Syncthing)
+      "exclude-large.glob" = backupGlobs "" true; # sync.exclude large = true
+      "rustic-common.glob" = backupGlobs "!" false; # rustic only excludes negated globs
+      "rustic-large.glob" = backupGlobs "!" true;
       "exclude-img.glob" = ./script/backup/exclude-img.glob;
     };
     # Carapace's own gpg completer offers files after --edit-key and similar options; fish's lists keys
