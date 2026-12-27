@@ -7,9 +7,9 @@ CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 EXCLUDE_COMMON="$CONFIG/backup/exclude-common.glob"
 EXCLUDE_IMG="$CONFIG/backup/exclude-img.glob"
 EXCLUDE_LARGE="$CONFIG/backup/exclude-large.glob" # *.large… (generated from sync.exclude like EXCLUDE_COMMON)
-LAST_RESTIC_REPO=""
-ARCHIVE_BACKED_UP="" # Only offer to clean ARCHIVE once it has been saved
-BG_PIDS=""           # Background jobs (cloud syncs) to wait for
+
+ARCHIVE_BACKED_UP="" # Only clean ARCHIVE once it has been saved
+BG_PIDS=""           # Background jobs (cloud syncs) to wait for, as pid:log:destination
 BG_LOGS=""           # Temp log files for background cloud syncs
 DU_EXCLUDE=""        # Temp du-compatible exclude file (GNU du lacks ** globs)
 BACKUP_STAMP=""      # Created as the snapshot starts: archive entries changed since are never trashed
@@ -20,6 +20,8 @@ HOST=$(uname -n) # Each host only ever forgets its own snapshots (restic records
 # Cloud copies are thinned with this policy; local repositories keep everything until space runs out
 RESTIC_KEEP="${RESTIC_KEEP:---keep-daily 7 --keep-weekly 8 --keep-monthly 24 --keep-yearly 10}"
 RESTIC_MARGIN_KIB="${RESTIC_MARGIN_KIB:-1048576}" # 1 GiB headroom for index/snapshot files and filesystem slack
+# Report the bytes actually sent: restic counts a pack as copied once read, long before it is uploaded
+RCLONE_SERVE="serve restic --stdio --stats 5s --stats-one-line --stats-log-level NOTICE"
 
 _usage() {
   cat <<EOF
@@ -98,7 +100,6 @@ _restic_run() {
 _restic() {
   repo="$1"
   shift
-  LAST_RESTIC_REPO="$repo"
   _restic_run --repo "$repo" --verbose --pack-size=128 backup --exclude-caches \
     --exclude-file="$EXCLUDE_COMMON" "$@"
 }
@@ -123,14 +124,14 @@ _restic_copy_remote() {
   local_repo="$1"
   drive_dest="$2"
   remote_repo="rclone:$(_remote "$drive_dest" "$USER-restic")"
-  rclone_args="serve restic --stdio $(_rclone_remote_flags "$drive_dest")"
+  rclone_args="$RCLONE_SERVE $(_rclone_remote_flags "$drive_dest")"
 
   cat_rc=0
   _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" cat config >/dev/null 2>&1 || cat_rc=$?
   if [ "$cat_rc" -eq 10 ]; then
     printf "Initializing remote restic repo at %s\n" "$remote_repo"
     _restic_run --repo "$remote_repo" --option "rclone.args=$rclone_args" \
-      init --from-repo "$local_repo" --copy-chunker-params
+      init --quiet --from-repo "$local_repo" --copy-chunker-params
   elif [ "$cat_rc" -ne 0 ]; then
     printf "Error checking remote restic repo %s (exit %s); aborting copy\n" "$remote_repo" "$cat_rc" >&2
     return "$cat_rc"
@@ -155,13 +156,14 @@ _restic_password() {
   echo
 }
 
+# _prompt <question> [timeout, 25 seconds at most and by default]
 _prompt() {
   [ -t 0 ] || return 1 # Non-interactive: default to No
-  printf "\n%s (y/N, 25s timeout): " "$1"
-  stty -icanon min 0 time 250
+  printf "\n%s (y/N, %ss timeout): " "$1" "${2:-25}"
+  stty -icanon min 0 time "$((${2:-25} * 10))"
   res=$(dd bs=1 count=1 2>/dev/null || true)
-  if [ "$res" = "$(printf '\033')" ]; then
-    stty -icanon min 0 time 1
+  if [ -n "$res" ]; then # Swallow the rest of an escape sequence, or an Enter that would answer what comes next
+    stty -icanon min 0 time 5
     dd bs=16 count=1 >/dev/null 2>&1 || true
   fi
   stty "$STTY_SAVE"
@@ -248,9 +250,11 @@ _restic_make_room() {
 _bg_restic_copy() {
   log=$(mktemp "${TMPDIR:-/tmp}/backup-bg-XXXXXX.log")
   BG_LOGS="$BG_LOGS $log"
+  # Without a terminal, restic only reports progress when given a rate: one line per 5s, read by _wait_bg
   if command -v setsid >/dev/null 2>&1; then
+    # exec: $! must be the new session's leader for _cleanup to kill the whole group
     # shellcheck disable=SC2016
-    _restic_env setsid sh -eu -c '
+    _restic_env exec env RESTIC_PROGRESS_FPS=0.2 setsid sh -eu -c '
       local_repo="$1"
       remote_repo="$2"
       rclone_args="$3"
@@ -259,7 +263,7 @@ _bg_restic_copy() {
       if [ "$cat_rc" -eq 10 ]; then
         printf "Initializing remote restic repo at %s\n" "$remote_repo"
         restic --repo "$remote_repo" --option "rclone.args=$rclone_args" \
-          init --from-repo "$local_repo" --copy-chunker-params
+          init --quiet --from-repo "$local_repo" --copy-chunker-params
       elif [ "$cat_rc" -ne 0 ]; then
         printf "Error checking remote restic repo %s (exit %s); aborting copy\n" "$remote_repo" "$cat_rc" >&2
         exit "$cat_rc"
@@ -269,25 +273,49 @@ _bg_restic_copy() {
       # shellcheck disable=SC2086
       exec restic --repo "$remote_repo" --option "rclone.args=$rclone_args" \
         forget --host "$4" $5 --prune --max-repack-size 1G
-    ' _ "$1" "rclone:$(_remote "$2" "$USER-restic")" "serve restic --stdio $(_rclone_remote_flags "$2")" \
+    ' _ "$1" "rclone:$(_remote "$2" "$USER-restic")" "$RCLONE_SERVE $(_rclone_remote_flags "$2")" \
       "$HOST" "$RESTIC_KEEP" >"$log" 2>&1 &
   else
-    _restic_copy_remote "$1" "$2" >"$log" 2>&1 &
+    (
+      export RESTIC_PROGRESS_FPS=0.2
+      _restic_copy_remote "$1" "$2"
+    ) >"$log" 2>&1 &
   fi
-  BG_PIDS="$BG_PIDS $!:$log"
+  BG_PIDS="$BG_PIDS $!:$log:$(printf "%s" "$2" | tr '[:space:]' '_')" # Space-separated list
 }
 
+# Wait for the background jobs, showing the progress of one every 5s, each in turn
 _wait_bg() {
-  for entry in $BG_PIDS; do
-    pid=${entry%%:*}
-    log=${entry#*:}
-    if ! wait "$pid"; then
-      FAILED=$((FAILED + 1))
-      printf '\n--- Background job %s failed, log tail ---\n' "$pid" >&2
-      tail -n 30 "$log" >&2 || true
-    fi
+  erase="" progress="[%s] %s\n"
+  if [ -t 1 ]; then # Rewrite a single line, with wrapping disabled while printing it
+    erase="\r\033[K"
+    progress="$erase\033[?7l[%s] %s\033[?7h"
+  fi
+  while [ -n "$BG_PIDS" ]; do
+    running=""
+    for entry in $BG_PIDS; do
+      pid=${entry%%:*}
+      dest=${entry#*:}
+      log=${dest%%:*}
+      dest=${dest#*:}
+      if kill -0 "$pid" 2>/dev/null; then
+        running="$running $entry"
+        # Last line of restic (packs) and last statistics of its rclone backend (bytes, speed)
+        line=$(sed '/^[[:space:]]*$/d; /^rclone: .* NOTICE: .* ETA /d' "$log" | tail -n1)
+        sent=$(sed -n 's/^rclone: .* NOTICE: *\(.* ETA .*\)/\1/p' "$log" | tail -n1)
+        # shellcheck disable=SC2059
+        printf "$progress" "$dest" "${line:-Connecting}${sent:+ | transferred $sent}"
+        sleep 5
+      elif wait "$pid"; then
+        printf "${erase}[%s] Cloud copy finished\n" "$dest"
+      else
+        FAILED=$((FAILED + 1))
+        printf "$erase\n--- Cloud copy to %s failed, log tail ---\n" "$dest" >&2
+        tail -n 30 "$log" >&2 || true
+      fi
+    done
+    BG_PIDS="$running"
   done
-  BG_PIDS=""
 }
 
 case "${1:-}" in
@@ -302,6 +330,8 @@ esac
 trap _cleanup EXIT
 trap 'exit 130' INT TERM HUP
 _inhibit_start
+run_check="" # Only offered for restic repositories
+run_clean="" # Only offered when ARCHIVE may be entirely backed up
 
 case "$1" in
 *drive*)
@@ -332,6 +362,14 @@ case "$1" in
   local_repo="$1"
   shift
   low_space=""
+
+  # Ask everything that can be before the long-running operations, act on the answers once they end
+  if _prompt "Run restic check to verify integrity of $local_repo after the backup${1:+ and cloud copies}?" 5; then
+    run_check=1
+  fi
+  if _prompt "Trash the content of $ARCHIVE once backed up${1:+ and copied to the cloud}?" 5; then
+    run_clean=1
+  fi
 
   repo_existed=""
   # Only compare full uncompressed source size against free space on initial backup
@@ -397,17 +435,12 @@ case "$1" in
   ;;
 esac
 
-# Asked now, run once the cloud copies end: restic check locks the repository exclusively, which their
-# `copy --from-repo` read locks prevent until then (--retry-lock covers any other restic still finishing)
-run_check=""
-if [ -n "$LAST_RESTIC_REPO" ] && _prompt "Run restic check to verify integrity${BG_PIDS:+ (after the cloud copies)}?"; then
-  run_check=1
-fi
-
 _wait_bg
 
+# After the cloud copies: restic check locks the repository exclusively, which their `copy --from-repo`
+# read locks prevent until then (--retry-lock covers any other restic still finishing)
 if [ -n "$run_check" ]; then
-  _restic_run --repo "$LAST_RESTIC_REPO" check --retry-lock 10m --read-data-subset=2% ||
+  _restic_run --repo "$local_repo" check --retry-lock 10m --read-data-subset=2% ||
     FAILED=$((FAILED + 1))
 fi
 
@@ -416,9 +449,11 @@ if [ "$FAILED" -gt 0 ]; then
   exit 1
 fi
 
-if [ -z "$ARCHIVE_BACKED_UP" ]; then
-  printf "Archive was not backed up, cleanup skipped\n"
-elif _prompt "Clean archive directories?"; then
+if [ -z "$run_clean" ]; then
+  printf "Archive cleanup not requested\n"
+elif [ -z "$ARCHIVE_BACKED_UP" ]; then
+  printf "Archive was not entirely backed up, cleanup skipped\n"
+else
   printf "Trashing archive contents...\n"
   for dir in $ARCHIVE; do
     [ -d "$dir" ] || continue
@@ -441,6 +476,4 @@ elif _prompt "Clean archive directories?"; then
         done
       ' _ "$BACKUP_STAMP" {} +
   done
-else
-  printf "Cleanup skipped\n"
 fi
