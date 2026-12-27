@@ -474,85 +474,14 @@
                   ];
                 }
                 ''
-                  set -eu
-                  rel=${root + "/home/module/shell/script/release.sh"}
-                  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
-                  export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-
-                  for c in "fix: init|v0.0.1" "feat: init|v0.1.0" "feat(scope)!: init|v1.0.0"; do
-                    msg=''${c%|*}
-                    want=''${c#*|}
-                    d="$TMPDIR/init-$want"
-                    git init -q "$d"
-                    git -C "$d" commit -q --allow-empty -m "$msg"
-                    got=$(sh "$rel" -C "$d" --dry-run)
-                    [ "$got" = "$want" ] || { echo "FAIL init $msg: got $got want $want" >&2; exit 1; }
-                  done
-
-                  r="$TMPDIR/prog"
-                  git init -q "$r"
-                  git -C "$r" commit -q --allow-empty -m "feat: start"
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.1.0" ]
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD | wc -l)" -eq 1 ]
-
-                  git -C "$r" tag live-iso-20261222-195327-deadbee
-                  git -C "$r" commit -q --allow-empty -m "style: bare names"
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.1.1" ]
-
-                  git -C "$r" commit -q --allow-empty -m "feat(sops): secret option"
-                  git -C "$r" commit -q --allow-empty -m "fix: typo"
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.2.0" ]
-
-                  git -C "$r" tag -a v0.9.0 -m v0.9.0
-                  git -C "$r" tag -a v0.10.0 -m v0.10.0
-                  git -C "$r" commit -q --allow-empty -m "docs: readme"
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD)" = "v0.10.1" ]
-
-                  git -C "$r" commit -q --allow-empty -m "refactor(sops)!: rename"
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD)" = "v1.0.0" ]
-
-                  git -C "$r" commit -q --allow-empty -m "chore: drop legacy" -m "BREAKING CHANGE: removed"
-                  sh "$rel" -C "$r"
-                  [ "$(git -C "$r" tag --points-at HEAD)" = "v2.0.0" ]
-                  [ "$(git -C "$r" cat-file -t v2.0.0)" = "tag" ]
-
+                  sh ${./check/script/release.sh} ${root + "/home/module/shell/script/release.sh"}
                   touch $out
                 '';
           }
           # Unit tests for the root impermanence initrd script, on plain directories (stubbed mount & btrfs)
           // lib.optionalAttrs (builtins.pathExists (root + "/system/module/script/btrfs-wipe-root.sh")) {
             btrfs-wipe-root = pkgs.runCommand "check-btrfs-wipe-root" { } ''
-              top="$TMPDIR/top"
-              mkdir -p "$top/root/srv" "$top/old_roots/stale" "$top/old_roots/recent"
-              echo data > "$top/root/srv/file"
-              touch -d '45 days ago' "$top/root" # / unchanged for longer than the retention
-              touch -d '40 days ago' "$top/old_roots/stale"
-              touch -d '20 days ago' "$top/old_roots/recent"
-
-              mount() { :; }
-              umount() { :; }
-              btrfs() {
-                case "$2" in
-                create) mkdir "$3" ;;
-                delete) rm -r "$4" ;;
-                *) return 1 ;;
-                esac
-              }
-              export CRYPTROOT_DEVICE=/dev/null OLD_ROOTS_DAYS=30
-              sed "s|/btrfs_tmp|$top|g" ${root + "/system/module/script/btrfs-wipe-root.sh"} > wipe.sh
-              (. ./wipe.sh)
-
-              fail() { echo "FAIL $1" >&2; exit 1; }
-              [ -z "$(ls -A "$top/root")" ] || fail "the new root is not empty"
-              [ "$(cat "$top"/old_roots/*/srv/file)" = data ] || fail "the root just archived was pruned"
-              [ -e "$top/old_roots/recent" ] || fail "a recent archive was pruned"
-              [ ! -e "$top/old_roots/stale" ] || fail "an old archive was kept"
+              sh ${./check/script/btrfs-wipe-root.sh} ${root + "/system/module/script/btrfs-wipe-root.sh"}
               touch $out
             '';
           }
@@ -561,43 +490,7 @@
             lib.optionalAttrs (builtins.pathExists (root + "/home/module/wayland/niri/script/workspace.sh"))
               {
                 niri-workspace = pkgs.runCommand "check-niri-workspace" { nativeBuildInputs = [ pkgs.jq ]; } ''
-                  mkdir bin
-                  cat > bin/niri <<'EOF'
-                  #!/bin/sh
-                  if [ "$2" = --json ]; then
-                    cat "$STATE"
-                  else
-                    shift 2 # msg action
-                    echo "$*" >> "$LOG"
-                  fi
-                  EOF
-                  chmod +x bin/niri
-                  export PATH="$PWD/bin:$PATH" STATE="$PWD/state" LOG="$PWD/log" PINNED="int dpp" LAUNCHER="echo launcher"
-                  cat > state <<'EOF'
-                  [
-                    { "name": "int", "output": "eDP-1", "is_focused": true, "active_window_id": 1 },
-                    { "name": "web", "output": "DP-1", "is_focused": false, "active_window_id": 2 },
-                    { "name": "cli", "output": "DP-1", "is_focused": false, "active_window_id": null },
-                    { "name": "dpp", "output": "DP-1", "is_focused": false, "active_window_id": null }
-                  ]
-                  EOF
-
-                  expect() { # EXPECTED ARGS…: actions asked to Niri, separated by "; "
-                    want="$1"
-                    shift
-                    : > log
-                    sh ${root + "/home/module/wayland/niri/script/workspace.sh"} "$@"
-                    got=$(paste -sd';' log | sed 's/;/; /g')
-                    [ "$got" = "$want" ] || { echo "FAIL $*: got '$got' want '$want'" >&2; exit 1; }
-                  }
-                  expect "focus-workspace web" focus web "true a" "true b"
-                  expect "spawn -- true b" focus int "true a" "true b"
-                  expect "move-workspace-to-monitor --reference cli eDP-1; focus-workspace cli; spawn -- true a" \
-                    focus cli "true a" "true b"
-                  expect "focus-workspace dpp; spawn -- echo launcher" focus dpp "missing-command a" "true b"
-                  expect "move-window-to-workspace web" move web
-                  expect "move-workspace-to-monitor --reference cli eDP-1; move-window-to-workspace cli" move cli
-                  expect "move-workspace-to-monitor-next" move int
+                  sh ${./check/script/niri-workspace.sh} ${root + "/home/module/wayland/niri/script/workspace.sh"}
                   touch $out
                 '';
               }

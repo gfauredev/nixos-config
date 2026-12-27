@@ -235,20 +235,9 @@ in
                 fi
               '';
               postCreateHook = ''
-                if [ -s ${luksInitKey} ]; then
-                  if ${hasTpm2Cmd}; then
-                    systemd-cryptenroll \
-                      --unlock-key-file=${luksInitKey} \
-                      --tpm2-device=auto \
-                      --tpm2-pcrs="" \
-                      --tpm2-with-pin=no \
-                      --wipe-slot=password \
-                      "$device"
-                  else
-                    printf 'WARNING: no TPM2 device found; %s formatted with dummy passphrase "password" — change it after boot!\n' "$device" >&2
-                  fi
-                  rm -f ${luksInitKey}
-                fi
+                LUKS_INIT_KEY=${luksInitKey}
+                has_tpm2() { ${hasTpm2Cmd}; }
+                ${commonLib.readScript ./script/luks-init-tpm2.sh}
               '';
               extraFormatArgs = [
                 "--type"
