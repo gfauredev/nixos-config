@@ -2,7 +2,7 @@
   config,
   lib,
   ...
-}: # What the live ISO installer (script/live-install.sh) & nix-cache-export need to know before wiping a disk
+}: # What the live ISO installer (system/script/live-install.sh) & nix-cache-export need to know before wiping a disk
 let
   fs = config.filesystem;
   # sops-nix secret provisioning a user's hashedPasswordFile, if any

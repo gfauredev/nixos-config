@@ -415,12 +415,12 @@
                   nativeBuildInputs = [
                     pkgs.harper
                     pkgs.python3
-                    (import ./lib/scripts.nix { inherit lib pkgs; }).harperLangFilter
+                    (import ./lib/script.nix { inherit lib pkgs; }).harperLangFilter
                   ];
                 }
                 ''
                   export HOME="$TMPDIR"
-                  timeout 120 python3 ${./check/harper-lang-filter.py}
+                  timeout 120 python3 ${./check/script/harper-lang-filter.py}
                   touch $out
                 '';
           }
@@ -742,7 +742,7 @@
                 ];
                 text = readScript ./script/nix-cache-export.sh;
               })
-              (import ./lib/scripts.nix { inherit lib pkgs; }).release # Tag HEAD with next SemVer version
+              (import ./lib/script.nix { inherit lib pkgs; }).release # Tag HEAD with next SemVer version
               (writeShellApplication {
                 name = "usbunguard";
                 runtimeInputs = [

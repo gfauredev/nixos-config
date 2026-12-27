@@ -6,7 +6,7 @@ _: # Secondary laptop: HP tent-like
   imports = [
     ./. # Systems common defaults
     ./module/laptop.nix # Laptops specifics
-    ./module/audio-priorities.nix # Personal USB audio & camera priorities
+    ./module/audio-priority.nix # Personal USB audio & camera priorities
     ./module/secureboot.nix # Secure Boot (Lanzaboote)
     # ./module/virtualization.nix # Virtualization tools
     ./module/torrent.nix # On-demand qBittorrent + Autobrr

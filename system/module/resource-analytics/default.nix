@@ -13,7 +13,7 @@ let
   power-log = pkgs.writeShellApplication {
     name = "power-log";
     runtimeInputs = [ pkgs.coreutils ];
-    text = readScript ./power-log.sh;
+    text = readScript ./script/power-log.sh;
   };
 
   resource-report = pkgs.writeShellApplication {
@@ -22,7 +22,7 @@ let
     text = ''
       exec ${
         pkgs.writers.writePython3 "resource-report" { flakeIgnore = [ "E501" ]; } (
-          builtins.readFile ./resource-report.py
+          builtins.readFile ./script/resource-report.py
         )
       } --power-dir ${powerLogDir} "$@"
     '';

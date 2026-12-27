@@ -89,7 +89,7 @@ let
   );
 
   # ungoogled-chromium can't reach the Web Store (nor auto-update), so policy installs don't work:
-  # pin CRXs from chromium-extensions.json (refresh with `chromium-extensions-update` in the devShell)
+  # pin CRXs from chromium-extension.json (refresh with `chromium-extensions-update` in the devShell)
   chromiumExtensions = lib.mapAttrsToList (id: extension: {
     inherit id;
     inherit (extension) version;
@@ -97,7 +97,7 @@ let
       name = "${id}-${extension.version}.crx";
       inherit (extension) url hash;
     };
-  }) (lib.importJSON ./chromium-extensions.json);
+  }) (lib.importJSON ./chromium-extension.json);
 
   chromium-sandboxed = mkBrowser (
     { sloth, ... }:

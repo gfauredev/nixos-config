@@ -15,7 +15,7 @@ let
     mkPopupAppExecBind
     mkGroupMoveBind
     ;
-  inherit (import ../commands.nix { inherit pkgs; }) audio mirror pick;
+  inherit (import ../command.nix { inherit pkgs; }) audio mirror pick;
   workspaceSet = import ./workspace.nix { inherit lib pkgs config; };
   timestamp = "$(date +'%Y-%m-%d-%Hh%Mm%S')"; # Current date as string
   screenshot = rec {

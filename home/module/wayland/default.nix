@@ -7,7 +7,7 @@
 }:
 let
   inherit (import ../../../lib { inherit lib; }) readScript;
-  inherit (import ./commands.nix { inherit pkgs; }) audio;
+  inherit (import ./command.nix { inherit pkgs; }) audio;
   displayPower = pkgs.writeShellApplication {
     name = "display-power";
     runtimeInputs = [
@@ -100,7 +100,7 @@ in
       run mkdir --mode=700 --parents ${lib.escapeShellArg "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot"}
     '';
 
-    # Exported to systemd --user (by UWSM, or niri-session after system/module/login-manager.sh reads it) so app.slice /
+    # Exported to systemd --user (by UWSM, or niri-session after system/module/script/login-manager.sh reads it) so app.slice /
     # Vicinae apps also receive Wayland/toolkit vars
     xdg.configFile."uwsm/env".text = ''
       export NIXOS_OZONE_WL=1

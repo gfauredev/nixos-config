@@ -7,7 +7,7 @@
 }:
 let
   inherit (import ../../../../lib { inherit lib; }) readScript;
-  inherit (import ../../../../lib/scripts.nix { inherit lib pkgs; }) harperLangFilter;
+  inherit (import ../../../../lib/script.nix { inherit lib pkgs; }) harperLangFilter;
   hx-blame = pkgs.writeShellApplication {
     name = "hx-blame";
     runtimeInputs = [
@@ -54,7 +54,7 @@ in
       hx-open-latest-pdf
     ];
     # Editor behavior & bépo keymap shared with the live ISO, plus bindings calling the scripts above
-    settings = lib.recursiveUpdate (import ./settings.nix) {
+    settings = lib.recursiveUpdate (import ./setting.nix) {
       theme = "catppuccin-trans"; # Stylix helix target disabled (base16 treesitter)
       keys.normal = {
         # Print current line git blame (pass filename via quoted heredoc to avoid shell injection)

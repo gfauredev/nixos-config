@@ -3,10 +3,10 @@
   pkgs,
   config,
   ...
-}: # Scrollable tiling compositor, on the third TTY (system/module/login-manager.sh), with Hyprland's keys
+}: # Scrollable tiling compositor, on the third TTY (system/module/script/login-manager.sh), with Hyprland's keys
 let
   inherit (import ../../../../lib { inherit lib; }) readScript;
-  inherit (import ../commands.nix { inherit pkgs; }) audio mirror pick;
+  inherit (import ../command.nix { inherit pkgs; }) audio mirror pick;
   workspaces = import ../hyprland/workspace.nix { inherit pkgs config; };
   colors = config.stylix.base16Scheme;
   black = "#000000"; # Pitch black background for OLED
@@ -293,7 +293,7 @@ in
       };
     };
 
-    # Read before niri-session (system/module/login-manager.sh), which exports them to systemd --user
+    # Read before niri-session (system/module/script/login-manager.sh), which exports them to systemd --user
     xdg.configFile."uwsm/env-niri".text = ''
       export XCURSOR_THEME=${lib.escapeShellArg config.stylix.cursor.name}
       export XCURSOR_SIZE=${toString config.stylix.cursor.size}
@@ -318,7 +318,7 @@ in
           ExecStart = "${
             pkgs.writers.writePython3 "restricted-socket" {
               flakeIgnore = [ "E501" ]; # Long lines
-            } (builtins.readFile ./restricted-socket.py)
+            } (builtins.readFile ./script/restricted-socket.py)
           } ${restrictedSocket}";
           Restart = "on-failure";
           NoNewPrivileges = true;

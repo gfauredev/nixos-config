@@ -92,7 +92,7 @@ in
             direnv allow
         '';
       };
-      inherit (import ../../../lib/scripts.nix { inherit lib pkgs; })
+      inherit (import ../../../lib/script.nix { inherit lib pkgs; })
         dateEdit
         extract
         release

@@ -55,7 +55,7 @@ in
   ];
 
   # Start window managers at login on first TTYs (dash login shell reads /etc/profile)
-  environment.loginShellInit = builtins.readFile ./login-manager.sh;
+  environment.loginShellInit = builtins.readFile ./script/login-manager.sh;
 
   filesystem.execHomeDirs = [
     "author"
@@ -397,7 +397,7 @@ in
       withUWSM = true; # Run in systemd session.slice / app.slice
     };
     niri = {
-      enable = true; # Scrollable tiling alternative, started on the third TTY (./login-manager.sh)
+      enable = true; # Scrollable tiling alternative, started on the third TTY (script/login-manager.sh)
       useNautilus = false; # GTK file chooser, as with Hyprland
     };
     xwayland.enable = true; # Consider xwayland-satellite instead

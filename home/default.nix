@@ -32,7 +32,7 @@ in
   };
 
   imports = [
-    ./options.nix # Homes default options
+    ./option.nix # Homes default options
     ./module/config-repo.nix # Automatically pull public (and configured private) config flakes on activation
     ./module/exclude.nix # Backup excludes and Syncthing ignores (single source of truth)
     ./module/sandbox.nix # NixPak bubblewrap sandboxing helpers

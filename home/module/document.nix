@@ -120,7 +120,7 @@ in
     sioyek = {
       enable = true; # Keyboard-focused PDF viewer (default for application/pdf, see desktop.nix)
       package = sioyek-sandboxed;
-      # bépo: ctsr moves like hjkl, displaced commands go where Helix puts them (see editor/helix/settings.nix)
+      # bépo: ctsr moves like hjkl, displaced commands go where Helix puts them (see editor/helix/setting.nix)
       # User bindings replace the default ones on the same key, even default prefixes like c in c/
       bindings = {
         move_right = "c"; # h, pans left (sioyek binds <left> to move_right)

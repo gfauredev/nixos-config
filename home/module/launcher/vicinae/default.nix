@@ -291,7 +291,7 @@ in
   };
 
   xdg.dataFile = {
-    "vicinae/scripts".source = ./script;
+    "vicinae/scripts".source = ./script; # Only Vicinae commands: the proxies above stay out of it
     "vicinae/shortcuts/shortcuts.json".text = builtins.toJSON shortcutsList;
     # "vicinae/snippets".source = ./snippet;
   };

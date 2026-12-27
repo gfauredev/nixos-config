@@ -303,7 +303,7 @@ in
         TPM2_PCRS=${lib.escapeShellArg cfg.tpm2.pcrs}
         TPM2_PIN=${if cfg.tpm2.pin then "yes" else "no"}
       ''
-      + commonLib.readScript ../../script/tpm-reenroll.sh;
+      + commonLib.readScript ./script/tpm-reenroll.sh;
     })
   ];
 

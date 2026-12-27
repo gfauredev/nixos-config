@@ -204,7 +204,7 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# Host facts (system.build.installFacts, system/module/install-facts.nix), plus TOPLEVEL & DISKO paths offline
+# Host facts (system.build.installFacts, system/module/install-fact.nix), plus TOPLEVEL & DISKO paths offline
 if [ -n "$cache" ]; then
   paths=$(awk -v h="$host" '$1 == h { print $2, $3 }' "$cache/systems")
   if [ -z "$paths" ]; then

@@ -6,7 +6,7 @@
 let
   commonLib = import ../lib { inherit lib; };
   inherit (commonLib) readScript swapfileInstructions;
-  inherit (import ../lib/scripts.nix { inherit lib pkgs; })
+  inherit (import ../lib/script.nix { inherit lib pkgs; })
     dateEdit
     extract
     usbMount
@@ -64,7 +64,7 @@ let
     && !(builtins.elem name [
       "default.nix"
       "live.nix"
-      "options.nix"
+      "option.nix"
     ])
   ) (builtins.attrNames (builtins.readDir ./.));
 
@@ -89,12 +89,12 @@ let
       INSTALL_HOSTS = lib.concatStringsSep " " (map (lib.removeSuffix ".nix") installHosts);
       INSTALL_README = "${../README.md}"; # Setup guide printed in post-install notes
     };
-    text = readScript ../script/live-install.sh;
+    text = readScript ./script/live-install.sh;
   };
 
   # Same Helix editor settings & bépo keymap as Home Manager homes (home/module/editor/helix)
   helixConfig = (pkgs.formats.toml { }).generate "helix-config.toml" (
-    import ../home/module/editor/helix/settings.nix
+    import ../home/module/editor/helix/setting.nix
   );
 in
 {

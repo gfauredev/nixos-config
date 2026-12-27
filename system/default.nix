@@ -88,7 +88,7 @@ let
   # 2 DoH + 1 DoT upstreams (3 × 1.5s = 4.5s < resolv.conf timeout:6) raise the bar against port-443/SNI blocking
   # NOTE strategy = "parallel_best" cannot be used with dns.provided in the same group because it
   # races 2 random upstreams and would leak queries to plaintext AP DNS on normal networks
-  # Public defaults of dns.upstreams.{filtered,unfiltered} (system/options.nix), overridable by the private flake
+  # Public defaults of dns.upstreams.{filtered,unfiltered} (system/option.nix), overridable by the private flake
   dns.public.filtered =
     doh dns4eu.doh.block-malware-add
     ++ doh mullvad.doh.block-malware-add
@@ -107,17 +107,17 @@ let
       pkgs.gawk
       pkgs.systemd
     ];
-    text = readScript ../script/dns-unfiltered.sh;
+    text = readScript ./script/dns-unfiltered.sh;
   };
   # systemd-resolved stub, which only knows per-link DNS (DHCP/AP provided, VPN pushed)
   dns.provided = [ "tcp+udp:127.0.0.53" ];
 in
 {
   imports = [
-    ./options.nix
+    ./option.nix
     ./module/sops.nix # Encrypted secrets (only active when secrets.sopsFile is set)
     ./module/trusted-networks.nix # Per-profile `trusted = true` on NetworkManager ensureProfiles
-    ./module/install-facts.nix # Read by the live ISO installer (cfg) & nix-cache-export before wiping a disk
+    ./module/install-fact.nix # Read by the live ISO installer (cfg) & nix-cache-export before wiping a disk
   ];
 
   nix.settings = {

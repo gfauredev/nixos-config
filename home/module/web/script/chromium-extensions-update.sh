@@ -1,10 +1,10 @@
 #!/bin/sh
 # Refresh the pinned Chrome Web Store extensions lock for ungoogled-chromium, which can neither
 # reach the Web Store nor auto-update: resolve each ID's latest CRX, read its manifest, hash it
-# Usage: chromium-extensions-update [LOCK_FILE] (default: home/module/web/chromium-extensions.json)
+# Usage: chromium-extensions-update [LOCK_FILE] (default: home/module/web/chromium-extension.json)
 set -eu
 
-lock="${1:-home/module/web/chromium-extensions.json}"
+lock="${1:-home/module/web/chromium-extension.json}"
 prodversion="${CHROMIUM_PRODVERSION:-999.0}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
