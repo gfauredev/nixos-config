@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, pkgs-unstable, ... }:
 {
   programs = {
     obs-studio.enable = true;
@@ -24,8 +24,8 @@
   };
 
   home.packages = with pkgs; [
-    ffmpeg # media conversion
-    yt-dlp # download videos from YouTube or other video site
+    pkgs-unstable.ffmpeg # media conversion (patched, see mpv in document.nix)
+    pkgs-unstable.yt-dlp # download videos from YouTube or other video site
     losslesscut # Swiss army knife of lossless video/audio editing (26.05 uses EOL electron)
     # kdePackages.kdenlive # Free and open source video editor, based on MLT Framework and KDE Frameworks
     # mplayer # Video viewer

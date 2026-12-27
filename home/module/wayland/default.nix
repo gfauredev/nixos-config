@@ -1,5 +1,6 @@
 {
   pkgs,
+  pkgs-unstable,
   config,
   lib,
   ...
@@ -81,7 +82,10 @@ in
     };
 
     programs = {
-      swayimg.enable = true;
+      swayimg = {
+        enable = true;
+        package = pkgs-unstable.swayimg; # Patched FFmpeg, as mpv (see ../document.nix)
+      };
       hyprlock = {
         enable = true;
         settings = {

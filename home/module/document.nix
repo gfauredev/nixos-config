@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  pkgs-unstable,
   ...
 }:
 let
@@ -110,7 +111,12 @@ in
   ];
 
   programs = {
-    mpv.enable = true; # Audio and video player
+    mpv = {
+      enable = true; # Audio and video player
+      # Default handler of (unsandboxed) media files: needs FFmpeg >= 9.0.3, stable still has 9.0.2, whose ASF demuxer
+      # and MPEG-1/2 decoder corrupt memory on crafted files (CVE-2026-154752, CVE-2026-145314)
+      package = pkgs-unstable.mpv;
+    };
     sioyek = {
       enable = true; # Keyboard-focused PDF viewer (default for application/pdf, see desktop.nix)
       package = sioyek-sandboxed;
