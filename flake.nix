@@ -581,6 +581,7 @@
               deadnix # Unused Nix binding detector
               lynis # Live system security auditing (run `sudo lynis audit system` on target host)
               vulnix # NixOS CVE vulnerability scanner (also runs in CI)
+              restic # Switched to rustic, kept here in case
               trivy # Secret, IaC & vulnerability scanner (offline secret check + CI full scan)
               ulid # Universally Unique Lexicographically Sortable Identifier generator
               wev # Evaluate inputs sent to wayland to debug

@@ -94,7 +94,6 @@ in
       git-filter-repo # Quickly rewrite history
     ] # Storage & Backup & Encryption
     ++ [
-      restic # Efficient backup tool
       rustic # Restic compatible pure Rust backup tool, used by back
       testdisk # Recover deleted files
       exfatprogs # Tools for exfat FS
