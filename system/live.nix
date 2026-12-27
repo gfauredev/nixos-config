@@ -47,7 +47,7 @@ let
     $env.PROMPT_COMMAND_RIGHT = ""
     $env.SWAPFILE_INSTRUCTIONS = ${builtins.toJSON swapfileInstructions}
     $env.config.show_banner = false
-    $env.config.rm.always_trash = true
+    $env.config.rm.always_trash = false # Really delete, like Bash’s rm, use the d alias to trash
 
     ${builtins.readFile ../home/module/shell/nushell/config.nu}
 

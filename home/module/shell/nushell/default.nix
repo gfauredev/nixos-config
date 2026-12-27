@@ -25,7 +25,7 @@ in
         SWAPFILE_INSTRUCTIONS = swapfileInstructions;
       };
       settings = {
-        rm.always_trash = true;
+        rm.always_trash = false; # Really delete, like Bash’s rm, use the d alias to trash
         show_banner = false;
       };
       plugins = with pkgs.nushellPlugins; [
