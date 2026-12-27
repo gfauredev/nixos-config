@@ -1,6 +1,7 @@
 name: Weekly
 
-# Every Saturday: update flake.lock through a pull request, and scan what main deploys for known vulnerabilities
+# Every Saturday: scan what main deploys for known vulnerabilities, then update flake.lock on the `update` branch, open its
+# pull request and start its CI (ci.yml): checks, builds, vulnerability report on the pull request, push to the cache
 on:
   schedule: # Disabled by GitHub after 60 days without repository activity
     - cron: "17 3 * * 6"

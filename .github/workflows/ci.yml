@@ -178,10 +178,21 @@ jobs:
             else
               echo "vulnix failed with status $status"
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee "/tmp/report-$MATRIX_NAME.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Upload the CVE report for the pull request comment
+        if: github.ref == 'refs/heads/update'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-${{ matrix.name }}
+          path: /tmp/report-${{ matrix.name }}.md
+          retention-days: 7
+
+      # Main, and the weekly update started by weekly.yml, so that it is already cached once merged. Never pull_request runs
       - name: Push verified build output to Cachix # Step name waited for by `cfg ci`
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: >-
+          (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+          || (github.ref == 'refs/heads/update' && github.event_name == 'workflow_dispatch')
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
@@ -190,3 +201,50 @@ jobs:
           else
             echo "CACHIX_AUTH_TOKEN not set; skipping Cachix push"
           fi
+
+  report:
+    name: Report on the update pull request
+    needs: [check, scan, build]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/update' }}
+    runs-on: ubuntu-latest
+    permissions: # Runs nothing from the repository
+      pull-requests: write # Comment
+    steps:
+      - name: Download the CVE reports
+        continue-on-error: true # None when a check failed before the builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
+
+      - name: Comment the results on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CHECK: ${{ needs.check.result }}
+          SCAN: ${{ needs.scan.result }}
+          BUILD: ${{ needs.build.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          number=$(gh pr list --head update --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            echo "::notice::No open pull request from the update branch, nothing to comment"
+            exit 0
+          fi
+          {
+            if [ "$CHECK $SCAN $BUILD" = "success success success" ]; then
+              echo "## ✅ Ready to merge: checked, built and pushed to the binary cache"
+            else
+              echo "## ❌ Not ready to merge"
+            fi
+            printf '\nFlake checks: %s, security scans: %s, builds: %s ([run](%s), commit %s)\n\n' \
+              "$CHECK" "$SCAN" "$BUILD" "$RUN_URL" "$GITHUB_SHA"
+            for report in reports/report-*.md; do
+              [ -s "$report" ] || continue
+              head -c 30000 "$report" # Comments are limited to 65536 characters
+              printf '\n\n'
+            done
+          } > comment.md
+          gh pr comment "$number" --body-file comment.md

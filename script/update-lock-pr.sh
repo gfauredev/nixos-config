@@ -2,7 +2,7 @@
 # Update flake.lock and open (or refresh) the pull request proposing it, then start its CI. Run by weekly.yml on a clean
 # checkout of main, with GH_TOKEN & GITHUB_REPOSITORY. Commits through the API: signed by GitHub, no Git credentials
 set -eu
-branch=update/flake-lock
+branch=update # Its CI runs also report on the pull request and fill the binary cache (ci.yml)
 repo="repos/$GITHUB_REPOSITORY"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -44,8 +44,8 @@ else
 fi
 
 {
-  printf 'Weekly update of the flake inputs. The CI builds every host and home with it, and lists what remains vulnerable '
-  printf 'in its summary.\n\n## Inputs\n\n```\n'
+  printf 'Weekly update of the flake inputs. The CI checks it, builds every host and home with it, comments what remains '
+  printf 'vulnerable below, and pushes the successful builds to the binary cache.\n\n## Inputs\n\n```\n'
   grep -v '^warning:' "$tmp/changes" | head -c 20000
   printf '\n```\n\n## Vulnerabilities in main, before this update\n\n'
   if [ -s report.md ]; then
