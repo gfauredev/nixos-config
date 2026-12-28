@@ -235,6 +235,13 @@ in
       "llc2"
       "caif_socket"
       "af_key" # Legacy IPsec key management, replaced by Netlink XFRM
+      # Traffic schedulers nothing here uses, which any user can load & configure in a user + network namespace.
+      # sch_drr: public root exploit without fixed kernel yet (2026-12, https://nasm.re/posts/linux-lpe)
+      "sch_drr"
+      "sch_ets"
+      "sch_hfsc"
+      "sch_multiq"
+      "sch_qfq"
       "cramfs"
       "freevxfs"
       "jffs2"

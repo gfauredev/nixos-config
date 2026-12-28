@@ -36,6 +36,13 @@ check ((sysctl."kernel.kptr_restrict" or 0) == 2) "kernel.kptr_restrict must be 
   "sctp"
   "tipc"
 ]) "rarely used network protocols must be blacklisted (loadable by any local process)"
+++ check (lib.all (m: builtins.elem m c.boot.blacklistedKernelModules) [
+  "sch_drr"
+  "sch_ets"
+  "sch_hfsc"
+  "sch_multiq"
+  "sch_qfq"
+]) "unused traffic schedulers must be blacklisted (loadable by any user in a network namespace)"
 ++ check (lib.hasInfix "install algif_aead " c.boot.extraModprobeConfig) "algif_aead must be blocked by an install rule (blacklisting only covers aliases)"
 ++ check c.hardware.enableRedistributableFirmware "hardware.enableRedistributableFirmware must be true (Wi-Fi, Bluetooth, GPU firmware)"
 ++ lib.optionals (!isLive) (
