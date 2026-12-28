@@ -16,16 +16,12 @@ in
     name = "ex";
     runtimeInputs = with pkgs; [
       _7zz-rar
-      brotli
-      bzip2
       coreutils
-      gzip
+      findutils
+      gnused
       libarchive
-      lz4
-      squashfsTools
+      ouch
       trash-cli
-      xz
-      zstd
     ];
     text = readScript ../home/module/shell/script/extract.sh;
   };
