@@ -1,5 +1,6 @@
 {
   pkgs,
+  pkgs-unstable,
   lib,
   config,
   ...
@@ -185,7 +186,9 @@ in
       firefox = {
         configPath = "${config.xdg.configHome}/mozilla/firefox"; # Seems hardcoded in Firefox
         # Wrapper's own native-messaging-hosts (MOZ_SYSTEM_DIR in the store), unlike nativeMessagingHosts (~/.mozilla)
-        package = pkgs.firefox.override {
+        # Unstable for its FFmpeg 9.1, as mpv (see ../document.nix): with stable's 9.0.2, a web page's HEVC video could
+        # corrupt memory when decoded by the GPU (CVE-2026-125202)
+        package = pkgs-unstable.firefox.override {
           nativeMessagingHosts = lib.optional config.programs.vicinae.enable vicinaeFirefoxHost;
         };
         languagePacks = [

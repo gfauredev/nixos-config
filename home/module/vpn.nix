@@ -1,6 +1,7 @@
 {
   config,
   pkgs,
+  pkgs-unstable,
   ...
 }: # VPN GUI & CLI clients
 let
@@ -21,7 +22,7 @@ let
   tor-browser-sandboxed = mkMinimalGui (
     { sloth, ... }:
     {
-      app.package = pkgs.tor-browser;
+      app.package = pkgs-unstable.tor-browser; # Patched FFmpeg, as Firefox (see web)
       flatpak.appId = "org.torproject.torbrowser";
       bubblewrap = {
         bind.rw = [
