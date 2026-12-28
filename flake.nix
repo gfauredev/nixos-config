@@ -478,6 +478,21 @@
                   touch $out
                 '';
           }
+          # Unit tests for the `cfg` helper’s inputs update (stubbed nix & nh)
+          // lib.optionalAttrs (builtins.pathExists (root + "/home/module/shell/script/configure.sh")) {
+            configure-script =
+              pkgs.runCommand "check-configure-script"
+                {
+                  nativeBuildInputs = [
+                    pkgs.git
+                    pkgs.jq
+                  ];
+                }
+                ''
+                  sh ${./check/script/configure.sh} ${root + "/home/module/shell/script/configure.sh"}
+                  touch $out
+                '';
+          }
           # Unit tests for the root impermanence initrd script, on plain directories (stubbed mount & btrfs)
           // lib.optionalAttrs (builtins.pathExists (root + "/system/module/script/btrfs-wipe-root.sh")) {
             btrfs-wipe-root = pkgs.runCommand "check-btrfs-wipe-root" { } ''

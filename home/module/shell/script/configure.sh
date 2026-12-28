@@ -15,6 +15,7 @@ TOPLEVEL_DIR=""
 SUBFLAKE_DIR=""
 SUBFLAKE_OVERRIDE=""
 EDIT_DIR=""
+UPDATE_BRANCH="${CFG_UPDATE_BRANCH:-update}" # Branch of origin with CI-built input updates (script/update-lock.sh)
 # GitHub Actions CI building & pushing to the binary cache (.github/workflows/ci.yml), waited for by `ci`
 CI_REPO="${CFG_CI_REPO:-}"                          # owner/repo, defaults to the built repository’s GitHub origin
 CI_WORKFLOW="${CFG_CI_WORKFLOW:-ci.yml}"            # Workflow file name
@@ -92,6 +93,7 @@ show_help() {
   echo "- re[build]:  Rebuild home config with nh home without opening the editor."
   echo "- s[ystem]:   Rebuild the NixOS system with nh os (asks sudo)."
   echo "- u[pdate]:   Update every flake inputs (don’t edit the configuration)."
+  echo "              Merges origin’s $UPDATE_BRANCH branch instead, if it is only ahead of the default one."
   echo "- loc[al]:    Evaluate local public repo via --override-input without pushing."
   echo "- offl[ine]:  Full offline rebuild (--offline + --override-input + no fetch/push)."
   echo "- ci:         Push the CI-built (public) repo first, then wait for its GitHub CI to push"
@@ -268,6 +270,21 @@ fetch_repos() {
   fi
 }
 
+# Set default_branch to the server’s default branch, or nothing if it cannot be determined
+# @param 1 directory containing Git repository
+find_default_branch() {
+  default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+  # If origin/HEAD is missing locally, try querying origin with a short timeout (don't fail offline)
+  if [ -z "$default_branch" ] && [ "$offline_mode" = false ]; then
+    echo "Querying 'origin', local cache missing default branch ref" >&2
+    timeout 5 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=3 -o BatchMode=yes" \
+      git -C "$1" remote set-head origin --auto >/dev/null 2>&1 || true
+    default_branch=$(git -C "$1" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
+  fi
+  # Strip 'refs/remotes/origin/' to get just the branch name
+  default_branch=${default_branch#refs/remotes/origin/}
+}
+
 ensure_default_branch() {
   repo="$1"
   label=$(repo_label "$repo")
@@ -277,21 +294,11 @@ ensure_default_branch() {
     echo "Result: Detached HEAD state (not on any branch)."
     return 1
   fi
-  # Read server’s default branch
-  default_branch=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
-  # If origin/HEAD is missing locally, try querying origin with a short timeout (don't fail offline)
-  if [ -z "$default_branch" ] && [ "$offline_mode" = false ]; then
-    echo "Querying 'origin', local cache missing default branch ref" >&2
-    timeout 5 env GIT_SSH_COMMAND="ssh -o ConnectTimeout=3 -o BatchMode=yes" \
-      git -C "$repo" remote set-head origin --auto >/dev/null 2>&1 || true
-    default_branch=$(git -C "$repo" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)
-  fi
+  find_default_branch "$repo"
   if [ -z "$default_branch" ]; then
     echo "WARN: Cannot determine remote default branch (offline or no 'origin' remote), continuing on $current_branch" >&2
     return 0
   fi
-  # Strip 'refs/remotes/origin/' to get just the branch name
-  default_branch=${default_branch#refs/remotes/origin/}
   echo "Current branch: $current_branch"
   echo "Server default branch: $default_branch"
   if [ "$current_branch" != "$default_branch" ]; then
@@ -343,17 +350,69 @@ update_toplevel_inputs() {
   nix flake update --flake "$TOPLEVEL_DIR" "$@"
 }
 
+# Return 0 if origin’s update branch has commits to merge, and lacks none of the default branch (server’s & local)
+# Sets default_branch
+# @param 1 directory containing Git repository
+update_branch_ahead() {
+  repo="$1"
+  label=$(repo_label "$repo")
+  update_ref="refs/remotes/origin/$UPDATE_BRANCH"
+  git -C "$repo" rev-parse --verify --quiet "$update_ref" >/dev/null || return 1
+  find_default_branch "$repo"
+  if [ -z "$default_branch" ] || [ "$default_branch" = "$UPDATE_BRANCH" ]; then return 1; fi
+  for base in "refs/remotes/origin/$default_branch" "refs/heads/$default_branch"; do
+    # The default branch may not exist locally yet
+    git -C "$repo" rev-parse --verify --quiet "$base" >/dev/null || continue
+    if git -C "$repo" merge-base --is-ancestor "$update_ref" "$base"; then
+      printf '%s: Nothing to merge from origin/%s\n' "$label" "$UPDATE_BRANCH"
+      return 1
+    elif ! git -C "$repo" merge-base --is-ancestor "$base" "$update_ref"; then
+      printf '%s: origin/%s lacks commits of %s, not merging it\n' "$label" "$UPDATE_BRANCH" "${base#refs/*/}"
+      return 1
+    fi
+  done
+}
+
+# Switch to the default branch and fast-forward it to origin’s update branch, once update_branch_ahead succeeded
+# Git refuses if this would overwrite uncommitted changes
+# @param 1 directory containing Git repository
+merge_update_branch() {
+  repo="$1"
+  label=$(repo_label "$repo")
+  emph
+  printf '%s: Merge origin/%s into %s instead of updating flake inputs\n' "$label" "$UPDATE_BRANCH" "$default_branch"
+  regular
+  tracked_changes=$(git -C "$repo" status --porcelain --untracked-files=no) || return
+  if [ "$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || true)" != "$default_branch" ]; then
+    git -C "$repo" switch "$default_branch" || return
+  fi
+  git -C "$repo" merge --ff-only "refs/remotes/origin/$UPDATE_BRANCH" || return
+  # Else submodules bumped by the merged commits would look changed, and be reverted by the next commit
+  if [ -f "$repo/.gitmodules" ] && [ -z "$tracked_changes" ]; then
+    git_timeout 60 -C "$repo" submodule update ||
+      printf '%s: WARN could not update submodules\n' "$label" >&2
+  fi
+}
+
 # Update public config and top-level flake inputs (never pushes before rebuild succeeds)
+# The update branch of the public (or standalone) repository is merged instead, if it is only ahead of the default one
 update_subflake_inputs() {
   if [ "$offline_mode" = true ]; then
     printf 'cfg: cannot update flake inputs in offline mode\n' >&2
     return 1
   fi
   if [ "$has_subflake" = true ]; then
-    emph
-    printf '%s: Update flake inputs\n' "$SUBFLAKE_INPUT"
-    regular
-    nix flake update --flake "$SUBFLAKE_DIR" --commit-lock-file || return
+    if [ "$is_submodule" = true ] && [ "$local_mode" = false ]; then
+      fetch_one_repo "$SUBFLAKE_DIR" || return # Not done by fetch_repos
+    fi
+    if update_branch_ahead "$SUBFLAKE_DIR"; then
+      merge_update_branch "$SUBFLAKE_DIR" || return
+    else
+      emph
+      printf '%s: Update flake inputs\n' "$SUBFLAKE_INPUT"
+      regular
+      nix flake update --flake "$SUBFLAKE_DIR" --commit-lock-file || return
+    fi
     if [ "$is_submodule" = true ]; then
       update_toplevel_inputs || return
       if has_repo_changed "$TOPLEVEL_DIR" "$SUBFLAKE_DIR" flake.lock; then
@@ -384,6 +443,8 @@ update_subflake_inputs() {
         git -C "$TOPLEVEL_DIR" commit --message "flake.lock: update inputs"
       fi
     fi
+  elif update_branch_ahead "$TOPLEVEL_DIR"; then
+    merge_update_branch "$TOPLEVEL_DIR" || return
   else
     update_toplevel_inputs || return
     if has_repo_changed "$TOPLEVEL_DIR" flake.lock; then
@@ -716,7 +777,11 @@ ci_wait_job() {
     ci_elapsed=$(($(date +%s) - ci_start))
     ci_state=""
     if [ -z "$CI_RUN_ID" ]; then
-      ci_runs=$(ci_api "repos/$CI_REPO/actions/workflows/$CI_WORKFLOW/runs?head_sha=$CI_SHA&event=push&per_page=1" 2>/dev/null || true)
+      # Only runs that push to the cache: of pushes, or started on the update branch, preferably already successful
+      ci_runs=$(ci_api "repos/$CI_REPO/actions/workflows/$CI_WORKFLOW/runs?head_sha=$CI_SHA&per_page=100" 2>/dev/null |
+        jq --arg update "$UPDATE_BRANCH" '[.workflow_runs[]
+          | select(.event == "push" or (.event == "workflow_dispatch" and .head_branch == $update))]
+          | {workflow_runs: (map(select(.conclusion == "success")) + .)}' 2>/dev/null || true)
       CI_RUN_ID=$(printf '%s' "$ci_runs" | jq -r '.workflow_runs[0].id // empty' 2>/dev/null || true)
       if [ -n "$CI_RUN_ID" ]; then
         printf 'ci: Run %s\n' "$(printf '%s' "$ci_runs" | jq -r '.workflow_runs[0].html_url')"
