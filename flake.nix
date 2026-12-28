@@ -493,6 +493,13 @@
                   touch $out
                 '';
           }
+          # Unit tests for the coding agents' sandbox launcher (stubbed pasta, systemd-run, direnv & egress proxy)
+          // lib.optionalAttrs (builtins.pathExists (root + "/home/module/script/agent-sandbox.py")) {
+            agent-sandbox = pkgs.runCommand "check-agent-sandbox" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              python3 ${./check/script/agent-sandbox.py} ${root + "/home/module/script/agent-sandbox.py"}
+              touch $out
+            '';
+          }
           # Unit tests for the root impermanence initrd script, on plain directories (stubbed mount & btrfs)
           // lib.optionalAttrs (builtins.pathExists (root + "/system/module/script/btrfs-wipe-root.sh")) {
             btrfs-wipe-root = pkgs.runCommand "check-btrfs-wipe-root" { } ''

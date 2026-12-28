@@ -361,6 +361,11 @@ let
     flakeIgnore = [ "E501" ]; # Long lines
   } (builtins.readFile ./script/agent-egress-proxy.py);
 
+  # Launcher of mkAgent sandboxes, isolated from the environment & current directory's Python modules (-I)
+  agentSandbox = pkgs.writers.writePython3 "agent-sandbox" {
+    flakeIgnore = [ "E501" ]; # Long lines
+  } (builtins.readFile ./script/agent-sandbox.py);
+
   stateBases = [
     "home"
     "xdgConfig"
@@ -557,41 +562,21 @@ in
           assert lib.assertMsg (builtins.elem base stateBases)
             "mkAgent: invalid ${what} base '${base}' (expected one of ${lib.concatStringsSep ", " stateBases})";
           base;
-        basePath = what: entry: [
-          (checkBase what entry.base)
-          (safeRelPath "${what} path" entry.path)
-        ];
-        # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir),
-        # with $XDG_RUNTIME_DIR sockets bound only for agents started there ({ source; target; } relative paths)
-        workDirEntries = lib.concatMap (
-          entry:
-          let
-            sockets = entry.sockets or [ ];
-          in
-          basePath "workDirs" entry
-          ++ [ (toString (builtins.length sockets)) ]
-          ++ lib.concatMap (sock: [
-            (safeRelPath "workDirs socket source" sock.source)
-            (safeRelPath "workDirs socket target" sock.target)
-          ]) sockets
-        ) workDirs;
-        stateFileEntries = lib.concatMap (
-          entry: basePath "stateFiles" entry ++ [ (entry.defaultContent or "") ]
-        ) stateFiles;
-        readOnlyEntries = lib.concatMap (
-          entry:
-          basePath "readOnlyPaths" entry
-          ++ [
-            (if entry.dir or false then "dir" else "file")
-            (entry.defaultContent or "")
-          ]
-        ) readOnlyPaths;
+        # Entry with its base & path validated, and the given defaults
+        checkPath =
+          what: defaults: entry:
+          defaults
+          // entry
+          // {
+            base = checkBase what entry.base;
+            path = safeRelPath "${what} path" entry.path;
+          };
         defaultAllow = config.sandbox.agentAllow ++ allow;
         deniedPorts = lib.intersectLists (map allowedHostPort (
           defaultAllow ++ lib.concatMap (p: p.allow) (lib.attrValues config.sandbox.agentProjects)
         )) browserOnlyPorts;
         envName = builtins.match "[A-Za-z_][A-Za-z0-9_]*";
-        credentialEntries = lib.concatMap (
+        checkCredential =
           c:
           assert lib.assertMsg (
             envName c.key != null && envName c.baseUrl != null
@@ -602,19 +587,59 @@ in
           assert lib.assertMsg (
             builtins.match "[A-Za-z0-9-]+" c.header != null
           ) "mkAgent: invalid credentials header: ${c.header}";
-          [
-            c.key
-            c.baseUrl
-            c.upstream
-            c.header
-            (c.prefix or "")
-          ]
-        ) credentials;
-        limitEntries = lib.mapAttrsToList (k: v: "${k}=${toString v}") (
-          config.sandbox.agentLimits // limits
+          { prefix = ""; } // c;
+        # Read by ./script/agent-sandbox.py
+        configFile = pkgs.writeText "${prog}-sandbox.json" (
+          builtins.toJSON {
+            inherit
+              prog
+              exe
+              exposePorts
+              allowedEnvVars
+              extraEnv
+              ;
+            tools = {
+              bwrap = lib.getExe pkgs.bubblewrap;
+              dash = lib.getExe pkgs.dash;
+              direnv = lib.getExe pkgs.direnv;
+              env = lib.getExe' pkgs.coreutils "env";
+              nft = lib.getExe pkgs.nftables;
+              pasta = lib.getExe' pkgs.passt "pasta";
+              proxy = agentEgressProxy;
+              rm = lib.getExe' pkgs.coreutils "rm";
+              systemdRun = lib.getExe' pkgs.systemd "systemd-run";
+            };
+            inherit emptyDir;
+            resolvConf = agentResolvConf;
+            deniedPorts = browserOnlyPorts;
+            allow = defaultAllow;
+            credentials = map checkCredential credentials;
+            limits = config.sandbox.agentLimits // limits;
+            stateDirs = map (checkPath "stateDirs" { }) stateDirs;
+            stateFiles = map (checkPath "stateFiles" { defaultContent = ""; }) stateFiles;
+            readOnlyPaths = map (checkPath "readOnlyPaths" {
+              dir = false;
+              defaultContent = "";
+            }) readOnlyPaths;
+            # Exact extra launch directories exempt from the location checks (e.g. a launcher's ACP scratch dir), with
+            # $XDG_RUNTIME_DIR sockets bound only for agents started there ({ source; target; } relative paths)
+            workDirs = map (
+              entry:
+              checkPath "workDirs" { } entry
+              // {
+                sockets = map (lib.mapAttrs (name: safeRelPath "workDirs socket ${name}")) (entry.sockets or [ ]);
+              }
+            ) workDirs;
+            projects = lib.mapAttrsToList (path: project: {
+              path =
+                assert lib.assertMsg (
+                  !(lib.hasPrefix "/" path || lib.hasPrefix "~" path)
+                ) "sandbox.agentProjects keys are relative to $HOME, without a leading / or ~: ${path}";
+                safeRelPath "sandbox.agentProjects key" path;
+              inherit (project) allow exposePorts;
+            }) config.sandbox.agentProjects;
+          }
         );
-        shellArray = name: values: "${name}=(${lib.escapeShellArgs values})";
-        shellVar = name: value: "${name}=${lib.escapeShellArg value}";
       in
       assert lib.assertMsg (deniedPorts == [ ])
         "mkAgent: allowances must not expose browser-only host services (ports ${
@@ -623,59 +648,9 @@ in
       assert lib.assertMsg (
         builtins.match "[0-9]+-[0-9]+|none" exposePorts != null
       ) "mkAgent: exposePorts must be a \"FIRST-LAST\" port range or \"none\" (got '${exposePorts}')";
-      pkgs.writeShellApplication {
-        name = prog;
-        runtimeInputs = [
-          pkgs.bubblewrap
-          pkgs.coreutils
-          pkgs.direnv
-          pkgs.findutils
-          pkgs.nftables
-          pkgs.passt
-        ];
-        text = lib.concatLines [
-          (shellVar "PROG" prog)
-          (shellVar "EXE" exe)
-          (shellVar "EMPTY_DIR" "${emptyDir}")
-          (shellVar "DASH_BIN" "${pkgs.dash}/bin/dash")
-          (shellVar "ENV_BIN" "${pkgs.coreutils}/bin/env")
-          (shellVar "RESOLV_CONF" "${agentResolvConf}")
-          (shellVar "PROXY_BIN" "${agentEgressProxy}")
-          (shellVar "SYSTEMD_RUN" "${pkgs.systemd}/bin/systemd-run")
-          (shellArray "DENIED_PORTS" (map toString browserOnlyPorts))
-          (shellVar "DEFAULT_ALLOW" (lib.concatStringsSep " " defaultAllow))
-          (shellVar "DEFAULT_EXPOSE_PORTS" exposePorts)
-          (shellVar "DEFAULT_ENV" (lib.concatStringsSep " " allowedEnvVars))
-          (shellArray "CREDENTIALS" credentialEntries)
-          (shellArray "LIMITS" limitEntries)
-          (shellArray "STATE_DIRS" (lib.concatMap (basePath "stateDirs") stateDirs))
-          (shellArray "STATE_FILES" stateFileEntries)
-          (shellArray "READONLY_PATHS" readOnlyEntries)
-          (shellArray "WORK_DIRS" workDirEntries)
-          (shellArray "EXTRA_ENV" (
-            lib.concatLists (
-              lib.mapAttrsToList (k: v: [
-                k
-                v
-              ]) extraEnv
-            )
-          ))
-          (shellArray "PROJECT_RULES" (
-            lib.concatLists (
-              lib.mapAttrsToList (path: project: [
-                (
-                  assert lib.assertMsg (
-                    !(lib.hasPrefix "/" path || lib.hasPrefix "~" path)
-                  ) "sandbox.agentProjects keys are relative to $HOME, without a leading / or ~: ${path}";
-                  safeRelPath "sandbox.agentProjects key" path
-                )
-                (lib.concatStringsSep " " project.allow)
-                (if project.exposePorts == null then "-" else project.exposePorts)
-              ]) config.sandbox.agentProjects
-            )
-          ))
-          (readScript ./script/agent-sandbox.bash)
-        ];
-      };
+      pkgs.writeScriptBin prog ''
+        #!${lib.getExe pkgs.dash}
+        exec ${lib.getExe pkgs.python3} -I ${agentSandbox} ${configFile} "$@"
+      '';
   };
 }
