@@ -288,6 +288,11 @@ if [ "$FAILED" -gt 0 ]; then
   exit 1
 fi
 
+# Date of the last complete backup, for the reminder (../../script/backup-reminder.sh)
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/backup"
+mkdir -p "$STATE"
+date +%s >"$STATE/last"
+
 if [ -z "$run_clean" ]; then
   printf "Archive cleanup not requested\n"
 elif [ -z "$ARCHIVE_BACKED_UP" ]; then
