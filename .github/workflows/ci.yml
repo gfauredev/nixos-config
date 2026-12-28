@@ -19,6 +19,11 @@ on:
       - README.md # Embedded in the live ISO (system/live.nix)
       - home/module/orga.md # Embedded by home/module/organization.nix
   workflow_dispatch:
+    inputs:
+      audit:
+        description: Start the Claude audit after the builds (always done on the update branch)
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -186,9 +191,10 @@ jobs:
           fi
 
   audit:
-    name: Start the Claude audit of the weekly update
+    name: Start the Claude audit
     needs: [check, scan, build]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/update' }}
+    # Runs of the update branch, or any other started manually with the audit input
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/update' || inputs.audit) }}
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -207,7 +213,12 @@ jobs:
             echo "::warning::CLAUDE_ROUTINE_TOKEN secret or CLAUDE_ROUTINE_URL variable not set; not starting the Claude audit"
             exit 0
           fi
-          text="Weekly flake.lock update on the update branch ($GITHUB_SHA). Flake checks: $CHECK, security scans: $SCAN,"
+          if [ "$GITHUB_REF" = refs/heads/update ]; then
+            text="Weekly flake.lock update on the update branch"
+          else
+            text="Manually requested audit of $GITHUB_REF_NAME, not a flake.lock update"
+          fi
+          text="$text ($GITHUB_SHA). Flake checks: $CHECK, security scans: $SCAN,"
           text="$text builds: $BUILD. Run with the vulnerability reports in the logs of its build jobs: $RUN_URL"
           # Token header read from a file descriptor so it never shows in the process list
           jq -n --arg text "$text" '{$text}' |

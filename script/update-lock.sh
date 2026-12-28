@@ -2,6 +2,7 @@
 # Reset the `update` branch to main, dropping its unmerged commits, and update flake.lock on it, one commit ahead of main,
 # then start its CI (ci.yml), which reports and fills the binary cache. Run by weekly.yml on a clean checkout of main,
 # with GH_TOKEN & the variables of GitHub Actions
+# FORCE_AUDIT=true starts the CI and its Claude audit on main if flake.lock is already up to date
 # Commits through the API: signed by GitHub, no Git credentials
 set -eu
 branch=update
@@ -24,6 +25,9 @@ nix flake update 2>"$tmp/changes" || {
 }
 if git diff --quiet -- flake.lock; then
   echo "::notice::flake.lock is already up to date"
+  if [ "${FORCE_AUDIT:-false}" = true ]; then
+    gh workflow run ci.yml --ref main -f audit=true # Same commit as update, but not reported as an update
+  fi
   exit 0
 fi
 

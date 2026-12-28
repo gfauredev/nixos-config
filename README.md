@@ -333,7 +333,7 @@ the GitHub repository, _Secrets and variables_, _Actions_.
 - `GITLAB_TOKEN` secret: push to the GitLab [mirror]
 - `CLAUDE_ROUTINE_TOKEN` secret and `CLAUDE_ROUTINE_URL` variable: API trigger
   of the [Claude Code routine](https://claude.ai/code/routines) auditing the
-  weekly update
+  weekly update, or any build started manually with the _audit_ input
 
 ## Documentation and Learning Resources
 

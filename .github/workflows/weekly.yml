@@ -2,6 +2,11 @@ on:
   schedule: # Disabled by GitHub after 60 days without repository activity
     - cron: "17 3 * * 6"
   workflow_dispatch:
+    inputs:
+      audit:
+        description: Build and start the Claude audit even if flake.lock is already up to date
+        type: boolean
+        default: false
 
 concurrency:
   group: weekly
@@ -71,4 +76,5 @@ jobs:
       - name: Update flake.lock on the update branch
         env:
           GH_TOKEN: ${{ github.token }}
+          FORCE_AUDIT: ${{ inputs.audit }} # Empty when scheduled
         run: ./script/update-lock.sh
