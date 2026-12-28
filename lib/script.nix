@@ -50,9 +50,8 @@ in
   release = pkgs.writeShellApplication {
     name = "release";
     runtimeInputs = with pkgs; [
-      coreutils
       git
-      gnugrep
+      svu
     ];
     text = readScript ../home/module/shell/script/release.sh;
   };

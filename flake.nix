@@ -470,7 +470,7 @@
                   nativeBuildInputs = [
                     pkgs.coreutils
                     pkgs.git
-                    pkgs.gnugrep
+                    pkgs.svu
                   ];
                 }
                 ''
