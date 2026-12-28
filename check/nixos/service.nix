@@ -20,6 +20,14 @@ lib.optionals (!isLive) (
     in
     lib.all (cmd: builtins.match ".*/systemctl (start|stop) .* .*" cmd == null) cmds
   ) "On-demand sessions must run one systemctl per unit (systemd denies batched jobs to users)"
+  ++ lib.optionals c.isServer (
+    check
+      (
+        (c.boot.kernel.sysctl."kernel.panic" or 0) > 0
+        && (c.systemd.settings.Manager.RuntimeWatchdogSec or null) != null
+      )
+      "servers must reboot by themselves after a kernel panic (kernel.panic) or a freeze (RuntimeWatchdogSec)"
+  )
   ++ lib.optionals c.services.qbittorrent.enable (
     check (
       (c.services.qbittorrent.serverConfig.Preferences.WebUI.Address or "") == "127.0.0.1"

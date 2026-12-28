@@ -76,8 +76,12 @@ in
     };
   };
 
-  # Cross-build ARM images on servers too
+  # Nobody is there to restart a frozen server: the hardware watchdog resets it when systemd stops answering
+  systemd.settings.Manager.RuntimeWatchdogSec = lib.mkDefault "30s";
+
   boot = {
+    kernel.sysctl."kernel.panic" = lib.mkDefault 10; # Reboot 10 s after a kernel panic instead of halting
+    # Cross-build ARM images on servers too
     binfmt.emulatedSystems = [ "aarch64-linux" ];
     # Enable remote SSH LUKS unlock in initrd automatically whenever authorizedKeys/Files are set in private config
     initrd.network =
