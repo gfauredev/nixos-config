@@ -125,7 +125,7 @@
                 backup = mkOption {
                   type = types.bool;
                   default = true;
-                  description = "Exclude from backups (back, drive)";
+                  description = "Exclude from backups (back)";
                 };
                 syncthing = mkOption {
                   type = types.bool;
@@ -138,7 +138,7 @@
           default = { };
           description = ''
             Single source of truth for files and directories excluded from backups and Syncthing, keyed by a glob
-            matched against names at any depth. Rendered to ~/.config/backup/exclude-{common,large}.glob, to this
+            matched against names at any depth. Rendered to ~/.config/backup/exclude-{common,large}.glob (rsync, rclone), to rustic profiles, to this
             device's .stignore, and to each folder's synced .stglobalignore (and .stglobalignore-small, which adds
             large entries) for devices not managed by Nix: `#include .stglobalignore` or `#include .stglobalignore-small`
           '';

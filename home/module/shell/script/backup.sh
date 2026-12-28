@@ -7,16 +7,13 @@ CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 EXCLUDE_COMMON="$CONFIG/backup/exclude-common.glob"
 EXCLUDE_IMG="$CONFIG/backup/exclude-img.glob"
 EXCLUDE_LARGE="$CONFIG/backup/exclude-large.glob" # *.large… (generated from sync.exclude like EXCLUDE_COMMON)
-RUSTIC_COMMON="$CONFIG/backup/rustic-common.glob" # Same as the above, negated: rustic globs include by default
-RUSTIC_LARGE="$CONFIG/backup/rustic-large.glob"
+PROFILE=backup                                    # rustic profile with the same exclusions, backup-small also excludes large files
 
 ARCHIVE_BACKED_UP="" # Only clean ARCHIVE once it has been saved
 FAILED=0
 STTY_SAVE=""
 INHIBIT_PID=""
-HOST=$(uname -n) # Each host only ever forgets its own snapshots
-# Cloud copies are thinned with this policy; local repositories keep everything until space runs out
-KEEP="${BACKUP_KEEP:---keep-daily 7 --keep-weekly 8 --keep-monthly 24 --keep-yearly 10}"
+HOST=$(uname -n)                           # Each host only ever forgets its own snapshots
 MARGIN_KIB="${BACKUP_MARGIN_KIB:-1048576}" # 1 GiB headroom for index/snapshot files and filesystem slack
 
 _usage() {
@@ -26,7 +23,7 @@ Usage: $(basename "$0") <destination> [cloud_destinations...]
   *drive* <remote>...        rclone sync IMPORTANT, copy ARCHIVE to each remote
   *back* <repo> [remote]...  rustic backup IMPORTANT + ARCHIVE to <repo> (oldest snapshots
                              forgotten only when the new one would not fit), then rustic copy
-                             it to each remote through rclone, thinned by BACKUP_KEEP
+                             it to each remote through rclone, thinned there (backup-cloud profile)
   <path>                     rsync IMPORTANT to <path>
 EOF
 }
@@ -112,19 +109,19 @@ _rustic() {
   level="$1"
   shift
   : >"$WORK/log"
-  rustic --log-file "$WORK/log" --log-level-logfile "$level" --repository "$repo" "$@"
+  rustic --use-profile "$PROFILE" --log-file "$WORK/log" --log-level-logfile "$level" --repository "$repo" "$@"
 }
 
 _backup() {
   # shellcheck disable=SC2086
-  _rustic warn backup --exclude-if-present CACHEDIR.TAG --glob-file "$RUSTIC_COMMON" "$@" $IMPORTANT $ARCHIVE
+  _rustic warn backup "$@" $IMPORTANT $ARCHIVE
 }
 
 _avail_kib() {
   df -k --output=avail "$repo" | tail -n1 | tr -d ' '
 }
 
-# Whether the next snapshot fits in the local repository, extra arguments go to rustic
+# Whether the next snapshot fits in the local repository
 _fits() {
   avail=$(_avail_kib)
   # Cheap upper bound first: the dry run reads every new or changed file
@@ -133,7 +130,7 @@ _fits() {
   need=$((need + MARGIN_KIB))
   [ "$avail" -gt "$need" ] && return 0
   printf "Estimating the size of the next snapshot in %s\n" "$repo"
-  need=$(_backup --dry-run --json "$@" | jq '.summary.data_added_packed / 1024 | ceil')
+  need=$(_backup --dry-run --json | jq '.summary.data_added_packed / 1024 | ceil')
   need=$((need + MARGIN_KIB))
   [ "$avail" -gt "$need" ]
 }
@@ -168,6 +165,9 @@ _make_room() {
 _copy() {
   # The target of a copy can only be given as a profile, in which rustic does not substitute variables
   cat >"$WORK/cloud.toml" <<EOF
+[global]
+use-profiles = ["backup-cloud"]
+
 [repository]
 repository = "rclone:$(_remote "$1" "$USER-restic")"
 password-command = "printenv RUSTIC_PASSWORD"
@@ -178,8 +178,7 @@ EOF
   RUSTIC_PROGRESS_INTERVAL=5s _rustic error copy --filter-host "$HOST" --init --target "$WORK/cloud" latest || return 1
   [ ! -s "$WORK/log" ] || return 1
   # Bounded repacking per run: repacking a cloud repository downloads and re-uploads its packs
-  # shellcheck disable=SC2086
-  rustic --use-profile "$WORK/cloud" forget --filter-host "$HOST" $KEEP --prune --max-repack 1GiB
+  rustic --use-profile "$WORK/cloud" forget --filter-host "$HOST" --prune --max-repack 1GiB
 }
 
 case "${1:-}" in
@@ -226,6 +225,14 @@ case "$1" in
   repo="$1"
   shift
 
+  # Without its profile, rustic only warns and excludes nothing
+  for profile in backup backup-small backup-cloud; do
+    if [ ! -r "$CONFIG/rustic/$profile.toml" ]; then
+      printf "Missing rustic profile %s, activate the home first\n" "$CONFIG/rustic/$profile.toml" >&2
+      exit 1
+    fi
+  done
+
   # Ask everything that can be before the long-running operations, act on the answers once they end
   run_check=""
   if [ ! -f "$repo/config" ] && ! _prompt "No repository at $repo, initialize one?"; then
@@ -241,12 +248,10 @@ case "$1" in
   _password
   [ -f "$repo/config" ] || rustic --repository "$repo" init
 
-  large=""
   if ! _make_room; then
     printf "Space low on %s, excluding *.large\n" "$repo"
-    large="--glob-file $RUSTIC_LARGE"
-    # shellcheck disable=SC2086
-    if ! _fits $large && ! _prompt "The new snapshot may still not fit, back up anyway?"; then
+    PROFILE=backup-small
+    if ! _fits && ! _prompt "The new snapshot may still not fit, back up anyway?"; then
       printf "Aborting\n"
       exit 1
     fi
@@ -254,12 +259,11 @@ case "$1" in
 
   printf "Backing up incrementally to %s\n" "$repo"
   touch "$WORK/stamp" # Archive entries changed since are never trashed
-  # shellcheck disable=SC2086
-  _backup $large
+  _backup
   if [ -s "$WORK/log" ]; then
     printf "Some files were not backed up, see the warnings above\n" >&2
     FAILED=$((FAILED + 1))
-  elif [ -z "$large" ]; then
+  elif [ "$PROFILE" = backup ]; then
     # Excluded files (.git/**, *.local, *.ignore…) can be trashed even though they’re not backed up
     ARCHIVE_BACKED_UP=1
   fi

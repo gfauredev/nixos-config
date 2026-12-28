@@ -9,23 +9,28 @@ let
   # rsync, rclone and rustic globs from sync.exclude: `name/**` excludes a directory's content for all three
   # (rclone only matches directories through `/**`), `**/name/**` its nested occurrences
   backupGlobs =
-    prefix: large:
-    pkgs.writeText "exclude.glob" (
-      lib.concatMapStrings (line: prefix + line + "\n") (
-        lib.concatLists (
-          lib.mapAttrsToList (
-            name: e:
-            lib.optionals (e.backup && e.large == large) (
-              lib.optional (e.type != "dir") name
-              ++ lib.optionals (e.type != "file") [
-                "${name}/**"
-                "**/${name}/**"
-              ]
-            )
-          ) config.sync.exclude
+    large:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: e:
+        lib.optionals (e.backup && e.large == large) (
+          lib.optional (e.type != "dir") name
+          ++ lib.optionals (e.type != "file") [
+            "${name}/**"
+            "**/${name}/**"
+          ]
         )
-      )
+      ) config.sync.exclude
     );
+  globFile = globs: pkgs.writeText "exclude.glob" (lib.concatLines globs); # rsync & rclone
+  rusticProfile =
+    globs:
+    (pkgs.formats.toml { }).generate "rustic.toml" {
+      backup = {
+        globs = map (glob: "!${glob}") globs; # rustic only excludes negated ones
+        exclude-if-present = [ "CACHEDIR.TAG" ];
+      };
+    };
 in
 {
   imports = [
@@ -98,14 +103,6 @@ in
         usbMount
         timezone
         ;
-      drive = writeShellApplication {
-        name = "drive";
-        runtimeInputs = [
-          coreutils
-          rclone
-        ];
-        text = readScript ./script/drive.sh;
-      };
       inhibit = writeShellApplication {
         name = "inhib";
         runtimeInputs = [
@@ -149,7 +146,6 @@ in
       develop # Quickly copy and start dev template
       configure # Configure this flake config
       dateEdit # Open text files, prepend current date to the first one
-      drive # Rclone sync to drive (like proton)
       extract # Extract any compressed file
       inhibit # Quickly inhibit sleep, idle, shutdown
       release # Tag HEAD with the next SemVer version from Conventional Commits
@@ -232,11 +228,21 @@ in
   xdg.configFile = {
     # One linked directory (as before), so generated files never collide with a previous generation
     "backup".source = pkgs.linkFarm "backup-excludes" {
-      "exclude-common.glob" = backupGlobs "" false; # sync.exclude (shared with Syncthing)
-      "exclude-large.glob" = backupGlobs "" true; # sync.exclude large = true
-      "rustic-common.glob" = backupGlobs "!" false; # rustic only excludes negated globs
-      "rustic-large.glob" = backupGlobs "!" true;
+      "exclude-common.glob" = globFile (backupGlobs false); # sync.exclude (shared with Syncthing)
+      "exclude-large.glob" = globFile (backupGlobs true); # sync.exclude large = true
       "exclude-img.glob" = ./script/backup/exclude-img.glob;
+    };
+    # Profiles of `back`, usable by hand (rustic -P backup…). All globs in each: an inherited list would be replaced
+    "rustic/backup.toml".source = rusticProfile (backupGlobs false);
+    "rustic/backup-small.toml".source = rusticProfile (backupGlobs false ++ backupGlobs true);
+    "rustic/backup-cloud.toml".source = (pkgs.formats.toml { }).generate "rustic.toml" {
+      # Cloud copies are thinned, local repositories keep everything until space runs out
+      forget = {
+        keep-daily = 7;
+        keep-weekly = 8;
+        keep-monthly = 24;
+        keep-yearly = 10;
+      };
     };
     # Carapace's own gpg completer offers files after --edit-key and similar options; fish's lists keys
     "carapace/choices/gpg".text = "gpg/fish@bridge";
