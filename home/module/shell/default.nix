@@ -55,32 +55,34 @@ in
         text = readScript ./script/backup.sh;
       };
       # Consider making this script a package available in this flake’s nix shell (dev environment)
-      configure = writeShellApplication {
-        name = "cfg";
-        runtimeInputs = [
-          coreutils
-          curl # GitHub API without gh (cfg ci)
-          gh # Authenticated GitHub API (cfg ci)
-          git
-          gitleaks
-          gnused
-          home-manager
-          jq
-          nh
-          nix
-          nixos-rebuild
-          openssh
-          release
-          systemd
+      configure = writers.writePython3Bin "cfg" {
+        flakeIgnore = [ "E501" ]; # Long lines
+        makeWrapperArgs = [
+          "--set"
+          "ROOT_DIR"
+          config.location.root
+          "--set"
+          "PRIVATE_DIR"
+          config.location.private
+          "--set"
+          "PUBLIC_DIR"
+          config.location.public
+          "--prefix"
+          "PATH"
+          ":"
+          (lib.makeBinPath [
+            coreutils
+            gh # Authenticated GitHub API (cfg ci)
+            git
+            gitleaks
+            nh
+            nix
+            openssh
+            release
+            systemd
+          ])
         ];
-        text = ''
-          ROOT_DIR=${lib.escapeShellArg config.location.root}
-          PRIVATE_DIR=${lib.escapeShellArg config.location.private}
-          PUBLIC_DIR=${lib.escapeShellArg config.location.public}
-          SUBFLAKE_INPUT="public"
-          ${readScript ./script/configure.sh}
-        '';
-      };
+      } (builtins.readFile ./script/configure.py);
       develop = writeShellApplication {
         name = "dev";
         runtimeInputs = [

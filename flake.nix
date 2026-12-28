@@ -479,17 +479,17 @@
                 '';
           }
           # Unit tests for the `cfg` helper’s inputs update (stubbed nix & nh)
-          // lib.optionalAttrs (builtins.pathExists (root + "/home/module/shell/script/configure.sh")) {
+          // lib.optionalAttrs (builtins.pathExists (root + "/home/module/shell/script/configure.py")) {
             configure-script =
               pkgs.runCommand "check-configure-script"
                 {
                   nativeBuildInputs = [
                     pkgs.git
-                    pkgs.jq
+                    pkgs.python3
                   ];
                 }
                 ''
-                  sh ${./check/script/configure.sh} ${root + "/home/module/shell/script/configure.sh"}
+                  sh ${./check/script/configure.sh} ${root + "/home/module/shell/script/configure.py"}
                   touch $out
                 '';
           }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Unit tests of the inputs update of the `cfg` helper, with stubbed nix & nh
+# Unit tests of the inputs update & CI wait of the `cfg` helper, with stubbed nix, nh & gh
 # Usage: configure.sh SCRIPT
 set -eu
 cfg="$1"
@@ -24,9 +24,19 @@ case "$*" in *--commit-lock-file*) git -C "$4" commit -qam 'flake.lock: Update' 
 STUB
 cat >"$bin/nh" <<'STUB'
 #!/bin/sh
-echo "nh $1 $(git -C "${PUBLIC_DIR:-.}" rev-parse HEAD) $*" >>"$LOG"
+echo "nh $1 $(git -C "${STUB_REPO:-.}" rev-parse HEAD) $*" >>"$LOG"
 STUB
-chmod +x "$bin/nix" "$bin/nh"
+# GitHub API of a run whose home-hosts job concluded with $JOB, and cache push step with $PUSH
+cat >"$bin/gh" <<'STUB'
+#!/bin/sh
+case "$*" in
+*/runs\?*) echo '{"workflow_runs": [{"id": 1, "event": "push", "status": "completed", "conclusion": "'"$JOB"'", "html_url": ""}]}' ;;
+*/jobs*) echo '{"jobs": [{"name": "Build (home-hosts)", "status": "completed", "conclusion": "'"$JOB"'", "steps":
+  [{"name": "Push verified build output to Cachix", "status": "completed", "conclusion": "'"$PUSH"'"}]}]}' ;;
+*) echo '{}' ;;
+esac
+STUB
+chmod +x "$bin/nix" "$bin/nh" "$bin/gh"
 export PATH="$bin:$PATH"
 
 commit() { # Directory, file, content
@@ -57,7 +67,7 @@ setup() {
 }
 
 run() {
-  (cd "$repo" && ROOT_DIR="$repo" sh "$cfg" "$@") >"$TMPDIR/out" 2>&1 </dev/null
+  (cd "$repo" && ROOT_DIR="$repo" python3 "$cfg" "$@") >"$TMPDIR/out" 2>&1 </dev/null
 }
 
 on_main_at() {
@@ -128,9 +138,24 @@ echo "{\"nodes\":{\"root\":{\"inputs\":{\"public\":\"public\"}},\"public\":{\"lo
 git -C "$private" add flake.lock
 git -C "$private" commit -qm init
 git -C "$private" push -qu origin main
-(export ROOT_DIR="$TMPDIR/sibling" PUBLIC_DIR="$repo" && sh "$cfg" u r p) >"$TMPDIR/out" 2>&1 </dev/null || fail "exit $?"
+(export ROOT_DIR="$TMPDIR/sibling" PUBLIC_DIR="$repo" STUB_REPO="$repo" && python3 "$cfg" u r p) >"$TMPDIR/out" 2>&1 </dev/null || fail "exit $?"
 on_main_at "$update"
 grep "^nh home $update" "$LOG" | grep -q -- '--override-input public' || fail "home not rebuilt from the local public repo"
 [ "$(grep -c '^nix' "$LOG")" = 1 ] || fail "more than the public input updated"
 grep -q "^nix flake update --flake $private public$" "$LOG" || fail "public input not synced"
 [ "$(git -C "$TMPDIR/sibling/origin" rev-parse main)" = "$update" ] || fail "merged commit not pushed"
+
+export CFG_CI_REPO=owner/repo
+setup ci-cached
+commit "$repo" file unpushed
+JOB=success PUSH=success run ci r || fail "exit $?"
+[ "$(git -C "$TMPDIR/ci-cached/origin" rev-parse main)" = "$(git -C "$repo" rev-parse HEAD)" ] || fail "not pushed for CI"
+grep -q '^nh home' "$LOG" || fail "home not rebuilt once cached"
+
+setup ci-failed
+if JOB=failure PUSH=skipped run ci r; then fail "should stop"; fi
+if grep -q '^nh' "$LOG"; then fail "rebuilt although CI failed"; fi
+
+setup ci-not-cached
+JOB=success PUSH=skipped run ci r || fail "exit $?"
+grep -q 'may compile locally' "$TMPDIR/out" || fail "no warning"

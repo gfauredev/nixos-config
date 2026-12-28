@@ -273,7 +273,7 @@ sudo ln -s "$HM" /mnt/nix/var/nix/gcroots/home-manager-USER # Picked up at first
 ```
 
 The system can later be configured and updated with my custom
-[`cfg`](./home/module/shell/script/configure.sh) helper tool (`cfg h` to display
+[`cfg`](./home/module/shell/script/configure.py) helper tool (`cfg h` to display
 usage).
 
 ### _4._ Set up Secure Boot
