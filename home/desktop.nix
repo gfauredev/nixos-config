@@ -1,6 +1,7 @@
 {
   config,
   pkgs,
+  pkgs-unstable,
   lib,
   ...
 }: # Desktop GUI Home Manager layer (imported by PCs/laptops)
@@ -11,12 +12,18 @@ let
     mkGui
     wrapFlags
     ;
-  proton-drive-pkg = pkgs.callPackage ./module/proton-drive.nix { };
-
   proton-drive-sandboxed = mkCli (
     { sloth, ... }:
     {
-      app.package = proton-drive-pkg;
+      # `auth login` opens the browser with xdg-open
+      app.package = pkgs.symlinkJoin {
+        inherit (pkgs-unstable.proton-drive-cli) name meta;
+        paths = [ pkgs-unstable.proton-drive-cli ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        postBuild = "wrapProgram $out/bin/proton-drive --suffix PATH : ${
+          lib.makeBinPath [ pkgs.xdg-utils ]
+        }";
+      };
       flatpak.appId = "me.proton.DriveCLI";
       dbus = {
         enable = true;
@@ -125,6 +132,7 @@ in
     ./module/terminal # Terminal emulators
     ./module/remap # Ergonomy
     ./module/launcher # Quick keyboard launcher(s)
+    ./module/backup-reminder.nix # Daily notification when the last backup is too old
   ];
 
   editor.commonPackages = with pkgs; [
