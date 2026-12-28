@@ -13,11 +13,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "nym-vpn-core";
-  version = "2026.17.0";
+  version = "2026.18.0";
 
   src = fetchurl {
     url = "https://github.com/nymtech/nym-vpn-client/releases/download/nym-vpn-v${finalAttrs.version}/nym-vpn-core-v${finalAttrs.version}_linux_x86_64.tar.gz";
-    hash = "sha256-IxLAi942bzSxiJLysxVUx//xT0uP1ZwqQ2u7GgA7kjg=";
+    hash = "sha256-nbTQsgzywq2B6acnIAaq5005lMCqC3EfMBDqymq8/FY=";
   };
 
   nativeBuildInputs = [

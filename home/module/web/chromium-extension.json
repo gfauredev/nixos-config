@@ -1,21 +1,21 @@
 {
   "ddkjiahejlhfcafbddmgiahcphecmpfh": {
-    "hash": "sha256-6UR/b7pEtuqKjVrf+QLPNKVitqclZnDamKAbtp6OjCc=",
+    "hash": "sha256-8/nnN9nbf54QOsAQ069g4qv7LZ6OwEkXcH1JzDT7w8w=",
     "name": "uBlock Origin Lite",
-    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZKcX-ISAsKopBiQnODucaGs8gNu-4HUty4B_0JQEv031aettoTxGz0hX9Re78oBTBlv1tNfZLg5I6KYEhvgDmI2eSVVg4ZJhFN7hJ1sbFrN6XyguPLSmRkF0PKrNLfyAMZSmuUsyrmEPruppH5G5hYvXSMwece5WA/DDKJIAHEJLHFCAFBDDMGIAHCPHECMPFH_2026_1214_1444_0.crx",
-    "version": "2026.1214.1444"
+    "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MNzBUmg12i5Dc0gHXaeUabUHCacFyljmvfEbWWgdQHpDfpCi-F8f0Kk_TFScgtWAe-C0NANkTg9gGyzQB40yUwK8DMmPfF-ge6iBM18pTIVNteeGnLyZ-QGk_os3mNmAMZSmuVv7mays9pu8zS_1RO-BvVqX2kRRw/DDKJIAHEJLHFCAFBDDMGIAHCPHECMPFH_2026_1223_54_0.crx",
+    "version": "2026.1223.54"
   },
   "eimadpbcbfnmbkopoojfekhnkhdbieeh": {
-    "hash": "sha256-C3hXrpL9Ouq0KSu3VaoPEI3mtovBLxjQyH/nV83UCp0=",
+    "hash": "sha256-f9fJvXjXpL/3iAdYoReXYbhUxti7BSxMemM+MYNuR3A=",
     "name": "Dark Reader",
-    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZJVvUOKBdgChdbwILO5Y1sy6azqCheQn9t2jyPUvlH_92yx4-sr2sJWbfEFdmgvHH2hvh0q06x7HnR4XSt7ElTB-CxUkq5O7quOfE9YldVC-jfPDZUdZ8KpTdIpKw0AxlKa5VEe-xaONeuuUcICg8WWhReI4iYQ/EIMADPBCBFNMBKOPOOJFEKHNKHDBIEEH_4_9_135_0.crx",
-    "version": "4.9.135"
+    "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MM7vud6_l8gL8y6PduRta1tmkNMwrbBZmiNQl3gLM5gdkrdGff3PG8bvfLG938lsJ9MJRBBVF1WA8HnTfkGrjlTgQYeQywl3C8zg0K0-PE8PIeCJHWd90Lr-sC7KZwAxlKa5SySk-qi9DeOjt8M6yUIp3Y4guJJ/EIMADPBCBFNMBKOPOOJFEKHNKHDBIEEH_4_9_138_0.crx",
+    "version": "4.9.138"
   },
   "ghmbeldphafepmbegfdlkpapadhbakde": {
-    "hash": "sha256-TpJlhUJPntDgTf240wZOKaClRZubpPMPCfr+8Y9+UD0=",
+    "hash": "sha256-klTo8Z+P4CjJLQc/8C/c03axzbeC7L+hUFaR4yJn9nM=",
     "name": "Proton Pass: Free Password Manager",
-    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZK-zUIpdLexgkIVxYEDHjXWWcRap1czTh4nkD6GrqRDTH0Sv2cb32IIscWMhAFknbGCpSXEMCbSSraz5SYM-vv-jnWAKY5rBB_Y26W6hk0M-M0rghqfE3duPXWtOUccAMZSmuVRz02y7ev6lamBbJy2m1RcojCQAg/GHMBELDPHAFEPMBEGFDLKPAPADHBAKDE_1_45_0_0.crx",
-    "version": "1.45.0"
+    "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MNjr8e01gdoLqTv-ND7vIS7mmPaZkXm_S63PStYhBnCG_0aJA55sMIUxm5idLXeANu3ASnqypFJeylxEjSavm-cKvGhw3hW94_cUs7l34XEXk8594ObByPbcT8bezXzAMZSmuWLgSpWr60sKPZXKS7aviVMTO_xiQ/GHMBELDPHAFEPMBEGFDLKPAPADHBAKDE_1_46_0_0.crx",
+    "version": "1.46.0"
   },
   "ibplnjkanclpjokhdolnendpplpjiace": {
     "hash": "sha256-cC5FdeERprBc/zT66FtlkTW51/AsQ+gXRtixobw2IWg=",
@@ -36,10 +36,10 @@
     "version": "2.1.1"
   },
   "kcmipingpfbohfjckomimmahknoddnke": {
-    "hash": "sha256-l72iwdFpbAOFkN/fLc5eyLClJwzO8mlBeULvZ++YOgc=",
+    "hash": "sha256-nX3ie3uWl5KFTA7tfRm8fQaCXRrI4w22XTzAMcZZ6gM=",
     "name": "Vicinae Integration",
-    "url": "https://clients2.googleusercontent.com/crx/blobs/ARGaeZKkGHaVDrK7cUuQzLbOYISF-wc-w2fYEtC91NtmJaOk2_zXtMZUArSXrZlIjiNymHmP6GxlGsPyWfdZW-faPT3sLP_iv_pwWVLK5exQU-exxM_TOFUrA_imW85ENU4AxlKa5UhFUg97-VolFXMn3LkteO05Lxmf/KCMIPINGPFBOHFJCKOMIMMAHKNODDNKE_1_2_0_0.crx",
-    "version": "1.2.0"
+    "url": "https://clients2.googleusercontent.com/crx/blobs/AVFY1MMRb57QhtWDH5KYQ_j4TrIetSC5yN5fKe8tzdQYi5QjHjP5NHdXaZk5T6f89e2yFDcMtyQzpqpRGBha2lX8TkV6aKyyKsXzVvjrVveKnSYOBuFIJF4PLB7pj5v9EhQAxlKa5fneDaDTpqel7B9lgLmdfd8wdVE8/KCMIPINGPFBOHFJCKOMIMMAHKNODDNKE_1_3_0_0.crx",
+    "version": "1.3.0"
   },
   "kkeakohpadmbldjaiggikmnldlfkdfog": {
     "hash": "sha256-zXObMYFQwy8NPnVfg4xGkMRAURZZaXvuROsD+KzSCMc=",

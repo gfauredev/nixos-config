@@ -21,11 +21,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "nym-vpn-app";
-  version = "2026.17.0";
+  version = "2026.18.0";
 
   src = fetchurl {
     url = "https://github.com/nymtech/nym-vpn-client/releases/download/nym-vpn-v${finalAttrs.version}/nym-vpn-app_${finalAttrs.version}_amd64.deb";
-    hash = "sha256-0W3WmYy+1bhBpfBc5apFVV9ck8ql05F+neMB8gKwYiE=";
+    hash = "sha256-GRUvWuVfMs4KB9KRi5+TiY2qmuO+W0lb4slBPbajL1E=";
   };
 
   nativeBuildInputs = [
