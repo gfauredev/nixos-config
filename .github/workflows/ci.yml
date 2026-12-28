@@ -214,9 +214,9 @@ jobs:
             exit 0
           fi
           if [ "$GITHUB_REF" = refs/heads/update ]; then
-            text="Weekly flake.lock update on the update branch"
+            text="Weekly update of flake.lock & pinned packages on the update branch"
           else
-            text="Manually requested audit of $GITHUB_REF_NAME, not a flake.lock update"
+            text="Manually requested audit of $GITHUB_REF_NAME, not a weekly update"
           fi
           text="$text ($GITHUB_SHA). Flake checks: $CHECK, security scans: $SCAN,"
           text="$text builds: $BUILD. Run with the vulnerability reports in the logs of its build jobs: $RUN_URL"

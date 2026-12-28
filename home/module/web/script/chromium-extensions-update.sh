@@ -30,6 +30,8 @@ for id in $(jq -r 'keys[]' "$lock"); do
     ;;
   esac
   hash="sha256-$(openssl dgst -sha256 -binary "$tmp/ext.crx" | base64 -w0)"
+  # Same file: keep its URL, whose token changes from time to time
+  url=$(jq -r --arg id "$id" --arg hash "$hash" --arg url "$url" 'if .[$id].hash == $hash then .[$id].url else $url end' "$lock")
   printf '%s %s (%s)\n' "$id" "$name" "$version" >&2
   $first || printf ',\n' >>"$tmp/lock.json"
   first=false

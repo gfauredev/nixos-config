@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       audit:
-        description: Build and start the Claude audit even if flake.lock is already up to date
+        description: Build and start the Claude audit even if everything is already up to date
         type: boolean
         default: false
 
@@ -55,9 +55,9 @@ jobs:
           ./script/vulnix-scan.sh "${paths[@]}" | tee -a "$GITHUB_STEP_SUMMARY" # Also in the logs, readable through the API
 
   update:
-    name: Update flake.lock
+    name: Update flake.lock & pinned packages
     runs-on: ubuntu-latest
-    permissions: # Only this job can write, and it builds nothing: the CI run it starts does, without these rights
+    permissions: # Only this job can write, and it builds & runs nothing it downloads: the CI run it starts does, without these rights
       actions: write # Start the CI on the update branch (pushes made with GITHUB_TOKEN don't)
       contents: write # Push the update branch
     steps:
@@ -73,7 +73,7 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Update flake.lock on the update branch
+      - name: Update flake.lock & pinned packages on the update branch
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE_AUDIT: ${{ inputs.audit }} # Empty when scheduled
