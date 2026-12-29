@@ -607,6 +607,10 @@
               trivy # Secret, IaC & vulnerability scanner (offline secret check + CI full scan)
               ulid # Universally Unique Lexicographically Sortable Identifier generator
               wev # Evaluate inputs sent to wayland to debug
+              python3 # Better scripting
+              uv # Python tooling
+              ruff # Python tooling
+              ty # Python tooling
               # "Configuration" scripts
               (writeShellApplication {
                 name = "fingerprints-enroll";
