@@ -64,12 +64,18 @@ ACTIONS = {
     "reboot": "boot reboot restart",
 }
 POWER = ("suspend", "poweroff", "reboot")
-UPDATE_BRANCH = "update"  # Branch of origin with CI-built updates (script/update-lock.sh)
+UPDATE_BRANCH = (
+    "update"  # Branch of origin with CI-built updates (script/update-lock.sh)
+)
 # GitHub Actions CI building & pushing to the binary cache (.github/workflows/ci.yml), waited for by `ci`
 CI_WORKFLOW = "ci.yml"
 CI_PUSH_STEP = "Push verified build output to Cachix"
-CI_MIN_DURATION = 420  # Successful runs never take less seconds, so no polling before then
-CI_START_TIMEOUT = 300  # Max seconds for a run to appear (none if only CI-ignored files changed)
+CI_MIN_DURATION = (
+    420  # Successful runs never take less seconds, so no polling before then
+)
+CI_START_TIMEOUT = (
+    300  # Max seconds for a run to appear (none if only CI-ignored files changed)
+)
 
 
 class Failure(Exception):
@@ -92,7 +98,10 @@ def run(*command: str | Path, cwd: Path | None = None) -> None:
     """Run a command, stop if it fails"""
     code = subprocess.run(command, cwd=cwd, check=False).returncode
     if code:
-        raise Failure(f"cfg: {' '.join(map(str, command[:3]))}… failed", code if code > 0 else 128 - code)
+        raise Failure(
+            f"cfg: {' '.join(map(str, command[:3]))}… failed",
+            code if code > 0 else 128 - code,
+        )
 
 
 def ask_key(question: str, timeout: int = 25) -> str:
@@ -105,7 +114,9 @@ def ask_key(question: str, timeout: int = 25) -> str:
     try:
         tty.setcbreak(fd)
         ready, _, _ = select.select([fd], [], [], timeout)
-        return os.read(fd, 16).decode(errors="replace") if ready else ""  # Whole escape sequences
+        return (
+            os.read(fd, 16).decode(errors="replace") if ready else ""
+        )  # Whole escape sequences
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
         print()
@@ -122,17 +133,28 @@ class Repo:
     def read(self, *args: str) -> str | None:
         """Output of a git command, None if it fails"""
         result = subprocess.run(
-            ["git", "-C", self.path, *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False
+            ["git", "-C", self.path, *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
         )
         return None if result.returncode else result.stdout.strip()
 
     def remote(self, seconds: int, *args: str, path: str = "") -> str:
         """Run a git command with a bounded timeout, never prompting (works behind ICMP-blocking firewalls)
         Return why it failed, if it did"""
-        env = {**os.environ, "GIT_SSH_COMMAND": "ssh -o ConnectTimeout=5 -o BatchMode=yes", "GIT_TERMINAL_PROMPT": "0"}
+        env = {
+            **os.environ,
+            "GIT_SSH_COMMAND": "ssh -o ConnectTimeout=5 -o BatchMode=yes",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
         try:
             code = subprocess.run(
-                ["git", "-C", self.path / path, *args], env=env, timeout=seconds, check=False
+                ["git", "-C", self.path / path, *args],
+                env=env,
+                timeout=seconds,
+                check=False,
             ).returncode
         except subprocess.TimeoutExpired:
             return f"timed out after {seconds}s"
@@ -170,22 +192,38 @@ class Repo:
             return False
         # Then the submodules missing the commit that the upstream branch records for them. Their remotes don’t matter to
         # the build, so a failure only warns
-        tree = self.read("ls-tree", "-r", "@{upstream}") if (self.path / ".gitmodules").exists() else None
+        tree = (
+            self.read("ls-tree", "-r", "@{upstream}")
+            if (self.path / ".gitmodules").exists()
+            else None
+        )
         for line in (tree or "").splitlines():
             meta, _, path = line.partition("\t")
             _, kind, sha = meta.split()
             # Uninitialized submodules aren’t checked out, so they have nothing to fetch into
             if kind != "commit" or not (self.path / path / ".git").exists():
                 continue
-            if Repo(self.path / path, path).read("cat-file", "-e", f"{sha}^{{commit}}") is None:
-                print(f"{self.label}: Fetch submodule {path} for {sha:.7} (timeout 10s)", flush=True)
+            if (
+                Repo(self.path / path, path).read("cat-file", "-e", f"{sha}^{{commit}}")
+                is None
+            ):
+                print(
+                    f"{self.label}: Fetch submodule {path} for {sha:.7} (timeout 10s)",
+                    flush=True,
+                )
                 if self.remote(10, "fetch", "--all", "--quiet", path=path):
-                    warn(f"{self.label}: WARN could not fetch submodule {path}, it lacks {sha:.7}")
+                    warn(
+                        f"{self.label}: WARN could not fetch submodule {path}, it lacks {sha:.7}"
+                    )
         return True
 
     def commit_all(self, *options: str) -> None:
         self.git("add", "--verbose", ".")
-        rules = ["--config", ".gitleaks.toml"] if (self.path / ".gitleaks.toml").exists() else []
+        rules = (
+            ["--config", ".gitleaks.toml"]
+            if (self.path / ".gitleaks.toml").exists()
+            else []
+        )
         run("gitleaks", "git", "--staged", "--no-banner", *rules, cwd=self.path)
         self.git("commit", "--verbose", *options)
 
@@ -197,14 +235,23 @@ class Repo:
             say(f"{self.label}: Last commit is not pushed, amending")
             self.commit_all("--amend")
         else:
-            say(f"{self.label}: All commits pushed, no one to amend, create new commit instead")
+            say(
+                f"{self.label}: All commits pushed, no one to amend, create new commit instead"
+            )
             self.commit_all()
 
     def commit_lock(self, message: str, amend: bool = False) -> None:
         if not self.changed("flake.lock"):
             return
         self.git("add", "flake.lock")
-        self.git("commit", *(["--amend", "--no-edit"] if amend and self.unpushed() else ["--message", message]))
+        self.git(
+            "commit",
+            *(
+                ["--amend", "--no-edit"]
+                if amend and self.unpushed()
+                else ["--message", message]
+            ),
+        )
 
     def update_inputs(self, *options: str) -> None:
         say(f"{self.label}: Update flake inputs")
@@ -214,7 +261,10 @@ class Repo:
         """Fast-forward the default branch to origin’s update one, if it lacks none of its commits (server’s & local)
         Git refuses if this would overwrite uncommitted changes"""
         update, default = f"refs/remotes/origin/{UPDATE_BRANCH}", self.default_branch()
-        if self.read("rev-parse", "--verify", update) is None or default in ("", UPDATE_BRANCH):
+        if self.read("rev-parse", "--verify", update) is None or default in (
+            "",
+            UPDATE_BRANCH,
+        ):
             return False
         for base in (f"refs/remotes/origin/{default}", f"refs/heads/{default}"):
             if self.read("rev-parse", "--verify", base) is None:
@@ -223,15 +273,23 @@ class Repo:
                 print(f"{self.label}: Nothing to merge from origin/{UPDATE_BRANCH}")
                 return False
             if self.read("merge-base", "--is-ancestor", base, update) is None:
-                print(f"{self.label}: origin/{UPDATE_BRANCH} lacks commits of {base}, not merging it")
+                print(
+                    f"{self.label}: origin/{UPDATE_BRANCH} lacks commits of {base}, not merging it"
+                )
                 return False
-        say(f"{self.label}: Merge origin/{UPDATE_BRANCH} into {default} instead of updating flake inputs")
+        say(
+            f"{self.label}: Merge origin/{UPDATE_BRANCH} into {default} instead of updating flake inputs"
+        )
         dirty = self.read("status", "--porcelain", "--untracked-files=no")
         if self.branch() != default:
             self.git("switch", default)
         self.git("merge", "--ff-only", update)
         # Else submodules bumped by the merged commits would look changed, and be reverted by the next commit
-        if (self.path / ".gitmodules").exists() and not dirty and self.remote(60, "submodule", "update"):
+        if (
+            (self.path / ".gitmodules").exists()
+            and not dirty
+            and self.remote(60, "submodule", "update")
+        ):
             warn(f"{self.label}: WARN could not update submodules")
         return True
 
@@ -243,14 +301,22 @@ class Ci:
         self.repo = repo
         self.run_id = 0
         self.ready = 0.0  # Time before which the run can’t have succeeded
-        self.timeout = int(os.environ.get("CFG_CI_TIMEOUT") or 2700)  # Successful runs average 14 min
+        self.timeout = int(
+            os.environ.get("CFG_CI_TIMEOUT") or 2700
+        )  # Successful runs average 14 min
         url = repo.read("remote", "get-url", "origin") or ""
         match = re.fullmatch(
-            r"(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^@/]+@)?github\.com/)([^/]+/[^/]+?)(?:\.git)?/?", url
+            r"(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^@/]+@)?github\.com/)([^/]+/[^/]+?)(?:\.git)?/?",
+            url,
         )
         self.name = os.environ.get("CFG_CI_REPO") or (match[1] if match else "")
         self.token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
-        self.gh = bool(shutil.which("gh")) and not subprocess.run(["gh", "auth", "token"], capture_output=True, check=False).returncode
+        self.gh = (
+            bool(shutil.which("gh"))
+            and not subprocess.run(
+                ["gh", "auth", "token"], capture_output=True, check=False
+            ).returncode
+        )
         self.problem = self.check(offline)
 
     def api(self, path: str) -> dict | None:
@@ -258,11 +324,17 @@ class Ci:
         path = f"repos/{self.name}/actions/{path}"
         try:
             if self.gh:
-                return json.loads(subprocess.run(["gh", "api", path], capture_output=True, check=True, timeout=30).stdout)
+                return json.loads(
+                    subprocess.run(
+                        ["gh", "api", path], capture_output=True, check=True, timeout=30
+                    ).stdout
+                )
             headers = {"Accept": "application/vnd.github+json"}
             if self.token:
                 headers["Authorization"] = f"Bearer {self.token}"
-            request = urllib.request.Request(f"https://api.github.com/{path}", headers=headers)
+            request = urllib.request.Request(
+                f"https://api.github.com/{path}", headers=headers
+            )
             with urllib.request.urlopen(request, timeout=20) as response:
                 return json.load(response)
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -286,7 +358,9 @@ class Ci:
 
     def push(self) -> None:
         if self.repo.changed():
-            warn(f"ci: WARN {self.repo.label} has uncommitted changes, which CI does not build")
+            warn(
+                f"ci: WARN {self.repo.label} has uncommitted changes, which CI does not build"
+            )
         if self.repo.unpushed():
             say(f"{self.repo.label}: Push so CI builds and caches it")
             self.repo.git("push")
@@ -294,18 +368,24 @@ class Ci:
 
     def find_run(self) -> bool:
         """Run of our commit, among those pushing to the cache: of pushes, or started on the update branch"""
-        found = self.api(f"workflows/{CI_WORKFLOW}/runs?head_sha={self.sha}&per_page=100") or {}
+        found = (
+            self.api(f"workflows/{CI_WORKFLOW}/runs?head_sha={self.sha}&per_page=100")
+            or {}
+        )
         runs = [
             r
             for r in found.get("workflow_runs", [])
-            if r["event"] == "push" or (r["event"] == "workflow_dispatch" and r["head_branch"] == UPDATE_BRANCH)
+            if r["event"] == "push"
+            or (r["event"] == "workflow_dispatch" and r["head_branch"] == UPDATE_BRANCH)
         ]
         if not runs:
             return False
         best = next((r for r in runs if r["conclusion"] == "success"), runs[0])
         self.run_id = best["id"]
         if best["status"] != "completed":
-            started = datetime.fromisoformat(best.get("run_started_at") or best["created_at"])
+            started = datetime.fromisoformat(
+                best.get("run_started_at") or best["created_at"]
+            )
             self.ready = started.timestamp() + CI_MIN_DURATION
         print(f"ci: Run {best['html_url']}", flush=True)
         return True
@@ -319,14 +399,31 @@ class Ci:
         if job is None:
             for other in answer["jobs"]:
                 if other["conclusion"] not in (None, "success", "skipped"):
-                    return "fail", f'did not run, "{other["name"]}" concluded {other["conclusion"]}'
+                    return (
+                        "fail",
+                        f'did not run, "{other["name"]}" concluded {other["conclusion"]}',
+                    )
             return "wait", "waiting for the job to start"
         if job["status"] != "completed":
-            step = next((s["name"] for s in job.get("steps", []) if s["status"] == "in_progress"), "")
+            step = next(
+                (
+                    s["name"]
+                    for s in job.get("steps", [])
+                    if s["status"] == "in_progress"
+                ),
+                "",
+            )
             return "wait", job["status"] + (f" ({step})" if step else "")
         if job["conclusion"] != "success":
             return "fail", f"concluded {job['conclusion']}"
-        push = next((s["conclusion"] for s in job.get("steps", []) if s["name"] == CI_PUSH_STEP), "missing")
+        push = next(
+            (
+                s["conclusion"]
+                for s in job.get("steps", [])
+                if s["name"] == CI_PUSH_STEP
+            ),
+            "missing",
+        )
         if push == "success":
             return "done", "pushed to the binary cache"
         return "nopush", f"succeeded, but its cache push step is {push}"
@@ -336,7 +433,9 @@ class Ci:
         if self.problem:
             return
         job, start, last = f"Build ({target})", time.time(), ""
-        say(f'ci: Wait for "{job}" of {self.name}@{self.sha:.7} to reach the binary cache (Ctrl-C to abort)')
+        say(
+            f'ci: Wait for "{job}" of {self.name}@{self.sha:.7} to reach the binary cache (Ctrl-C to abort)'
+        )
         while not self.run_id and not self.find_run():
             if time.time() - start >= CI_START_TIMEOUT:
                 self.problem = f"no run for {self.sha:.7} (only CI-ignored files changed?)"  # Nor for the next job
@@ -345,19 +444,28 @@ class Ci:
             time.sleep(15)
         if (early := self.ready - time.time()) > 0:
             minutes, seconds = divmod(int(early), 60)
-            print(f'ci: "{job}": too early to have succeeded, first check in {minutes}m{seconds}s', flush=True)
+            print(
+                f'ci: "{job}": too early to have succeeded, first check in {minutes}m{seconds}s',
+                flush=True,
+            )
             time.sleep(early)
         while True:
             state, detail = self.job_state(job)
             if state == "done":
                 return say(f'ci: "{job}" {detail}')
             if state == "nopush":
-                return warn(f'ci: WARN "{job}" {detail}, the rebuild may compile locally')
+                return warn(
+                    f'ci: WARN "{job}" {detail}, the rebuild may compile locally'
+                )
             if state == "fail":
-                raise Failure(f'ci: "{job}" {detail}, not rebuilding (rerun without ci to build locally)')
+                raise Failure(
+                    f'ci: "{job}" {detail}, not rebuilding (rerun without ci to build locally)'
+                )
             elapsed = int(time.time() - start) // 60
             if elapsed * 60 >= self.timeout:
-                raise Failure(f'ci: "{job}" not cached after {elapsed}m, not rebuilding (CFG_CI_TIMEOUT)')
+                raise Failure(
+                    f'ci: "{job}" not cached after {elapsed}m, not rebuilding (CFG_CI_TIMEOUT)'
+                )
             if detail != last:
                 print(f'ci: "{job}": {detail} ({elapsed}m elapsed)', flush=True)
                 last = detail
@@ -381,7 +489,9 @@ class Configuration:
                 self.top = Repo(path, "top-level")
                 self.edit_dir = path
                 return
-        raise Failure(f"cfg: no Nix flake Git repository found in {root} (checked {private} and {public})")
+        raise Failure(
+            f"cfg: no Nix flake Git repository found in {root} (checked {private} and {public})"
+        )
 
     @property
     def repos(self) -> list[Repo]:
@@ -389,8 +499,10 @@ class Configuration:
 
     def fetch(self) -> None:
         """Go offline if a remote is unreachable"""
-        if not all([repo.fetch() for repo in self.repos]):
-            say("Remote not reachable or fetch timed out, enabling offline/local mode (--offline --override-input)")
+        if not all(repo.fetch() for repo in self.repos):
+            say(
+                "Remote not reachable or fetch timed out, enabling offline/local mode (--offline --override-input)"
+            )
             self.local = self.offline = True
 
     def show_logs(self) -> None:
@@ -419,17 +531,25 @@ class Configuration:
 
     def edit(self) -> None:
         say(f"Start default text editor in {self.edit_dir}")
-        subprocess.run([os.environ.get("EDITOR") or "hx", "."], cwd=self.edit_dir, check=True)
+        subprocess.run(
+            [os.environ.get("EDITOR") or "hx", "."], cwd=self.edit_dir, check=True
+        )
 
     def confirm_branch(self, repo: Repo) -> None:
         branch, default = repo.branch(), repo.default_branch(self.offline)
         if not branch:
             raise Failure(f"{repo.label}: Detached HEAD state (not on any branch)")
         if not default:
-            warn(f"{repo.label}: WARN Cannot determine remote default branch, continuing on {branch}")
+            warn(
+                f"{repo.label}: WARN Cannot determine remote default branch, continuing on {branch}"
+            )
         elif branch != default:
-            print(f"{repo.label}: WARN Not on the server’s default branch ({default}), but {branch}!")
-            if ask_key("Press n to cancel, any other to continue (25s timeout): ")[:1] in ("n", "N"):
+            print(
+                f"{repo.label}: WARN Not on the server’s default branch ({default}), but {branch}!"
+            )
+            if ask_key("Press n to cancel, any other to continue (25s timeout): ")[
+                :1
+            ] in ("n", "N"):
                 raise Failure(code=0)
 
     def commit(self, message: str) -> None:
@@ -458,7 +578,11 @@ class Configuration:
                 # git+file (not path:) so only Git-tracked files reach the world-readable Nix store (never .git, untracked
                 # scratch or ignored private files). New files are tracked without staging their content
                 public.git("add", "--intent-to-add", "--", ".")
-                options += ["--override-input", self.public_input, f"git+file://{public.path.resolve()}"]
+                options += [
+                    "--override-input",
+                    self.public_input,
+                    f"git+file://{public.path.resolve()}",
+                ]
         if options or self.offline:
             options.append("--no-write-lock-file")
         return options + (["--offline"] if self.offline else [])
@@ -494,7 +618,12 @@ def keep_sudo() -> None:
         code = 0
         while not code:
             time.sleep(60)
-            code = subprocess.run(["sudo", "-n", "-v"], capture_output=True, stdin=subprocess.DEVNULL, check=False).returncode
+            code = subprocess.run(
+                ["sudo", "-n", "-v"],
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            ).returncode
 
     threading.Thread(target=refresh, daemon=True).start()
 
@@ -513,9 +642,16 @@ def inhibit_sleep() -> subprocess.Popen | None:
 def collect_garbage() -> None:
     """Retention-bound GC (programs.nh.clean policy: keeps the new generation and rollbacks) in the background"""
     unit = "nh-clean.service"
-    if shutil.which("systemctl") and not subprocess.run(["systemctl", "cat", unit], capture_output=True, check=False).returncode:
+    if (
+        shutil.which("systemctl")
+        and not subprocess.run(
+            ["systemctl", "cat", unit], capture_output=True, check=False
+        ).returncode
+    ):
         say(f"Garbage collecting in the background (journalctl -u {unit})")
-        if subprocess.run(["systemctl", "start", "--no-block", unit], check=False).returncode:
+        if subprocess.run(
+            ["systemctl", "start", "--no-block", unit], check=False
+        ).returncode:
             warn(f"Could not start {unit}")
 
 
@@ -555,7 +691,9 @@ def configure(config: Configuration, asked: set[str], power: str, message: str) 
     if home:
         if ci:
             ci.wait("home-hosts")
-        config.rebuild("home", "switch", "-b", f"hm-backup-{datetime.now():%Y%m%d%H%M%S}")
+        config.rebuild(
+            "home", "switch", "-b", f"hm-backup-{datetime.now():%Y%m%d%H%M%S}"
+        )
     # Not offline (would drop build inputs that can't be fetched again) nor before poweroff/reboot
     if (system or home) and not config.offline and power not in ("poweroff", "reboot"):
         collect_garbage()
@@ -569,7 +707,9 @@ def configure(config: Configuration, asked: set[str], power: str, message: str) 
 
 
 def main(args: list[str]) -> int:
-    words = {word: action for action, listed in ACTIONS.items() for word in listed.split()}
+    words = {
+        word: action for action, listed in ACTIONS.items() for word in listed.split()
+    }
     if args and words.get(args[0]) == "help":
         print(HELP)
         return 0
@@ -591,7 +731,10 @@ def main(args: list[str]) -> int:
             config.show_logs()
             return 0
         if action == "cd":
-            print("You can exit the shell to get back to previous working directory", flush=True)
+            print(
+                "You can exit the shell to get back to previous working directory",
+                flush=True,
+            )
             target = config.edit_dir / (args[0] if args else "")
             os.chdir(target if target.is_dir() else config.edit_dir)
             os.execvp("nu", ["nu"])
@@ -601,7 +744,9 @@ def main(args: list[str]) -> int:
             asked.add(action)
     message = " ".join(args).strip()
 
-    print(f"\033[1mLayout: {', '.join(f'{repo.label}: {repo.path}' for repo in config.repos)}")
+    print(
+        f"\033[1mLayout: {', '.join(f'{repo.label}: {repo.path}' for repo in config.repos)}"
+    )
     print(f"Actions: {', '.join([*sorted(asked), power]).strip(', ') or 'edit'}")
     print(f'Commit message: "{message}"\033[0m', flush=True)
     inhibitor = inhibit_sleep()

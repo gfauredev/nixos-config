@@ -40,10 +40,18 @@ HEAD_TIMEOUT = 30  # Seconds a client may take to send its request head
 CONNECT_TIMEOUT = 15  # Seconds per upstream address
 LINGER_TIMEOUT = 30  # Seconds a half-closed tunnel may stay open
 LOG_ROTATE = 4 * 1024 * 1024
-HOP_BY_HOP = frozenset({
-    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te",
-    "trailer", "upgrade",
-})
+HOP_BY_HOP = frozenset(
+    {
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-authorization",
+        "proxy-connection",
+        "te",
+        "trailer",
+        "upgrade",
+    }
+)
 LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 TOKEN_CHARS = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")  # RFC 9110 header name
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
@@ -83,7 +91,12 @@ def parse_routes(text: str) -> dict[str, dict]:
     for index, line in enumerate(text.splitlines()):
         upstream, header, prefix = line.split("\t")
         url = urllib.parse.urlsplit(upstream)
-        if url.scheme not in ("http", "https") or not url.hostname or url.query or url.fragment:
+        if (
+            url.scheme not in ("http", "https")
+            or not url.hostname
+            or url.query
+            or url.fragment
+        ):
             raise ValueError(f"invalid route upstream: {upstream}")
         if not TOKEN_CHARS.fullmatch(header):
             raise ValueError(f"invalid route header: {header}")
@@ -120,7 +133,13 @@ def open_log():
             os.replace(path, path + ".old")
     except FileNotFoundError:
         pass
-    return open(path, "a", buffering=1, encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600))
+    return open(
+        path,
+        "a",
+        buffering=1,
+        encoding="utf-8",
+        opener=lambda p, f: os.open(p, f, 0o600),
+    )
 
 
 LOG = open_log()
@@ -142,7 +161,10 @@ def allowed(host: str, port: int, literal: bool) -> bool:
     for name, low, high in ALLOW:
         if not low <= port <= high:
             continue
-        if name == "*" or (not literal and (host == name or (name.startswith("*.") and host.endswith(name[1:])))):
+        if name == "*" or (
+            not literal
+            and (host == name or (name.startswith("*.") and host.endswith(name[1:])))
+        ):
             return True
     return False
 
@@ -175,13 +197,17 @@ def split_target(target: str) -> tuple[str, int, bool]:
 
 async def resolve_public(host: str, port: int) -> list[str]:
     try:
-        infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            host, port, type=socket.SOCK_STREAM
+        )
     except OSError:
         return []
     addresses = []
     for _, _, _, _, sockaddr in infos:
         address = sockaddr[0]
-        if address not in addresses and is_public(ipaddress.ip_address(address.partition("%")[0])):
+        if address not in addresses and is_public(
+            ipaddress.ip_address(address.partition("%")[0])
+        ):
             addresses.append(address)
     return addresses
 
@@ -190,7 +216,9 @@ async def open_any(addresses: list[str], port: int):
     error = None
     for address in addresses:
         try:
-            return await asyncio.wait_for(asyncio.open_connection(address, port, limit=MAX_HEAD), CONNECT_TIMEOUT)
+            return await asyncio.wait_for(
+                asyncio.open_connection(address, port, limit=MAX_HEAD), CONNECT_TIMEOUT
+            )
         except (OSError, TimeoutError) as e:
             error = e
     raise ConnectionError(error)
@@ -200,7 +228,8 @@ async def respond(writer, status: str, text: str) -> None:
     body = (text + "\n").encode()
     writer.write(
         f"HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {len(body)}\r\n"
-        "Connection: close\r\n\r\n".encode() + body
+        "Connection: close\r\n\r\n".encode()
+        + body
     )
     await writer.drain()
 
@@ -217,7 +246,10 @@ async def pump(reader, writer) -> None:
 
 
 async def splice(client_reader, client_writer, up_reader, up_writer) -> None:
-    tasks = {asyncio.create_task(pump(client_reader, up_writer)), asyncio.create_task(pump(up_reader, client_writer))}
+    tasks = {
+        asyncio.create_task(pump(client_reader, up_writer)),
+        asyncio.create_task(pump(up_reader, client_writer)),
+    }
     _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     if pending:
         await asyncio.wait(pending, timeout=LINGER_TIMEOUT)
@@ -262,29 +294,47 @@ async def tunnel(target: str, reader, writer) -> None:
     await splice(reader, writer, up_reader, up_writer)
 
 
-async def forward(method: str, target: str, version: str, headers, reader, writer) -> None:
+async def forward(
+    method: str, target: str, version: str, headers, reader, writer
+) -> None:
     name, _, rest = target.removeprefix(f"/{TOKEN}/").partition("/")
     route = ROUTES.get(name)
     if route is None:
-        await respond(writer, "404 Not Found", "agent sandbox: unknown credential route")
+        await respond(
+            writer, "404 Not Found", "agent sandbox: unknown credential route"
+        )
         return
     dropped = HOP_BY_HOP | {"host", route["header"].lower()}
     lines = [f"{method} {route['path']}/{rest} {version}", f"Host: {route['netloc']}"]
     lines += [f"{k}: {v}" for k, v in headers if k.lower() not in dropped]
-    lines += [f"{route['header']}: {route['value']}", "Connection: close"]  # One request per connection
+    lines += [
+        f"{route['header']}: {route['value']}",
+        "Connection: close",
+    ]  # One request per connection
     try:
         up_reader, up_writer = await asyncio.wait_for(
             asyncio.open_connection(
-                route["host"], route["port"], limit=MAX_HEAD,
-                ssl=TLS if route["tls"] else None, server_hostname=route["host"] if route["tls"] else None,
+                route["host"],
+                route["port"],
+                limit=MAX_HEAD,
+                ssl=TLS if route["tls"] else None,
+                server_hostname=route["host"] if route["tls"] else None,
             ),
             CONNECT_TIMEOUT,
         )
     except (OSError, TimeoutError) as e:
         log("FAIL", f"route {name}", str(e))
-        await respond(writer, "502 Bad Gateway", "agent sandbox: cannot reach the credential route upstream")
+        await respond(
+            writer,
+            "502 Bad Gateway",
+            "agent sandbox: cannot reach the credential route upstream",
+        )
         return
-    log("ROUTE", f"route {name}", f"{method} {route['netloc']}{route['path']}/{rest.partition('?')[0]}")
+    log(
+        "ROUTE",
+        f"route {name}",
+        f"{method} {route['netloc']}{route['path']}/{rest.partition('?')[0]}",
+    )
     up_writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
     body = asyncio.create_task(pump(reader, up_writer))
     try:
@@ -296,8 +346,10 @@ async def forward(method: str, target: str, version: str, headers, reader, write
                 writer.write(head)
                 continue
             kept = [
-                line for line in head.removesuffix(b"\r\n\r\n").split(b"\r\n")
-                if line.partition(b":")[0].strip().lower() not in (b"connection", b"keep-alive")
+                line
+                for line in head.removesuffix(b"\r\n\r\n").split(b"\r\n")
+                if line.partition(b":")[0].strip().lower()
+                not in (b"connection", b"keep-alive")
             ]
             writer.write(b"\r\n".join(kept + [b"Connection: close"]) + b"\r\n\r\n")
             break
@@ -314,7 +366,9 @@ async def handle(reader, writer) -> None:
     connections += 1
     try:
         if connections > MAX_CONNECTIONS:
-            await respond(writer, "503 Service Unavailable", "agent sandbox: too many connections")
+            await respond(
+                writer, "503 Service Unavailable", "agent sandbox: too many connections"
+            )
             return
         head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), HEAD_TIMEOUT)
         (method, target, version), headers = parse_head(head)
@@ -328,13 +382,23 @@ async def handle(reader, writer) -> None:
             host = urllib.parse.urlsplit(target).netloc
             denied[(host, "plain HTTP")] = denied.get((host, "plain HTTP"), 0) + 1
             log("DENY", host, "plain HTTP")
-            await respond(writer, "403 Forbidden", "agent sandbox: plain HTTP is not proxied, use HTTPS")
+            await respond(
+                writer,
+                "403 Forbidden",
+                "agent sandbox: plain HTTP is not proxied, use HTTPS",
+            )
         else:
             await respond(writer, "404 Not Found", "agent sandbox: egress proxy")
     except Denied as e:
         with contextlib.suppress(OSError):
             await respond(writer, "403 Forbidden", str(e))
-    except (ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, TimeoutError, OSError):
+    except (
+        ValueError,
+        asyncio.IncompleteReadError,
+        asyncio.LimitOverrunError,
+        TimeoutError,
+        OSError,
+    ):
         pass
     finally:
         connections -= 1
@@ -342,7 +406,14 @@ async def handle(reader, writer) -> None:
 
 
 def tls_context() -> ssl.SSLContext:
-    cafile = next((f for f in (os.environ.get(v) for v in ("SSL_CERT_FILE", "NIX_SSL_CERT_FILE")) if f and os.path.isfile(f)), None)
+    cafile = next(
+        (
+            f
+            for f in (os.environ.get(v) for v in ("SSL_CERT_FILE", "NIX_SSL_CERT_FILE"))
+            if f and os.path.isfile(f)
+        ),
+        None,
+    )
     return ssl.create_default_context(cafile=cafile)
 
 
@@ -353,14 +424,22 @@ async def main() -> None:
     server = await asyncio.start_server(handle, "127.0.0.1", 0, limit=MAX_HEAD)
     port = server.sockets[0].getsockname()[1]
     print(port, TOKEN, flush=True)
-    log("START", f"127.0.0.1:{port}", f"{len(ALLOW)} allowed pattern(s), {len(ROUTES)} credential route(s)")
-    await asyncio.get_running_loop().run_in_executor(None, sys.stdin.buffer.read)  # Until the launcher exits
+    log(
+        "START",
+        f"127.0.0.1:{port}",
+        f"{len(ALLOW)} allowed pattern(s), {len(ROUTES)} credential route(s)",
+    )
+    await asyncio.get_running_loop().run_in_executor(
+        None, sys.stdin.buffer.read
+    )  # Until the launcher exits
     server.close()
     for (target, reason), count in sorted(denied.items()):
         print(f"{target}\t{count}\t{reason}", flush=True)
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C in the agent's terminal is for the agent
+    signal.signal(
+        signal.SIGINT, signal.SIG_IGN
+    )  # Ctrl-C in the agent's terminal is for the agent
     asyncio.run(main())
     os._exit(0)  # Do not wait for tunnels still open

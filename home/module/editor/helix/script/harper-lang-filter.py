@@ -11,6 +11,7 @@ that no diagnostics are published for them. The language comes from, in order:
 - an ISO 639-1 code before the extension: file.fr.md, file.pt-BR.md
 Unmarked documents are considered English.
 """
+
 import json
 import os
 import re
@@ -19,26 +20,201 @@ import sys
 from urllib.parse import unquote
 
 # Known codes only, so that notes.old.md or config.js.md are still checked
-ISO_639_1 = set(
-    """
-    aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch
-    co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga
-    gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja
-    jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv
-    mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or
-    os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr
-    ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi
-    vo wa wo xh yi yo za zh zu
-    """.split()
-)
-FILE_LANG = re.compile(r"\.([a-z]{2})(?:[-_][a-z0-9]+)*\.[a-z]+$", re.I)
+ISO_639_1 = {
+    "aa",
+    "ab",
+    "ae",
+    "af",
+    "ak",
+    "am",
+    "an",
+    "ar",
+    "as",
+    "av",
+    "ay",
+    "az",
+    "ba",
+    "be",
+    "bg",
+    "bh",
+    "bi",
+    "bm",
+    "bn",
+    "bo",
+    "br",
+    "bs",
+    "ca",
+    "ce",
+    "ch",
+    "co",
+    "cr",
+    "cs",
+    "cu",
+    "cv",
+    "cy",
+    "da",
+    "de",
+    "dv",
+    "dz",
+    "ee",
+    "el",
+    "en",
+    "eo",
+    "es",
+    "et",
+    "eu",
+    "fa",
+    "ff",
+    "fi",
+    "fj",
+    "fo",
+    "fr",
+    "fy",
+    "ga",
+    "gd",
+    "gl",
+    "gn",
+    "gu",
+    "gv",
+    "ha",
+    "he",
+    "hi",
+    "ho",
+    "hr",
+    "ht",
+    "hu",
+    "hy",
+    "hz",
+    "ia",
+    "id",
+    "ie",
+    "ig",
+    "ii",
+    "ik",
+    "io",
+    "is",
+    "it",
+    "iu",
+    "ja",
+    "jv",
+    "ka",
+    "kg",
+    "ki",
+    "kj",
+    "kk",
+    "kl",
+    "km",
+    "kn",
+    "ko",
+    "kr",
+    "ks",
+    "ku",
+    "kv",
+    "kw",
+    "ky",
+    "la",
+    "lb",
+    "lg",
+    "li",
+    "ln",
+    "lo",
+    "lt",
+    "lu",
+    "lv",
+    "mg",
+    "mh",
+    "mi",
+    "mk",
+    "ml",
+    "mn",
+    "mr",
+    "ms",
+    "mt",
+    "my",
+    "na",
+    "nb",
+    "nd",
+    "ne",
+    "ng",
+    "nl",
+    "nn",
+    "no",
+    "nr",
+    "nv",
+    "ny",
+    "oc",
+    "oj",
+    "om",
+    "or",
+    "os",
+    "pa",
+    "pi",
+    "pl",
+    "ps",
+    "pt",
+    "qu",
+    "rm",
+    "rn",
+    "ro",
+    "ru",
+    "rw",
+    "sa",
+    "sc",
+    "sd",
+    "se",
+    "sg",
+    "si",
+    "sk",
+    "sl",
+    "sm",
+    "sn",
+    "so",
+    "sq",
+    "sr",
+    "ss",
+    "st",
+    "su",
+    "sv",
+    "sw",
+    "ta",
+    "te",
+    "tg",
+    "th",
+    "ti",
+    "tk",
+    "tl",
+    "tn",
+    "to",
+    "tr",
+    "ts",
+    "tt",
+    "tw",
+    "ty",
+    "ug",
+    "uk",
+    "ur",
+    "uz",
+    "ve",
+    "vi",
+    "vo",
+    "wa",
+    "wo",
+    "xh",
+    "yi",
+    "yo",
+    "za",
+    "zh",
+    "zu",
+}
+FILE_LANG = re.compile(r"\.([a-z]{2})(?:[-_][a-z0-9]+)*\.[a-z]+$", re.IGNORECASE)
 FRONT_MATTER = re.compile(
-    r"\ufeff?(---|\+\+\+)[ \t]*\r?\n(.*?)^(?:\1|\.\.\.)[ \t]*\r?$", re.S | re.M
+    r"\ufeff?(---|\+\+\+)[ \t]*\r?\n(.*?)^(?:\1|\.\.\.)[ \t]*\r?$",
+    re.DOTALL | re.MULTILINE,
 )
 # First value only when it is an inline list: the main language
 LANG_KEY = re.compile(
     r"""^(["']?)lang(?:uage)?\1[ \t]*[:=][ \t]*\[?[ \t]*["']?([a-z][\w-]*)""",
-    re.I | re.M,
+    re.IGNORECASE | re.MULTILINE,
 )
 # Code is matched first, to skip the comments it shows as examples
 COMMENT = re.compile(
@@ -46,9 +222,11 @@ COMMENT = re.compile(
     |(?P<ticks>`+)[^`\n]+(?P=ticks)
     |<!--(?P<html>.*?)(?:-->|\Z)
     |^[ ]{0,3}\[(?://|comment)\]:[ \t]*(?:\#|<>)(?P<link>[^\n]*)""",
-    re.I | re.M | re.S | re.X,
+    re.IGNORECASE | re.MULTILINE | re.DOTALL | re.VERBOSE,
 )
-COMMENT_LANG = re.compile(r"""\blanguage[ \t]*[:=][ \t]*["']?([a-z][\w-]*)""", re.I)
+COMMENT_LANG = re.compile(
+    r"""\blanguage[ \t]*[:=][ \t]*["']?([a-z][\w-]*)""", re.IGNORECASE
+)
 
 
 def comment_languages(text):

@@ -23,10 +23,24 @@ PLACEHOLDER_KEY = "sandbox-egress-proxy-adds-the-real-key"
 PRUNED_DIRS = {"node_modules", "target", "__pycache__"}  # Too big to search
 NIX_ENV_FILE = re.compile(r".*\.nix|flake\.lock|devenv\..*|devshell\.toml", re.DOTALL)
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-PASSED_ENV = (
-    "PATH USER LOGNAME TERM COLORTERM LANG LC_ALL LC_CTYPE LC_MESSAGES LC_TIME LC_NUMERIC LC_COLLATE "
-    "EDITOR VISUAL NO_COLOR FORCE_COLOR"
-).split()
+PASSED_ENV = [
+    "PATH",
+    "USER",
+    "LOGNAME",
+    "TERM",
+    "COLORTERM",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_TIME",
+    "LC_NUMERIC",
+    "LC_COLLATE",
+    "EDITOR",
+    "VISUAL",
+    "NO_COLOR",
+    "FORCE_COLOR",
+]
 
 # Run in pasta's user & network namespaces: apply the egress rules before bwrap drops all capabilities (fail-closed).
 # The environment comes in a private file (pasta closes inherited descriptors), opened as fd 3 then deleted.
@@ -79,10 +93,14 @@ class Network:
     """
 
     LOOPBACK = re.compile(r"(?:localhost|127\.[0-9]+\.[0-9]+\.[0-9]+|\[::1\]):([0-9]+)")
-    IPV4 = re.compile(r"((?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:/[0-9]{1,2})?)(?::([0-9]+(?:-[0-9]+)?))?")
+    IPV4 = re.compile(
+        r"((?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:/[0-9]{1,2})?)(?::([0-9]+(?:-[0-9]+)?))?"
+    )
     IPV6_PORTS = re.compile(r"\[([0-9a-fA-F:]+(?:/[0-9]{1,3})?)\]:([0-9]+(?:-[0-9]+)?)")
     IPV6 = re.compile(r"([0-9a-fA-F]*:[0-9a-fA-F]*:[0-9a-fA-F:]*(?:/[0-9]{1,3})?)()")
-    NAME = re.compile(r"(\*|(?:\*\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::([0-9]+(?:-[0-9]+)?|\*))?")
+    NAME = re.compile(
+        r"(\*|(?:\*\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::([0-9]+(?:-[0-9]+)?|\*))?"
+    )
 
     def __init__(self, denied_ports: list[int]):
         self.denied_ports = denied_ports
@@ -96,11 +114,17 @@ class Network:
             return self.allow_host_port(entry, source)
         if match := self.LOOPBACK.fullmatch(entry):
             return self.allow_host_port(match[1], source)
-        if match := self.IPV4.fullmatch(entry) or self.IPV6_PORTS.fullmatch(entry) or self.IPV6.fullmatch(entry):
+        if (
+            match := self.IPV4.fullmatch(entry)
+            or self.IPV6_PORTS.fullmatch(entry)
+            or self.IPV6.fullmatch(entry)
+        ):
             return self.allow_direct(entry, match[1], match[2], source)
         if match := self.NAME.fullmatch(entry):
             if match[1].lower() == "localhost":
-                raise Refused(f"localhost needs a port in {source} (e.g. localhost:5432): {entry}")
+                raise Refused(
+                    f"localhost needs a port in {source} (e.g. localhost:5432): {entry}"
+                )
             if match[2] and match[2] != "*":
                 parse_ports(match[2], source)
             self.names.append(entry)
@@ -116,7 +140,9 @@ class Network:
         if port not in self.host_ports:  # pasta refuses overlapping rules
             self.host_ports.append(port)
 
-    def allow_direct(self, entry: str, network: str, ports: str | None, source: str) -> None:
+    def allow_direct(
+        self, entry: str, network: str, ports: str | None, source: str
+    ) -> None:
         try:
             version = ipaddress.ip_network(network, strict=False).version
         except ValueError:
@@ -146,7 +172,11 @@ class Network:
             *self.rules,
             "reject with icmpx type admin-prohibited",
         ]
-        return "table inet agent-egress {\n  chain output {\n" + "".join(f"    {r}\n" for r in rules) + "  }\n}"
+        return (
+            "table inet agent-egress {\n  chain output {\n"
+            + "".join(f"    {r}\n" for r in rules)
+            + "  }\n}"
+        )
 
     def exposed(self, ports: str) -> list[str]:
         """pasta options making servers the agent starts on these ports reachable on the host's loopback only, each
@@ -154,9 +184,13 @@ class Network:
         if ports in ("", "none"):
             return ["-t", "none"]
         if "-" not in ports:
-            raise Refused(f"invalid exposed port range (expected FIRST-LAST or none): {ports}")
+            raise Refused(
+                f"invalid exposed port range (expected FIRST-LAST or none): {ports}"
+            )
         low, high = parse_ports(ports, "exposed ports")
-        spec = f"{low}-{high}" + "".join(f",~{port}" for port in self.denied_ports if low <= port <= high)
+        spec = f"{low}-{high}" + "".join(
+            f",~{port}" for port in self.denied_ports if low <= port <= high
+        )
         # --host-lo-to-ns-lo: host loopback connections reach the sandbox's loopback, where dev servers usually listen
         return ["--host-lo-to-ns-lo", "-t", f"%lo/{spec},auto"]
 
@@ -164,10 +198,21 @@ class Network:
 class EgressProxy:
     """Session of agent-egress-proxy.py, the sandbox's only way to the internet. Exits once its stdin is closed."""
 
-    def __init__(self, exe: str, names: list[str], routes: list[dict], keys: list[str], label: str, log: Path):
+    def __init__(
+        self,
+        exe: str,
+        names: list[str],
+        routes: list[dict],
+        keys: list[str],
+        label: str,
+        log: Path,
+    ):
         self.log = log
         self.errors = tempfile.TemporaryFile()
-        lines = [f"{route['upstream']}\t{route['header']}\t{route['prefix']}\n" for route in routes]
+        lines = [
+            f"{route['upstream']}\t{route['header']}\t{route['prefix']}\n"
+            for route in routes
+        ]
         self.process = subprocess.Popen(
             [exe],
             stdin=subprocess.PIPE,
@@ -198,13 +243,22 @@ class EgressProxy:
 
     def stop(self, prog: str) -> None:
         try:
-            output, _ = self.process.communicate(timeout=5)  # Lists the destinations it denied
+            output, _ = self.process.communicate(
+                timeout=5
+            )  # Lists the destinations it denied
         except subprocess.TimeoutExpired:
             self.process.kill()
             output, _ = self.process.communicate()
-        denials = [line.split("\t") for line in output.decode(errors="replace").splitlines() if line.count("\t") == 2]
+        denials = [
+            line.split("\t")
+            for line in output.decode(errors="replace").splitlines()
+            if line.count("\t") == 2
+        ]
         if denials:
-            listed = "".join(f"\n  {target} ({reason}, {count}×)" for target, count, reason in denials)
+            listed = "".join(
+                f"\n  {target} ({reason}, {count}×)"
+                for target, count, reason in denials
+            )
             notice(
                 f"\nNOTE ({prog}): egress denied this session (allow per launch with AGENT_ALLOW, per project with "
                 f'sandbox.agentProjects."<dir>".allow, log in {self.log}):{listed}'
@@ -308,11 +362,23 @@ class Launcher:
 
     def work_dir_sockets(self) -> list[dict] | None:
         """Sockets of the work directory we are in: exactly one of those listed, never below. None if elsewhere."""
-        matching = [e for e in self.config["workDirs"] if str(self.cwd) == os.path.realpath(self.path_of(e))]
-        return [socket for entry in matching for socket in entry["sockets"]] if matching else None
+        matching = [
+            e
+            for e in self.config["workDirs"]
+            if str(self.cwd) == os.path.realpath(self.path_of(e))
+        ]
+        return (
+            [socket for entry in matching for socket in entry["sockets"]]
+            if matching
+            else None
+        )
 
     def check_location(self) -> None:
-        below_home = self.cwd.relative_to(self.home).parts if self.cwd.is_relative_to(self.home) else ()
+        below_home = (
+            self.cwd.relative_to(self.home).parts
+            if self.cwd.is_relative_to(self.home)
+            else ()
+        )
         if len(below_home) < 2:
             raise Refused(
                 f"refusing to run in {self.cwd} (must be at least two levels below {self.home}, e.g. ~/author/project)",
@@ -327,7 +393,9 @@ class Launcher:
         for entry in self.config["allow"]:
             network.allow(entry, "sandbox.agentAllow or mkAgent allow")
         expose = self.config["exposePorts"]
-        for project in self.config["projects"]:  # Sorted by path: the deepest one sets exposePorts
+        for project in self.config[
+            "projects"
+        ]:  # Sorted by path: the deepest one sets exposePorts
             if self.cwd.is_relative_to(os.path.realpath(self.home / project["path"])):
                 for entry in project["allow"]:
                     network.allow(entry, f'sandbox.agentProjects."{project["path"]}"')
@@ -341,12 +409,16 @@ class Launcher:
         extra = os.environ.get("AGENT_LIMITS", "")
         if extra == "none":
             return []
-        limits = [f"{name}={value}" for name, value in self.config["limits"].items()] + words(extra)
+        limits = [
+            f"{name}={value}" for name, value in self.config["limits"].items()
+        ] + words(extra)
         if not limits:
             return []
         for limit in limits:
             if not re.fullmatch(r"[A-Za-z]+=\S+", limit):
-                raise Refused(f"invalid resource limit (expected PROPERTY=VALUE): {limit}")
+                raise Refused(
+                    f"invalid resource limit (expected PROPERTY=VALUE): {limit}"
+                )
         bus = Path(self.runtime_dir, "bus")
         if not bus.is_socket():
             notice(
@@ -412,7 +484,9 @@ class Launcher:
         for entry in self.config["readOnlyPaths"]:
             path = self.path_of(entry)
             if path.is_symlink():  # The mount would land on its target, leaving the link itself replaceable
-                raise Refused(f"{path} is a symlink, which the agent could replace: make it a file or directory")
+                raise Refused(
+                    f"{path} is a symlink, which the agent could replace: make it a file or directory"
+                )
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if entry["dir"]:
@@ -422,7 +496,13 @@ class Launcher:
             binds += ["--ro-bind", str(path), str(path)]
         return binds
 
-    def environment(self, sockets: list[dict] | None, network: Network, proxy: EgressProxy | None, routes: list[dict]):
+    def environment(
+        self,
+        sockets: list[dict] | None,
+        network: Network,
+        proxy: EgressProxy | None,
+        routes: list[dict],
+    ):
         """Environment of the agent, from an allowlist (direnv, .env & shell secrets stay out)."""
         env = {
             "HOME": str(self.home),
@@ -437,7 +517,11 @@ class Launcher:
         if sockets:
             env["XDG_RUNTIME_DIR"] = self.runtime_dir
         routed = {name for route in routes for name in (route["key"], route["baseUrl"])}
-        for name in [*PASSED_ENV, *self.config["allowedEnvVars"], *words(os.environ.get("AGENT_ALLOW_ENV", ""))]:
+        for name in [
+            *PASSED_ENV,
+            *self.config["allowedEnvVars"],
+            *words(os.environ.get("AGENT_ALLOW_ENV", "")),
+        ]:
             if not ENV_NAME.fullmatch(name):
                 raise Refused(f"invalid AGENT_ALLOW_ENV name: {name}")
             if name in os.environ and name not in routed:
@@ -446,7 +530,9 @@ class Launcher:
         if proxy:
             for name in ("HTTPS_PROXY", "HTTP_PROXY"):
                 env[name] = env[name.lower()] = proxy.url
-            env["NO_PROXY"] = env["no_proxy"] = ",".join(["localhost", "127.0.0.1", "::1", *network.direct])
+            env["NO_PROXY"] = env["no_proxy"] = ",".join(
+                ["localhost", "127.0.0.1", "::1", *network.direct]
+            )
             env["NODE_USE_ENV_PROXY"] = "1"  # Node.js >= 24 built-in fetch & http
             for index, route in enumerate(routes):
                 env[route["key"]] = PLACEHOLDER_KEY
@@ -460,7 +546,9 @@ class Launcher:
         for credential in self.config["credentials"]:
             key = os.environ.get(credential["key"], "")
             if key and key != PLACEHOLDER_KEY:
-                upstream = os.environ.get(credential["baseUrl"]) or credential["upstream"]
+                upstream = (
+                    os.environ.get(credential["baseUrl"]) or credential["upstream"]
+                )
                 routes.append({**credential, "upstream": upstream})
                 keys.append(key)
         return routes, keys
@@ -468,11 +556,15 @@ class Launcher:
     def private_file(self, env: dict[str, str]) -> str:
         """bwrap options setting the environment, NUL-separated in a private file, never on a command line: those of
         pasta & bwrap are readable by every local user, and this holds API keys & the egress proxy token."""
-        directory = self.runtime_dir if os.access(self.runtime_dir, os.W_OK) else None  # tmpfs, else TMPDIR
+        directory = (
+            self.runtime_dir if os.access(self.runtime_dir, os.W_OK) else None
+        )  # tmpfs, else TMPDIR
         fd, path = tempfile.mkstemp(prefix="agent-env.", dir=directory)  # Mode 0600
         with open(fd, "wb") as file:
-            for name, value in env.items():
-                file.write(b"".join(os.fsencode(arg) + b"\0" for arg in ("--setenv", name, value)))
+            file.writelines(
+                b"".join(os.fsencode(arg) + b"\0" for arg in ("--setenv", name, value))
+                for name, value in env.items()
+            )
         return path
 
     def run(self, args: list[str]) -> int:
@@ -506,11 +598,15 @@ class Launcher:
             if network.names or routes:
                 label = f"{self.prog}:{re.sub(f'^{re.escape(str(self.home))}', '~', str(self.cwd))}"
                 log = Path(self.bases["xdgState"], "agent-sandbox/egress.log")
-                proxy = EgressProxy(tools["proxy"], network.names, routes, keys, label, log)
+                proxy = EgressProxy(
+                    tools["proxy"], network.names, routes, keys, label, log
+                )
                 pasta += ["-T", str(proxy.port)]
             elif not network.host_ports:
                 pasta += ["-T", "none"]
-            env_file = self.private_file(self.environment(sockets, network, proxy, routes))
+            env_file = self.private_file(
+                self.environment(sockets, network, proxy, routes)
+            )
             started = self.stamp()
             return self.wait([
                 *scope, *pasta, "--", tools["dash"], "-eu", "-c", IN_NAMESPACE, "agent-sandbox",
@@ -564,7 +660,11 @@ class Launcher:
                 break
             envrc = directory / ".envrc"
             if envrc.is_file():
-                subprocess.run([self.config["tools"]["direnv"], "deny", envrc], stderr=subprocess.DEVNULL, check=False)
+                subprocess.run(
+                    [self.config["tools"]["direnv"], "deny", envrc],
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
                 notice(
                     f"\nWARN ({self.prog}): Nix environment file(s) changed, direnv allow revoked for {envrc} (review, "
                     'then run "direnv allow"):\n' + "\n".join(changed)

@@ -66,7 +66,11 @@ def receive(wanted):
         message = json.loads(server.stdout.read(length))
         if "method" in message and "id" in message:
             config = message["method"] == "workspace/configuration"
-            reply = {"jsonrpc": "2.0", "id": message["id"], "result": [{"harper-ls": {}}] if config else None}
+            reply = {
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "result": [{"harper-ls": {}}] if config else None,
+            }
             body = json.dumps(reply).encode()
             server.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
             server.stdin.flush()
@@ -76,8 +80,10 @@ def receive(wanted):
 
 def diagnostics(uri):
     message = receive(
-        lambda m: m.get("method") == "textDocument/publishDiagnostics"
-        and m["params"]["uri"] == uri
+        lambda m: (
+            m.get("method") == "textDocument/publishDiagnostics"
+            and m["params"]["uri"] == uri
+        )
     )
     return message["params"]["diagnostics"]
 
@@ -107,7 +113,9 @@ for uri, text in ENGLISH.items():
     assert open_document(uri, text), f"{uri} must be checked"
 for uri, text in FOREIGN.items():
     assert not open_document(uri, text), f"{uri} must be ignored"
-assert open_document("file:///t/file.fr.txt", BAD, "plaintext"), "Only Markdown is filtered"
+assert open_document("file:///t/file.fr.txt", BAD, "plaintext"), (
+    "Only Markdown is filtered"
+)
 
 # Marking and unmarking an open document applies immediately
 live = "file:///t/plain.md"

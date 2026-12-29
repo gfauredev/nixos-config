@@ -111,7 +111,10 @@ async def handle(client_reader, client_writer):
 
 
 async def main():
-    if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+    if (
+        os.environ.get("LISTEN_PID") != str(os.getpid())
+        or os.environ.get("LISTEN_FDS") != "1"
+    ):
         sys.exit("expected exactly one socket from systemd socket activation")
     listener = socket.socket(fileno=SD_LISTEN_FDS_START)
     server = await asyncio.start_unix_server(handle, sock=listener)

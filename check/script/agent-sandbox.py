@@ -65,7 +65,9 @@ class Test(unittest.TestCase):
             "exe": "/agent",
             "emptyDir": "/empty",
             "resolvConf": "/resolv",
-            "tools": tools | {name: f"/{name}" for name in ("bwrap", "env", "nft", "rm")} | {"dash": "/bin/sh"},
+            "tools": tools
+            | {name: f"/{name}" for name in ("bwrap", "env", "nft", "rm")}
+            | {"dash": "/bin/sh"},
             "deniedPorts": [8081],
             "allow": ["github.com"],
             "exposePorts": "8000-8999",
@@ -73,17 +75,39 @@ class Test(unittest.TestCase):
             "extraEnv": {},
             "projects": [],
             "credentials": [
-                {"key": "KEY", "baseUrl": "URL", "upstream": "https://api", "header": "x-api-key", "prefix": ""}
+                {
+                    "key": "KEY",
+                    "baseUrl": "URL",
+                    "upstream": "https://api",
+                    "header": "x-api-key",
+                    "prefix": "",
+                }
             ],
             "limits": {"TasksMax": 9},
             "stateDirs": [{"base": "home", "path": ".agent"}],
-            "stateFiles": [{"base": "home", "path": ".agent.json", "defaultContent": "{}\n"}],
+            "stateFiles": [
+                {"base": "home", "path": ".agent.json", "defaultContent": "{}\n"}
+            ],
             "readOnlyPaths": [
-                {"base": "home", "path": ".agent/settings.json", "dir": False, "defaultContent": "{}\n"},
-                {"base": "home", "path": ".agent/hooks", "dir": True, "defaultContent": ""},
+                {
+                    "base": "home",
+                    "path": ".agent/settings.json",
+                    "dir": False,
+                    "defaultContent": "{}\n",
+                },
+                {
+                    "base": "home",
+                    "path": ".agent/hooks",
+                    "dir": True,
+                    "defaultContent": "",
+                },
             ],
             "workDirs": [
-                {"base": "xdgCache", "path": "launcher", "sockets": [{"source": "proxy/s", "target": "app/s"}]}
+                {
+                    "base": "xdgCache",
+                    "path": "launcher",
+                    "sockets": [{"source": "proxy/s", "target": "app/s"}],
+                }
             ],
         }
 
@@ -106,7 +130,11 @@ class Test(unittest.TestCase):
         process = self.start(**options)
         _, self.errors = process.communicate(timeout=30)
         self.assertEqual(process.returncode, code, self.errors)
-        self.assertEqual([p.name for p in self.runtime.iterdir() if p.name != "bus"], [], "environment file left")
+        self.assertEqual(
+            [p.name for p in self.runtime.iterdir() if p.name != "bus"],
+            [],
+            "environment file left",
+        )
         result = {}
         for line in self.record.read_text().splitlines():
             result |= json.loads(line)
@@ -114,40 +142,72 @@ class Test(unittest.TestCase):
 
     def assertMount(self, result, option, source, target):
         args = result["bwrap"]
-        self.assertIn([option, str(source), str(target)], [args[i : i + 3] for i in range(len(args))])
+        self.assertIn(
+            [option, str(source), str(target)],
+            [args[i : i + 3] for i in range(len(args))],
+        )
 
     def mounted_over(self, result, path):
         """Source of the last mount on a path"""
         args = result["bwrap"]
-        binds = [args[i + 1] for i in range(len(args) - 2) if "bind" in args[i] and args[i + 2] == str(path)]
+        binds = [
+            args[i + 1]
+            for i in range(len(args) - 2)
+            if "bind" in args[i] and args[i + 2] == str(path)
+        ]
         return binds[-1] if binds else None
 
     def test_isolation(self):
         result = self.launch()
-        for option in ("--unshare-user", "--unshare-pid", "--unshare-ipc", "--clearenv", "--new-session"):
+        for option in (
+            "--unshare-user",
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--clearenv",
+            "--new-session",
+        ):
             self.assertIn(option, result["bwrap"])
         self.assertIn("--cap-drop ALL", " ".join(result["bwrap"]))
-        self.assertEqual(result["bwrap"][-6:], ["--args", "3", "--", "/agent", "--flag", "two words"])
+        self.assertEqual(
+            result["bwrap"][-6:], ["--args", "3", "--", "/agent", "--flag", "two words"]
+        )
         self.assertIn("--map-host-loopback none", " ".join(result["pasta"]))
         self.assertTrue(result["rules"].split("\n")[-3].strip().startswith("reject"))
         self.assertMount(result, "--bind", self.project, self.project)
         self.assertIsNone(self.mounted_over(result, self.home))
 
     def test_location(self):
-        for cwd, code in (("", 1), ("author", 1), (".hidden/a/b", 1), ("a/.b/c", 1), (".cache/launcher/sub", 1)):
+        for cwd, code in (
+            ("", 1),
+            ("author", 1),
+            (".hidden/a/b", 1),
+            ("a/.b/c", 1),
+            (".cache/launcher/sub", 1),
+        ):
             (self.home / cwd).mkdir(parents=True, exist_ok=True)
             with self.subTest(cwd):
                 self.assertEqual(self.launch(code, cwd=self.home / cwd), {})
         result = self.launch(cwd=self.home / ".cache/launcher")
-        self.assertMount(result, "--ro-bind-try", self.runtime / "proxy/s", self.runtime / "app/s")
+        self.assertMount(
+            result, "--ro-bind-try", self.runtime / "proxy/s", self.runtime / "app/s"
+        )
         self.assertIn("XDG_RUNTIME_DIR", result["env"])
         self.assertNotIn("XDG_RUNTIME_DIR", self.launch()["env"])
 
     def test_environment(self):
-        result = self.launch(KEY="sk-1234", MODEL="m", AGENT_ALLOW_ENV="EXTRA,EMPTY", EXTRA="a\nb", EMPTY="")
+        result = self.launch(
+            KEY="sk-1234",
+            MODEL="m",
+            AGENT_ALLOW_ENV="EXTRA,EMPTY",
+            EXTRA="a\nb",
+            EMPTY="",
+        )
         self.assertEqual(result["mode"], 0o600)
         self.assertNotIn("SECRET", result["env"])
-        self.assertEqual([result["env"][name] for name in ("MODEL", "EXTRA", "EMPTY")], ["m", "a\nb", ""])
+        self.assertEqual(
+            [result["env"][name] for name in ("MODEL", "EXTRA", "EMPTY")],
+            ["m", "a\nb", ""],
+        )
         self.assertEqual(result["env"]["URL"], "http://127.0.0.1:4242/TOKEN/0")
         self.assertNotIn("sk-1234", json.dumps({**result, "proxy": None}))
         self.assertEqual(result["proxy"]["EGRESS_KEY_0"], "sk-1234")
@@ -156,28 +216,57 @@ class Test(unittest.TestCase):
         self.launch(1, FAIL="1")  # Environment file deleted too
 
     def test_network(self):
-        result = self.launch(AGENT_ALLOW="5432,localhost:5432 docs.rs 10.0.0.0/24:80-90 [fd00::5]:22")
+        result = self.launch(
+            AGENT_ALLOW="5432,localhost:5432 docs.rs 10.0.0.0/24:80-90 [fd00::5]:22"
+        )
         self.assertEqual(result["pasta"].count("5432"), 1)
         self.assertEqual(result["proxy"]["EGRESS_ALLOW"], "github.com\ndocs.rs\n")
-        self.assertIn("ip daddr 10.0.0.0/24 meta l4proto { tcp, udp } th dport 80-90 accept", result["rules"])
-        self.assertIn("ip6 daddr fd00::5 meta l4proto { tcp, udp } th dport 22 accept", result["rules"])
-        self.assertEqual(result["env"]["NO_PROXY"], "localhost,127.0.0.1,::1,10.0.0.0/24,fd00::5")
+        self.assertIn(
+            "ip daddr 10.0.0.0/24 meta l4proto { tcp, udp } th dport 80-90 accept",
+            result["rules"],
+        )
+        self.assertIn(
+            "ip6 daddr fd00::5 meta l4proto { tcp, udp } th dport 22 accept",
+            result["rules"],
+        )
+        self.assertEqual(
+            result["env"]["NO_PROXY"], "localhost,127.0.0.1,::1,10.0.0.0/24,fd00::5"
+        )
         self.assertIn("%lo/8000-8999,~8081,auto", result["pasta"])
-        for entry in ("8081", "localhost:8081", "localhost", "0", "70000", "10.0.0.0/33", "999.1.1.1", "http://x", "a:9-3"):
+        for entry in (
+            "8081",
+            "localhost:8081",
+            "localhost",
+            "0",
+            "70000",
+            "10.0.0.0/33",
+            "999.1.1.1",
+            "http://x",
+            "a:9-3",
+        ):
             with self.subTest(entry):
                 self.assertEqual(self.launch(2, AGENT_ALLOW=entry), {})
 
     def test_projects(self):
         self.config["projects"] = [
             {"path": "author/project", "allow": ["one.example"], "exposePorts": None},
-            {"path": "author/project/sub", "allow": ["two.example"], "exposePorts": "3000-3999"},
+            {
+                "path": "author/project/sub",
+                "allow": ["two.example"],
+                "exposePorts": "3000-3999",
+            },
         ]
         (self.project / "sub").mkdir()
         (self.home / "author/project2").mkdir()
         result = self.launch(cwd=self.project / "sub")
-        self.assertEqual(result["proxy"]["EGRESS_ALLOW"], "github.com\none.example\ntwo.example\n")
+        self.assertEqual(
+            result["proxy"]["EGRESS_ALLOW"], "github.com\none.example\ntwo.example\n"
+        )
         self.assertIn("%lo/3000-3999,auto", result["pasta"])
-        self.assertEqual(self.launch(cwd=self.home / "author/project2")["proxy"]["EGRESS_ALLOW"], "github.com\n")
+        self.assertEqual(
+            self.launch(cwd=self.home / "author/project2")["proxy"]["EGRESS_ALLOW"],
+            "github.com\n",
+        )
 
     def test_no_network(self):
         self.config["allow"] = []
@@ -187,14 +276,25 @@ class Test(unittest.TestCase):
 
     def test_hidden_files(self):
         project = self.project
-        for path in (".git/hooks", ".git/modules/sub/hooks", ".venv/in", "src/.cache", "node_modules/.bin"):
+        for path in (
+            ".git/hooks",
+            ".git/modules/sub/hooks",
+            ".venv/in",
+            "src/.cache",
+            "node_modules/.bin",
+        ):
             (project / path).mkdir(parents=True)
         for path in (
             ".git/config", ".git/HEAD", ".git/modules/sub/config", ".env", "src/.env", "src/code", "linked",
             "node_modules/.bin/tool", ".venv/in/file",
         ):  # fmt: skip
             (project / path).write_text("")
-        for name, target in ((".a", "linked"), (".b", "node_modules/.bin/tool"), (".c", ".venv/in/file"), (".d", "/etc")):
+        for name, target in (
+            (".a", "linked"),
+            (".b", "node_modules/.bin/tool"),
+            (".c", ".venv/in/file"),
+            (".d", "/etc"),
+        ):
             (project / name).symlink_to(target)
         result = self.launch()
         expected = {
@@ -204,7 +304,10 @@ class Test(unittest.TestCase):
             # Targets of hidden symlinks, but below a shadowed directory
             "linked": "/dev/null", "node_modules/.bin/tool": "/dev/null", ".venv/in/file": None,
         }  # fmt: skip
-        self.assertEqual({path: self.mounted_over(result, project / path) for path in expected}, expected)
+        self.assertEqual(
+            {path: self.mounted_over(result, project / path) for path in expected},
+            expected,
+        )
         self.assertMount(result, "--ro-bind", project / ".git", project / ".git")
         self.assertIsNone(self.mounted_over(result, "/etc"))
 
@@ -225,7 +328,9 @@ class Test(unittest.TestCase):
         with socket.socket(socket.AF_UNIX) as bus:
             bus.bind(str(self.runtime / "bus"))
             self.assertIn("TasksMax=9", self.launch()["scope"])
-            self.assertIn("MemoryMax=1G", self.launch(AGENT_LIMITS="MemoryMax=1G")["scope"])
+            self.assertIn(
+                "MemoryMax=1G", self.launch(AGENT_LIMITS="MemoryMax=1G")["scope"]
+            )
             self.assertNotIn("scope", self.launch(AGENT_LIMITS="none"))
             self.launch(2, AGENT_LIMITS="nonsense")
 
@@ -234,16 +339,24 @@ class Test(unittest.TestCase):
         (self.project / "flake.nix").write_text("")
         self.assertNotIn("direnv", self.launch(ACTION="echo > code"))
         self.assertIn("evil.example:443 (not allowed, 2×)", self.errors)
-        result = self.launch(3, ACTION="sleep 0.05; echo > flake.nix; echo > .planted; exit 3")
+        result = self.launch(
+            3, ACTION="sleep 0.05; echo > flake.nix; echo > .planted; exit 3"
+        )
         self.assertEqual(result["direnv"], ["deny", str(self.project / ".envrc")])
         self.assertIn(str(self.project / ".planted"), self.errors)
 
     def test_signals(self):
-        for number, code in ((signal.SIGTERM, 128 + signal.SIGTERM), (signal.SIGINT, 0)):
+        for number, code in (
+            (signal.SIGTERM, 128 + signal.SIGTERM),
+            (signal.SIGINT, 0),
+        ):
             with self.subTest(number):
                 process = self.start(ACTION="sleep 1")
                 deadline = time.monotonic() + 10
-                while '"bwrap"' not in self.record.read_text() and time.monotonic() < deadline:
+                while (
+                    '"bwrap"' not in self.record.read_text()
+                    and time.monotonic() < deadline
+                ):
                     time.sleep(0.02)
                 process.send_signal(number)
                 process.communicate(timeout=10)

@@ -24,7 +24,9 @@ import socket
 import struct
 import sys
 
-ALLOWED_TOOLS = frozenset(t for t in os.environ.get("VICINAE_AGENT_TOOLS", "").split(",") if t)
+ALLOWED_TOOLS = frozenset(
+    t for t in os.environ.get("VICINAE_AGENT_TOOLS", "").split(",") if t
+)
 MCP_REQUESTS = frozenset({"initialize", "ping", "tools/list", "tools/call"})
 MCP_NOTIFICATIONS = frozenset({"notifications/initialized", "notifications/cancelled"})
 BLOCKED = "(blocked by the agent sandbox)"  # Spaces & parentheses: never a valid Vicinae tool id
@@ -53,7 +55,9 @@ def _no_constants(name):
 
 def parse_object(text: str) -> dict:
     try:
-        msg = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
+        msg = json.loads(
+            text, object_pairs_hook=_no_duplicates, parse_constant=_no_constants
+        )
     except ValueError as e:
         raise Rejected(f"invalid JSON: {e}") from None
     if not isinstance(msg, dict):
@@ -109,22 +113,40 @@ def vet_client(payload: bytes, pending_lists: set) -> bytes | None:
         msg = parse_object(payload.decode("utf-8"))
     except UnicodeDecodeError as e:
         raise Rejected(f"invalid UTF-8: {e}") from None
-    if msg.get("method") != "Ipc/mcpSend" or not set(msg) <= {"jsonrpc", "id", "method", "params"}:
+    if msg.get("method") != "Ipc/mcpSend" or not set(msg) <= {
+        "jsonrpc",
+        "id",
+        "method",
+        "params",
+    }:
         raise Rejected(f"method {msg.get('method')!r} not allowed")
     params = msg.get("params")
-    if not isinstance(params, dict) or set(params) != {"message"} or not isinstance(params["message"], str):
+    if (
+        not isinstance(params, dict)
+        or set(params) != {"message"}
+        or not isinstance(params["message"], str)
+    ):
         raise Rejected("malformed Ipc/mcpSend")
     if not isinstance(msg.get("id"), int) or isinstance(msg["id"], bool):
         raise Rejected("Ipc/mcpSend without integer id")
     message = vet_mcp(params["message"], pending_lists)
     if message is None:
         return None
-    out = {"jsonrpc": "2.0", "id": msg["id"], "method": "Ipc/mcpSend", "params": {"message": message}}
+    out = {
+        "jsonrpc": "2.0",
+        "id": msg["id"],
+        "method": "Ipc/mcpSend",
+        "params": {"message": message},
+    }
     return encode(out).encode("ascii")
 
 
 def allowed_tool(tool) -> bool:
-    return isinstance(tool, dict) and isinstance(tool.get("name"), str) and tool["name"] in ALLOWED_TOOLS
+    return (
+        isinstance(tool, dict)
+        and isinstance(tool.get("name"), str)
+        and tool["name"] in ALLOWED_TOOLS
+    )
 
 
 def filter_server(payload: bytes, pending_lists: set) -> bytes:
@@ -178,10 +200,16 @@ async def handle(client_reader, client_writer):
         print(f"cannot reach Vicinae at {UPSTREAM}: {e}", file=sys.stderr)
         client_writer.close()
         return
-    pending_lists = set()  # Canonical ids of this connection's tools/list requests awaiting an answer
+    pending_lists = (
+        set()
+    )  # Canonical ids of this connection's tools/list requests awaiting an answer
     tasks = [
-        asyncio.ensure_future(client_to_server(client_reader, server_writer, pending_lists)),
-        asyncio.ensure_future(server_to_client(server_reader, client_writer, pending_lists)),
+        asyncio.ensure_future(
+            client_to_server(client_reader, server_writer, pending_lists)
+        ),
+        asyncio.ensure_future(
+            server_to_client(server_reader, client_writer, pending_lists)
+        ),
     ]
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     for task in pending:
@@ -196,7 +224,10 @@ async def handle(client_reader, client_writer):
 
 
 async def main():
-    if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+    if (
+        os.environ.get("LISTEN_PID") != str(os.getpid())
+        or os.environ.get("LISTEN_FDS") != "1"
+    ):
         sys.exit("expected exactly one socket from systemd socket activation")
     listener = socket.socket(fileno=SD_LISTEN_FDS_START)
     server = await asyncio.start_unix_server(handle, sock=listener)
