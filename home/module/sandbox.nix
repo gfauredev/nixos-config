@@ -48,8 +48,9 @@ let
     ::1 localhost
   '';
 
-  # Wayland socket of the sandboxes: the compositor's own, or its restricted one when it needs one to keep them away from
-  # screen capture & virtual keyboards (Niri, see wayland/niri). An empty variable counts as unset
+  # Wayland socket of the sandboxes: the restricted one, which keeps them away from clipboard managers, screen capture,
+  # virtual keyboards & pointers (see wayland), or the compositor's own in sessions without it. An empty variable counts
+  # as unset
   waylandDisplay =
     sloth: sloth.envOr "SANDBOX_WAYLAND_DISPLAY" (sloth.envOr "WAYLAND_DISPLAY" "wayland-0");
   waylandSocket =

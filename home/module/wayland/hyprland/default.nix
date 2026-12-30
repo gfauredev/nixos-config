@@ -278,8 +278,8 @@ in
             (allow "screencopy" portal "libexec/xdg-desktop-portal-hyprland")
             (allow "cursorpos" portal "libexec/xdg-desktop-portal-hyprland") # Shared screens show the cursor
             (allow "screencopy" portal "bin/hyprland-share-picker") # Previews of the screens to share
-            # Wayland virtual keyboards (zwp_virtual_keyboard_v1, named hl-virtual-keyboard[-<proc>]): any client with the
-            # Wayland socket (every GUI sandbox) could otherwise type into other windows & trigger keybinds. Matches device
+            # Wayland virtual keyboards (zwp_virtual_keyboard_v1, named hl-virtual-keyboard[-<proc>]): any client with
+            # Hyprland's own Wayland socket (not the sandboxes', see ..) could otherwise type into other windows & trigger keybinds. Matches device
             # names only: real keyboards, kanata & Vicinae snippets (uinput devices) are unaffected
             {
               binary = "hl-virtual-keyboard(-.*)?";
