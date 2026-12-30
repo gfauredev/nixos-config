@@ -31,7 +31,8 @@ Defined arguments can be passed in any order before a commit message.
 - re[build]:  Rebuild home config with nh home without opening the editor.
 - s[ystem]:   Rebuild the NixOS system with nh os (asks sudo).
 - u[pdate]:   Update every flake inputs (don’t edit the configuration).
-              Merges origin’s update branch instead, if it is only ahead of the default one.
+              Merges origin’s update branch instead, if it is only ahead of the default one
+              (stops if its CI failed or is still running).
 - loc[al]:    Evaluate local public repo via --override-input without pushing.
 - offl[ine]:  Full offline rebuild (--offline + --override-input + no fetch/push).
 - ci:         Push the CI-built (public) repo first, then wait for its GitHub CI to push
@@ -259,7 +260,7 @@ class Repo:
 
     def merge_update_branch(self) -> bool:
         """Fast-forward the default branch to origin’s update one, if it lacks none of its commits (server’s & local)
-        Git refuses if this would overwrite uncommitted changes"""
+        Stops if its CI has not succeeded. Git refuses if this would overwrite uncommitted changes"""
         update, default = f"refs/remotes/origin/{UPDATE_BRANCH}", self.default_branch()
         if self.read("rev-parse", "--verify", update) is None or default in (
             "",
@@ -277,6 +278,7 @@ class Repo:
                     f"{self.label}: origin/{UPDATE_BRANCH} lacks commits of {base}, not merging it"
                 )
                 return False
+        Ci(self, offline=False).require_success(self.read("rev-parse", update) or "")
         say(
             f"{self.label}: Merge origin/{UPDATE_BRANCH} into {default} instead of updating flake inputs"
         )
@@ -366,11 +368,11 @@ class Ci:
             self.repo.git("push")
         self.sha = self.repo.read("rev-parse", "HEAD") or ""
 
-    def find_run(self) -> bool:
-        """Run of our commit, among those pushing to the cache: of pushes, or started on the update branch"""
+    def best_run(self, sha: str) -> dict | None:
+        """Run of a commit, preferably successful, among those pushing to the cache: of pushes, or started on the
+        update branch"""
         found = (
-            self.api(f"workflows/{CI_WORKFLOW}/runs?head_sha={self.sha}&per_page=100")
-            or {}
+            self.api(f"workflows/{CI_WORKFLOW}/runs?head_sha={sha}&per_page=100") or {}
         )
         runs = [
             r
@@ -378,9 +380,29 @@ class Ci:
             if r["event"] == "push"
             or (r["event"] == "workflow_dispatch" and r["head_branch"] == UPDATE_BRANCH)
         ]
-        if not runs:
+        return next(
+            (r for r in runs if r["conclusion"] == "success"), next(iter(runs), None)
+        )
+
+    def require_success(self, sha: str) -> None:
+        """Stop if the CI of a commit failed or is still running. Only warn if there is no way to know"""
+        run = self.best_run(sha) if self.name else None
+        if run is None:
+            return warn(f"ci: WARN no known CI run of {sha:.7}, it may not build")
+        if run["status"] != "completed":
+            raise Failure(
+                f"ci: {sha:.7} is still being checked, retry later: {run['html_url']}"
+            )
+        if run["conclusion"] != "success":
+            raise Failure(
+                f"ci: {sha:.7} concluded {run['conclusion']}, not merging it: {run['html_url']}"
+            )
+
+    def find_run(self) -> bool:
+        """Find the run of our commit"""
+        best = self.best_run(self.sha)
+        if best is None:
             return False
-        best = next((r for r in runs if r["conclusion"] == "success"), runs[0])
         self.run_id = best["id"]
         if best["status"] != "completed":
             started = datetime.fromisoformat(

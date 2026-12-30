@@ -12,6 +12,14 @@
     else
       content;
 
+  # flake8 errors ignored when building Python scripts (writePython3…): long lines, and what contradicts `ruff format`
+  # (setting any drops flake8’s default ignore list, which has W503)
+  flakeIgnore = [
+    "E203" # Whitespace before ":"
+    "E501" # Long lines
+    "W503" # Line break before binary operator
+  ];
+
   # Single source of truth for Btrfs hibernation swapfile setup instructions
   swapfileInstructions = ''
     sudo btrfs filesystem mkswapfile --size 16448M --uuid clear /swap/swapfile

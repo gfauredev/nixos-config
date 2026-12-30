@@ -50,9 +50,21 @@ jobs:
               cfgs: map (u: ".#homeConfigurations.\"" + u + "\".activationPackage") (builtins.attrNames cfgs)
             ' | jq -r '.[]'
           )
-          nix build --no-link --print-out-paths "${attrs[@]}" > paths.txt # Already in the cache, see ci.yml
+          # Already in the cache, see ci.yml. One by one: nix build prints no path at all when one of them fails
+          failed=()
+          for attr in "${attrs[@]}"; do
+            nix build --no-link --print-out-paths "$attr" >> paths.txt || failed+=("$attr")
+          done
           mapfile -t paths < paths.txt
-          ./script/vulnix-scan.sh "${paths[@]}" | tee -a "$GITHUB_STEP_SUMMARY" # Also in the logs, readable through the API
+          {
+            if [ "${#failed[@]}" -gt 0 ]; then
+              printf 'Not scanned, their build failed:\n\n'
+              printf -- '- %s\n' "${failed[@]}"
+              echo
+            fi
+            if [ "${#paths[@]}" -gt 0 ]; then ./script/vulnix-scan.sh "${paths[@]}"; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY" # Also in the logs, readable through the API
+          [ "${#failed[@]}" -eq 0 ]
 
   update:
     name: Update flake.lock & pinned packages

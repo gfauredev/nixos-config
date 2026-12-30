@@ -3,7 +3,7 @@
   pkgs,
 }:
 let
-  inherit (import ./default.nix { inherit lib; }) readScript;
+  inherit (import ./default.nix { inherit lib; }) flakeIgnore readScript;
 in
 {
   dateEdit = pkgs.writeShellApplication {
@@ -40,7 +40,7 @@ in
 
   # Wraps harper-ls to skip non-English Markdown, by front matter or file name
   harperLangFilter = pkgs.writers.writePython3Bin "harper-lang-filter" {
-    flakeIgnore = [ "E501" ]; # Long lines
+    inherit flakeIgnore;
   } (builtins.readFile ../home/module/editor/helix/script/harper-lang-filter.py);
 
   release = pkgs.writeShellApplication {

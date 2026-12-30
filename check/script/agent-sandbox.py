@@ -73,6 +73,7 @@ class Test(unittest.TestCase):
             "exposePorts": "8000-8999",
             "allowedEnvVars": ["KEY", "URL", "MODEL"],
             "extraEnv": {},
+            "userNamespaces": False,
             "projects": [],
             "credentials": [
                 {
@@ -175,6 +176,12 @@ class Test(unittest.TestCase):
         self.assertTrue(result["rules"].split("\n")[-3].strip().startswith("reject"))
         self.assertMount(result, "--bind", self.project, self.project)
         self.assertIsNone(self.mounted_over(result, self.home))
+
+    def test_user_namespaces(self):
+        self.assertIn("--disable-userns", self.launch()["bwrap"])
+        self.assertNotIn("--disable-userns", self.launch(AGENT_USERNS="1")["bwrap"])
+        self.config["userNamespaces"] = True
+        self.assertNotIn("--disable-userns", self.launch()["bwrap"])
 
     def test_location(self):
         for cwd, code in (
