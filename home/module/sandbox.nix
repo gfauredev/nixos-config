@@ -6,7 +6,7 @@
   ...
 }: # Declarative Bubblewrap sandboxing helpers via NixPak & bwrap
 let
-  inherit (import ../../lib { inherit lib; }) readScript;
+  inherit (import ../../lib { inherit lib; }) flakeIgnore readScript;
   mkNixPak = nixpak.lib.nixpak {
     inherit lib pkgs;
   };
@@ -358,12 +358,12 @@ let
 
   # Egress proxy every agent session starts (outside its sandbox): allowlisted HTTPS & credential routes
   agentEgressProxy = pkgs.writers.writePython3 "agent-egress-proxy" {
-    flakeIgnore = [ "E501" ]; # Long lines
+    inherit flakeIgnore;
   } (builtins.readFile ./script/agent-egress-proxy.py);
 
   # Launcher of mkAgent sandboxes, isolated from the environment & current directory's Python modules (-I)
   agentSandbox = pkgs.writers.writePython3 "agent-sandbox" {
-    flakeIgnore = [ "E501" ]; # Long lines
+    inherit flakeIgnore;
   } (builtins.readFile ./script/agent-sandbox.py);
 
   stateBases = [

@@ -5,7 +5,7 @@
   ...
 }: # Scrollable tiling compositor, on the third TTY (system/module/script/login-manager.sh), with Hyprland's keys
 let
-  inherit (import ../../../../lib { inherit lib; }) readScript;
+  inherit (import ../../../../lib { inherit lib; }) flakeIgnore readScript;
   inherit (import ../command.nix { inherit pkgs; }) audio mirror pick;
   workspaces = import ../hyprland/workspace.nix { inherit pkgs config; };
   colors = config.stylix.base16Scheme;
@@ -317,7 +317,7 @@ in
           Type = "notify";
           ExecStart = "${
             pkgs.writers.writePython3 "restricted-socket" {
-              flakeIgnore = [ "E501" ]; # Long lines
+              inherit flakeIgnore;
             } (builtins.readFile ./script/restricted-socket.py)
           } ${restrictedSocket}";
           Restart = "on-failure";

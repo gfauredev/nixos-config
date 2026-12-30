@@ -98,7 +98,7 @@
       );
       pkgsFor = f: lib.genAttrs systems (system: f perSystem.${system});
       user-def = import ./private/user.nix; # Common users configurations
-      inherit (import ./lib { inherit lib; }) readScript;
+      inherit (import ./lib { inherit lib; }) flakeIgnore readScript;
 
       # Host inventory (generates both nixosConfigurations and homeConfigurations)
       hosts = {
@@ -228,6 +228,10 @@
           shSrc = fs.toSource {
             inherit root;
             fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "sh" || f.hasExt "bash") root);
+          };
+          pySrc = fs.toSource {
+            inherit root;
+            fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "py") root);
           };
           allSrc = fs.toSource {
             inherit root;
@@ -393,6 +397,11 @@
             '';
             shfmt = pkgs.runCommand "check-shfmt" { nativeBuildInputs = [ pkgs.shfmt ]; } ''
               find ${shSrc} \( -name '*.sh' -o -name '*.bash' \) -print0 | xargs -0 -r shfmt -i 2 -d
+              touch $out
+            '';
+            # As when building them (writePython3…), but without waiting for the builds of the hosts & homes
+            flake8 = pkgs.runCommand "check-flake8" { nativeBuildInputs = [ pkgs.python3Packages.flake8 ]; } ''
+              flake8 --ignore ${lib.concatStringsSep "," flakeIgnore} ${pySrc}
               touch $out
             '';
             statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''

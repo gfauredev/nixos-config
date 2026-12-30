@@ -5,7 +5,7 @@
   ...
 }:
 let
-  inherit (import ../../../lib { inherit lib; }) readScript;
+  inherit (import ../../../lib { inherit lib; }) flakeIgnore readScript;
   # rsync, rclone and rustic globs from sync.exclude: `name/**` excludes a directory's content for all three
   # (rclone only matches directories through `/**`), `**/name/**` its nested occurrences
   backupGlobs =
@@ -56,7 +56,7 @@ in
       };
       # Consider making this script a package available in this flake’s nix shell (dev environment)
       configure = writers.writePython3Bin "cfg" {
-        flakeIgnore = [ "E501" ]; # Long lines
+        inherit flakeIgnore;
         makeWrapperArgs = [
           "--set"
           "ROOT_DIR"
