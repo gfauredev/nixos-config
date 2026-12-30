@@ -26,11 +26,11 @@ cat >"$bin/nh" <<'STUB'
 #!/bin/sh
 echo "nh $1 $(git -C "${STUB_REPO:-.}" rev-parse HEAD) $*" >>"$LOG"
 STUB
-# GitHub API of a run whose home-hosts job concluded with $JOB, and cache push step with $PUSH
+# GitHub API of a run in state $STATUS whose home-hosts job concluded with $JOB, and cache push step with $PUSH
 cat >"$bin/gh" <<'STUB'
 #!/bin/sh
 case "$*" in
-*/runs\?*) echo '{"workflow_runs": [{"id": 1, "event": "push", "status": "completed", "conclusion": "'"$JOB"'", "html_url": ""}]}' ;;
+*/runs\?*) echo '{"workflow_runs": [{"id": 1, "event": "push", "status": "'"${STATUS:-completed}"'", "conclusion": "'"$JOB"'", "html_url": ""}]}' ;;
 */jobs*) echo '{"jobs": [{"name": "Build (home-hosts)", "status": "completed", "conclusion": "'"$JOB"'", "steps":
   [{"name": "Push verified build output to Cachix", "status": "completed", "conclusion": "'"$PUSH"'"}]}]}' ;;
 *) echo '{}' ;;
@@ -146,6 +146,21 @@ grep -q "^nix flake update --flake $private public$" "$LOG" || fail "public inpu
 [ "$(git -C "$TMPDIR/sibling/origin" rev-parse main)" = "$update" ] || fail "merged commit not pushed"
 
 export CFG_CI_REPO=owner/repo
+setup update-passed
+JOB=success run u || fail "exit $?"
+on_main_at "$update"
+
+setup update-failed
+main=$(git -C "$repo" rev-parse HEAD)
+if JOB=failure run u r; then fail "should stop"; fi
+on_main_at "$main"
+[ ! -s "$LOG" ] || fail "continued: $(cat "$LOG")"
+
+setup update-running
+main=$(git -C "$repo" rev-parse HEAD)
+if STATUS=in_progress JOB="" run u; then fail "should stop"; fi
+on_main_at "$main"
+
 setup ci-cached
 commit "$repo" file unpushed
 JOB=success PUSH=success run ci r || fail "exit $?"
