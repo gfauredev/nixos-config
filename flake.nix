@@ -58,7 +58,7 @@
         "uasm" # Unfree RAR module
       ];
       insecurePkgs = [
-        "radicle-node-1.10.3" # I don’t use Radicle for private repos
+        "radicle-node-1.11.0" # I don’t use Radicle for private repos
       ];
       perSystem = lib.genAttrs systems (
         system:
