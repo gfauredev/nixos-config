@@ -514,6 +514,8 @@ in
     #   or is exactly one of the workDirs (e.g. Vicinae's ACP scratch dir, empty & agent-only), which may bind
     #   $XDG_RUNTIME_DIR sockets (e.g. a filtering proxy) for agents started there only
     # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
+    # - Can't create user namespaces (--disable-userns), which would give it capabilities back, unless userNamespaces
+    #   (agents sandboxing their commands themselves) or AGENT_USERNS=1 (for one launch: Chromium's sandbox…)
     # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
     # - Reaches nothing but its allowances (pasta + in-netns nftables, DNS included): sandbox.agentAllow, the
     #   agent's allow (its API), its project's (sandbox.agentProjects) & AGENT_ALLOW. Host names go through a
@@ -541,6 +543,7 @@ in
         # [{ key = "API_KEY_VAR"; baseUrl = "BASE_URL_VAR"; upstream = "https://api…"; header = "x-api-key"; prefix ? ""; }]
         credentials ? [ ],
         limits ? { },
+        userNamespaces ? false,
         allowedEnvVars ? [ ],
         extraEnv ? { },
       }:
@@ -595,6 +598,7 @@ in
               prog
               exe
               exposePorts
+              userNamespaces
               allowedEnvVars
               extraEnv
               ;

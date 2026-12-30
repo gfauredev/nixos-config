@@ -2,7 +2,8 @@
 
 Usage: agent-sandbox CONFIG.json [ARGS...], CONFIG being written by mkAgent. Users may extend it per launch with
 AGENT_ALLOW, AGENT_ALLOW_ENV & AGENT_LIMITS ("none" disables limits), override the exposed ports with
-AGENT_EXPOSE_PORTS, and make the agent's configuration writable with AGENT_WRITABLE_CONFIG=1.
+AGENT_EXPOSE_PORTS, make the agent's configuration writable with AGENT_WRITABLE_CONFIG=1, and let it create user
+namespaces (sandboxes of Chromium…) with AGENT_USERNS=1.
 """
 
 import contextlib
@@ -447,7 +448,11 @@ class Launcher:
             f"{config_home}/git/config",  # Never credential files
             f"{config_home}/git/ignore",
         ]  # fmt: skip
+        # In a user namespace of its own, the agent would have every capability over the network stack, thus reach far more
+        # of the kernel's attack surface (traffic schedulers, nftables…)
+        userns = os.environ.get("AGENT_USERNS") == "1" or self.config["userNamespaces"]
         return [
+            *([] if userns else ["--disable-userns"]),
             "--unshare-user", "--uid", str(self.uid), "--gid", str(self.gid), "--cap-drop", "ALL",
             "--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup-try",
             "--die-with-parent", "--new-session", "--clearenv",

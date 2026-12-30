@@ -14,6 +14,7 @@ let
   #   sandbox.agentProjects."<dir relative to ~>".allow, or per launch with AGENT_ALLOW="docs.rs,5432,192.168.1.2:443"
   # - API keys set on the host (ANTHROPIC_API_KEY, OPENAI_API_KEY) are added by the proxy, never seen by the agent
   # - Their servers on ports 8000-8999 are reachable on the host loopback while listening (AGENT_EXPOSE_PORTS)
+  # - Can't create user namespaces, but for Codex: AGENT_USERNS=1 lets them (tests in a sandboxed Chromium…)
   # - Run in a systemd scope with memory, task & CPU limits (sandbox.agentLimits, AGENT_LIMITS)
   # - Only expose $PWD + the agent's own state dirs (no ~/.ssh, ~/.gnupg, passwords, ~/.nix-flake)
   # Vicinae runs ACP agents (and opens their sessions) in its empty scratch dir $XDG_CACHE_HOME/vicinae/ai-cli,
@@ -288,6 +289,7 @@ let
   );
   codex-sandboxed = mkAgent {
     package = pkgs-unstable.codex;
+    userNamespaces = true; # Its own sandbox, around each command, is bwrap too and fails without
     # config.toml: MCP servers, notify command, sandbox & approval policies, trusted projects (trust them outside)
     readOnlyPaths =
       roFiles "home" [
