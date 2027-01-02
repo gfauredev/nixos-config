@@ -6,7 +6,7 @@
   ...
 }: # Declarative Bubblewrap sandboxing helpers via NixPak & bwrap
 let
-  inherit (import ../../lib { inherit lib; }) readScript;
+  inherit (import ../../lib { inherit lib; }) flakeIgnore readScript;
   mkNixPak = nixpak.lib.nixpak {
     inherit lib pkgs;
   };
@@ -48,8 +48,9 @@ let
     ::1 localhost
   '';
 
-  # Wayland socket of the sandboxes: the compositor's own, or its restricted one when it needs one to keep them away from
-  # screen capture & virtual keyboards (Niri, see wayland/niri). An empty variable counts as unset
+  # Wayland socket of the sandboxes: the restricted one, which keeps them away from clipboard managers, screen capture,
+  # virtual keyboards & pointers (see wayland), or the compositor's own in sessions without it. An empty variable counts
+  # as unset
   waylandDisplay =
     sloth: sloth.envOr "SANDBOX_WAYLAND_DISPLAY" (sloth.envOr "WAYLAND_DISPLAY" "wayland-0");
   waylandSocket =
@@ -358,12 +359,12 @@ let
 
   # Egress proxy every agent session starts (outside its sandbox): allowlisted HTTPS & credential routes
   agentEgressProxy = pkgs.writers.writePython3 "agent-egress-proxy" {
-    flakeIgnore = [ "E501" ]; # Long lines
+    inherit flakeIgnore;
   } (builtins.readFile ./script/agent-egress-proxy.py);
 
   # Launcher of mkAgent sandboxes, isolated from the environment & current directory's Python modules (-I)
   agentSandbox = pkgs.writers.writePython3 "agent-sandbox" {
-    flakeIgnore = [ "E501" ]; # Long lines
+    inherit flakeIgnore;
   } (builtins.readFile ./script/agent-sandbox.py);
 
   stateBases = [
@@ -514,6 +515,8 @@ in
     #   or is exactly one of the workDirs (e.g. Vicinae's ACP scratch dir, empty & agent-only), which may bind
     #   $XDG_RUNTIME_DIR sockets (e.g. a filtering proxy) for agents started there only
     # - Mounts .git read-only with .git/hooks and .git/config shadowed (other hidden files/dirs/sockets/FIFOs shadowed)
+    # - Can't create user namespaces (--disable-userns), which would give it capabilities back, unless userNamespaces
+    #   (agents sandboxing their commands themselves) or AGENT_USERNS=1 (for one launch: Chromium's sandbox…)
     # - Drops all userns capabilities (--cap-drop ALL) and clears env (--clearenv) with explicit allowlist
     # - Reaches nothing but its allowances (pasta + in-netns nftables, DNS included): sandbox.agentAllow, the
     #   agent's allow (its API), its project's (sandbox.agentProjects) & AGENT_ALLOW. Host names go through a
@@ -541,6 +544,7 @@ in
         # [{ key = "API_KEY_VAR"; baseUrl = "BASE_URL_VAR"; upstream = "https://api…"; header = "x-api-key"; prefix ? ""; }]
         credentials ? [ ],
         limits ? { },
+        userNamespaces ? false,
         allowedEnvVars ? [ ],
         extraEnv ? { },
       }:
@@ -595,6 +599,7 @@ in
               prog
               exe
               exposePorts
+              userNamespaces
               allowedEnvVars
               extraEnv
               ;

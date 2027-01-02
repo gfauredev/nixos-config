@@ -57,15 +57,21 @@
         "7zz" # Unfree RAR module
         "uasm" # Unfree RAR module
       ];
-      insecurePkgs = [
-        "radicle-node-1.10.3" # I don’t use Radicle for private repos
-      ];
+      # Insecure packages allowed whatever their version, but only for these known vulnerabilities: a new one fails the evaluation
+      insecurePkgs = {
+        radicle-node = [
+          # I don’t use Radicle for private repos
+          "Private repositories are insecure: traffic between nodes is not encrypted and not authenticated."
+        ];
+      };
       perSystem = lib.genAttrs systems (
         system:
         let
           pkgsConfig = {
             allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreePkgs;
-            permittedInsecurePackages = insecurePkgs;
+            allowInsecurePredicate =
+              pkg:
+              lib.subtractLists (insecurePkgs.${lib.getName pkg} or [ ]) pkg.meta.knownVulnerabilities == [ ];
           };
           nhOverlay = _: prev: {
             # FIX NixOS/nixpkgs#598216: nh 4.5.2 ships a Nushell vendor autoload
@@ -98,7 +104,7 @@
       );
       pkgsFor = f: lib.genAttrs systems (system: f perSystem.${system});
       user-def = import ./private/user.nix; # Common users configurations
-      inherit (import ./lib { inherit lib; }) readScript;
+      inherit (import ./lib { inherit lib; }) flakeIgnore readScript;
 
       # Host inventory (generates both nixosConfigurations and homeConfigurations)
       hosts = {
@@ -228,6 +234,10 @@
           shSrc = fs.toSource {
             inherit root;
             fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "sh" || f.hasExt "bash") root);
+          };
+          pySrc = fs.toSource {
+            inherit root;
+            fileset = fs.intersection allFiles (fs.fileFilter (f: f.hasExt "py") root);
           };
           allSrc = fs.toSource {
             inherit root;
@@ -393,6 +403,11 @@
             '';
             shfmt = pkgs.runCommand "check-shfmt" { nativeBuildInputs = [ pkgs.shfmt ]; } ''
               find ${shSrc} \( -name '*.sh' -o -name '*.bash' \) -print0 | xargs -0 -r shfmt -i 2 -d
+              touch $out
+            '';
+            # As when building them (writePython3…), but without waiting for the builds of the hosts & homes
+            flake8 = pkgs.runCommand "check-flake8" { nativeBuildInputs = [ pkgs.python3Packages.flake8 ]; } ''
+              flake8 --ignore ${lib.concatStringsSep "," flakeIgnore} ${pySrc}
               touch $out
             '';
             statix = pkgs.runCommand "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''

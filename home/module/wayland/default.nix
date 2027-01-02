@@ -6,8 +6,9 @@
   ...
 }:
 let
-  inherit (import ../../../lib { inherit lib; }) readScript;
+  inherit (import ../../../lib { inherit lib; }) flakeIgnore readScript;
   inherit (import ./command.nix { inherit pkgs; }) audio;
+  restrictedSocket = "wayland-sandbox";
   displayPower = pkgs.writeShellApplication {
     name = "display-power";
     runtimeInputs = [
@@ -107,7 +108,35 @@ in
       export GTK_IM_MODULE=simple
       export QT_QPA_PLATFORMTHEME=qtct
       export QT_STYLE_OVERRIDE=kvantum
+      export SANDBOX_WAYLAND_DISPLAY=${restrictedSocket}
     '';
+
+    # Without it, any sandboxed GUI could read the clipboard, click or draw over other windows (on Hyprland too, whose
+    # permissions only cover screen & input capture, cursor position and keyboards), and on Niri also capture the screen
+    systemd.user.services.wayland-restricted-socket = {
+      Unit = {
+        Description = "Wayland socket without privileged protocols, for sandboxed apps";
+        PartOf = [ "graphical-session.target" ];
+        # Once the compositor listens: on Hyprland, UWSM waits for it to export WAYLAND_DISPLAY
+        After = [
+          "niri.service"
+          "wayland-session-waitenv.service"
+        ];
+        Before = [ "graphical-session.target" ]; # Thus before the apps
+      };
+      Service = {
+        Type = "notify";
+        ExecStart = "${
+          pkgs.writers.writePython3 "restricted-socket" {
+            inherit flakeIgnore;
+          } (builtins.readFile ./script/restricted-socket.py)
+        } ${restrictedSocket}";
+        Restart = "on-failure";
+        NoNewPrivileges = true;
+        RestrictAddressFamilies = "AF_UNIX";
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
 
     services.hypridle = {
       enable = true;

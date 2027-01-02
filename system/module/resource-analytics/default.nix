@@ -5,7 +5,7 @@
   ...
 }: # Month-long per-process resource recording, ranked by `resource-report` to find what to optimize first
 let
-  inherit (import ../../../lib { inherit lib; }) readScript;
+  inherit (import ../../../lib { inherit lib; }) flakeIgnore readScript;
   atop = config.programs.atop.package;
   retentionDays = 35; # A full month to compare, whatever the month length
   powerLogDir = "/var/log/power";
@@ -21,7 +21,7 @@ let
     runtimeEnv.ATOP_BIN = lib.getExe' atop "atop";
     text = ''
       exec ${
-        pkgs.writers.writePython3 "resource-report" { flakeIgnore = [ "E501" ]; } (
+        pkgs.writers.writePython3 "resource-report" { inherit flakeIgnore; } (
           builtins.readFile ./script/resource-report.py
         )
       } --power-dir ${powerLogDir} "$@"

@@ -11,7 +11,6 @@ let
   colors = config.stylix.base16Scheme;
   black = "#000000"; # Pitch black background for OLED
   screenshotDir = "${config.home.sessionVariables.XDG_PICTURES_DIR}/screenshot";
-  restrictedSocket = "wayland-sandbox";
 
   # Monitor each workspace is tied to, if any
   monitorOf =
@@ -297,35 +296,9 @@ in
     xdg.configFile."uwsm/env-niri".text = ''
       export XCURSOR_THEME=${lib.escapeShellArg config.stylix.cursor.name}
       export XCURSOR_SIZE=${toString config.stylix.cursor.size}
-      export SANDBOX_WAYLAND_DISPLAY=${restrictedSocket}
-    '';
-    # Hyprland restricts clients itself (ecosystem.enforce_permissions): forget the socket of a former Niri session
-    xdg.configFile."uwsm/env-hyprland".text = ''
-      export SANDBOX_WAYLAND_DISPLAY=
     '';
 
     systemd.user.services = {
-      # Niri has no permission rules: without it, any sandboxed GUI could capture the screen or type into other windows
-      wayland-restricted-socket = {
-        Unit = {
-          Description = "Wayland socket without privileged protocols, for sandboxed apps";
-          PartOf = [ "niri.service" ];
-          After = [ "niri.service" ];
-          Before = [ "graphical-session.target" ];
-        };
-        Service = {
-          Type = "notify";
-          ExecStart = "${
-            pkgs.writers.writePython3 "restricted-socket" {
-              flakeIgnore = [ "E501" ]; # Long lines
-            } (builtins.readFile ./script/restricted-socket.py)
-          } ${restrictedSocket}";
-          Restart = "on-failure";
-          NoNewPrivileges = true;
-          RestrictAddressFamilies = "AF_UNIX";
-        };
-        Install.WantedBy = [ "niri.service" ];
-      };
       # Hypridle locks before sleep, but can only delay it until the screen is locked on Hyprland (it needs
       # hyprland-lock-notify-v1): without this, the unlocked screen could show on resume
       niri-lock-before-sleep = {

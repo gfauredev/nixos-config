@@ -7,6 +7,7 @@
   ...
 }:
 let
+  inherit (import ../../../../lib { inherit lib; }) flakeIgnore;
   indexedDirs = map (dir: "${config.user.home}/${dir}") [
     "author"
     "collect"
@@ -240,7 +241,7 @@ in
       };
       Service = {
         ExecStart = pkgs.writers.writePython3 "vicinae-agent-proxy" {
-          flakeIgnore = [ "E501" ]; # Long lines
+          inherit flakeIgnore;
         } (builtins.readFile ./agent-proxy.py);
         Environment = "VICINAE_AGENT_TOOLS=${
           lib.concatStringsSep "," [
@@ -278,7 +279,7 @@ in
       };
       Service = {
         ExecStart = pkgs.writers.writePython3 "vicinae-browser-proxy" {
-          flakeIgnore = [ "E501" ]; # Long comment lines
+          inherit flakeIgnore;
         } (builtins.readFile ./browser-proxy.py);
         NoNewPrivileges = true;
         RestrictAddressFamilies = "AF_UNIX";
