@@ -57,15 +57,21 @@
         "7zz" # Unfree RAR module
         "uasm" # Unfree RAR module
       ];
-      insecurePkgs = [
-        "radicle-node-1.11.0" # I don’t use Radicle for private repos
-      ];
+      # Insecure packages allowed whatever their version, but only for these known vulnerabilities: a new one fails the evaluation
+      insecurePkgs = {
+        radicle-node = [
+          # I don’t use Radicle for private repos
+          "Private repositories are insecure: traffic between nodes is not encrypted and not authenticated."
+        ];
+      };
       perSystem = lib.genAttrs systems (
         system:
         let
           pkgsConfig = {
             allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreePkgs;
-            permittedInsecurePackages = insecurePkgs;
+            allowInsecurePredicate =
+              pkg:
+              lib.subtractLists (insecurePkgs.${lib.getName pkg} or [ ]) pkg.meta.knownVulnerabilities == [ ];
           };
           nhOverlay = _: prev: {
             # FIX NixOS/nixpkgs#598216: nh 4.5.2 ships a Nushell vendor autoload
